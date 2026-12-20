@@ -1,0 +1,48 @@
+<!-- 提供游戏页面容器，按依赖顺序加载样式和浏览器脚本。 -->
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#fff9e6" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="尾巴冒险团" />
+    <title>尾巴冒险团 · 十境之旅</title>
+    <link rel="preload" href="art/title.webp" as="image" />
+    <link
+      rel="preload"
+      href="fonts/TailBrush.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="stage.css" />
+    <link rel="stylesheet" href="journey.css" />
+    <link rel="stylesheet" href="storybook.css" />
+  </head>
+  <body>
+    <div id="valley"></div>
+    <main id="game" aria-label="尾巴冒险团">
+      <div id="view">
+        <img src="art/title.webp" alt="尾巴冒险团" class="poster" />
+      </div>
+      <canvas
+        id="transition"
+        aria-hidden="true"
+        width="540"
+        height="960"
+      ></canvas>
+      <div id="layer"></div>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </main>
+    <script src="atlas.js"></script>
+    <script src="data.js"></script>
+    <script src="rules.js"></script>
+    <script src="battle.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

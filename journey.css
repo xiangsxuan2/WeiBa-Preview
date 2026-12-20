@@ -1,0 +1,583 @@
+/* 调整旅程画面中叠加在插画上的文字和按钮样式。 */
+/* Live lettering for the painted backdrops, all inherited from the cover. */
+.titleButton {
+  -webkit-text-stroke: 0.021em;
+}
+.titleButton,
+.scoreAction {
+  color: #fff9e6;
+  font-size: 13.6cqw;
+  letter-spacing: 0.05em;
+  text-shadow: 0 0.4cqw 0.55cqw #073a2b99;
+}
+.scoreHeading,
+.albumTitle {
+  position: absolute;
+  width: 100%;
+  text-align: center;
+  transform: rotate(-1deg);
+  font-size: 13cqw;
+  line-height: 1;
+  top: 6%;
+  translate: 0 -50%;
+  color: #07593b;
+}
+.scoreAction {
+  font-size: 8.7cqw;
+}
+.campHead .letter {
+  font-size: 9.1cqw;
+  color: #064e39;
+  display: grid;
+  place-items: center;
+  white-space: nowrap;
+}
+#view.book .backArt,
+.win .backArt {
+  animation: none;
+}
+.albumTitle {
+  top: 15.9%;
+  font-size: 12.8cqw;
+}
+.bookTab {
+  align-items: flex-end;
+  font-size: 6.8cqw;
+  color: #573218;
+  text-shadow: 0 1px #fff8dd;
+}
+.bookTab span {
+  transform: rotate(-1deg);
+}
+.bookTab:nth-of-type(even) span {
+  transform: rotate(1deg);
+}
+#view .bookTab:active {
+  background: transparent;
+  filter: brightness(0.8);
+}
+.book .deco {
+  font-size: 4.9cqw;
+}
+.veil:has(.catalog) {
+  padding: 0;
+  backdrop-filter: none;
+}
+#game .sheet.catalog {
+  display: block;
+  position: absolute;
+  inset: 0;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: url(art/paper.webp) center / 100% 100%;
+  box-shadow: none;
+  border: 0;
+  animation: turnLeaf 0.23s ease-out;
+  transform-origin: 8% 50%;
+}
+@keyframes turnLeaf {
+  from {
+    opacity: 0.5;
+    transform: perspective(140cqw) rotateY(-12deg);
+  }
+}
+.catalog::before,
+.catalog header .arc::before,
+.catalog header .arc svg {
+  display: none;
+}
+.catalog header {
+  position: absolute;
+  top: 9.8%;
+  left: 0;
+  width: 100%;
+  height: 7%;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.catalog header h2 {
+  margin: 0;
+  text-align: center;
+  font-size: 9.45cqw;
+  color: #0e5639;
+  letter-spacing: 0.04em;
+}
+.catalog header h2::after {
+  content: "";
+  position: absolute;
+  height: 1cqw;
+  width: 34cqw;
+  left: 33cqw;
+  bottom: 0;
+  border-top: 0.7cqw solid #e19a22;
+  transform: rotate(-1.2deg);
+  border-radius: 50%;
+}
+.catalog header .arc {
+  position: absolute;
+  left: 3.5%;
+  top: -96%;
+  width: 18%;
+  height: 155%;
+  box-shadow: none;
+}
+.catalog .sheetbody {
+  display: grid;
+  grid-template-rows: 9% 81% 10%;
+  position: absolute;
+  inset: 16.6% 7.6% 5.1% 9.2%;
+  padding: 0;
+  overflow: visible;
+}
+.dexInfo,
+.turnPage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3cqw;
+  font-size: 4.7cqw;
+  color: #764421;
+}
+.mapFilter {
+  font-size: 4.6cqw;
+  padding: 1.6cqw;
+  gap: 1.4cqw;
+}
+.mapFilter i {
+  border: solid currentColor;
+  border-width: 0 0.6cqw 0.6cqw 0;
+  height: 1.6cqw;
+  width: 1.6cqw;
+  transform: rotate(45deg);
+}
+.dexGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 2.1cqw 1.75cqw;
+  padding: 0.6cqw 0 2cqw;
+  touch-action: pan-y;
+}
+.thumb,
+.emptySlot {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: linear-gradient(155deg, #fffdf5bc 20%, #ffefc8bd 90%);
+  border: 1.3px solid #ca9d5d;
+  border-radius: 9% 6% 8% 5% / 5% 7% 5% 8%;
+  box-shadow:
+    inset 0 0 0 0.55cqw #fff8ecaa,
+    0 0.5cqw 0.25cqw #81562038;
+  padding: 1.2cqw 0.35cqw 1.8cqw;
+  gap: 0.45cqw;
+  flex-direction: column;
+  color: #603719;
+  line-height: 1.18;
+  touch-action: pan-y;
+}
+.thumb.known {
+  background: linear-gradient(160deg, #fffef0b0, #e6eec3);
+  border-color: #8a9d51;
+  color: #084e34;
+}
+.emptySlot {
+  display: grid;
+  place-items: center;
+  border: 1px dashed #b093625e;
+  background: #eab7770e;
+  box-shadow: none;
+}
+.emptySlot .talentArt {
+  opacity: 0.18;
+  filter: sepia(1);
+}
+.seal {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  top: -0.75cqw;
+  right: -0.45cqw;
+  background: #247653;
+  color: #fff8d7;
+  padding: 0.6cqw;
+  font-size: 3.5cqw;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 0.5cqw #fff9dd,
+    0 0.5cqw 0.4cqw #4c451474;
+}
+.thumbPic {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 95%;
+  max-height: 25cqw;
+}
+.thumbPic .art {
+  max-width: 100%;
+  height: auto !important;
+  max-height: 100%;
+  width: 90%;
+  flex-shrink: 1;
+}
+.thumbPic .avatar {
+  animation: none;
+}
+.thumbPic .tripPicture {
+  width: 94%;
+  object-fit: cover;
+  object-position: center 9%;
+  border-radius: 5%;
+}
+.thumbName {
+  white-space: nowrap;
+  font-size: 4.8cqw;
+  color: inherit;
+}
+.thumbName.longName {
+  font-size: 4.05cqw;
+}
+.thumb small {
+  font-size: 3.65cqw;
+  line-height: 1.15;
+  color: #734524;
+}
+.section1 small {
+  font-size: 3.35cqw;
+  overflow-wrap: anywhere;
+  max-width: 97%;
+}
+.turnPage {
+  font-size: 5.2cqw;
+  gap: 3.4cqw;
+}
+.turnPage span {
+  min-width: 17cqw;
+  text-align: center;
+}
+.turnPage .light {
+  font-size: 4.95cqw;
+  min-height: 10.4cqw;
+  padding: 1.6cqw 4cqw;
+}
+.turnPage button:disabled {
+  opacity: 0.5;
+}
+.noTrips {
+  grid-area: 1/1/4/4;
+  align-self: center;
+  text-align: center;
+  padding: 0 10%;
+}
+.noTrips h3 {
+  margin: 4cqw auto 2cqw;
+}
+.talentArt {
+  display: inline-block;
+  background-image: url(art/talents.webp);
+  background-size: 500% 500%;
+  aspect-ratio: 1;
+  mix-blend-mode: multiply;
+}
+.thumbPic .talentArt {
+  width: auto !important;
+  height: 100%;
+  max-height: 22cqw;
+}
+.specimen {
+  display: flex;
+  flex-direction: column;
+  gap: 2cqw;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5cqw 0 3cqw;
+  font-size: 5cqw;
+  color: #8b542d;
+}
+.specimen .art {
+  max-width: 56cqw;
+}
+.dexDetail p {
+  line-height: 1.55;
+  font-size: 4.65cqw;
+}
+.dexDetail h4 {
+  margin-top: 2cqw;
+  font-size: 5cqw;
+}
+.dexDetail .soft {
+  font-size: 4.15cqw;
+  color: #78522a;
+}
+
+/* The paper edges stay put while the landscape and shields scroll together. */
+.mapbtn {
+  background:
+    linear-gradient(90deg, #fff7dedf 10%, #fff8dfc9 35%, #fff2cd03 83%),
+    var(--land) center / cover;
+}
+#mapScroll {
+  position: absolute;
+  inset: 0;
+  background: #faf3cb;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-y pinch-zoom;
+  scroll-padding: 15cqh 0 23cqh;
+  overflow-anchor: none;
+  cursor: grab;
+}
+#mapScroll::-webkit-scrollbar {
+  display: none;
+}
+#mapScroll:active {
+  cursor: grabbing;
+}
+.roadRoll {
+  padding-top: 12.35cqh;
+  padding-bottom: 19.75cqh;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.roadRoll.withMeadow {
+  padding-bottom: 0;
+  background: #fff8eb;
+}
+.withMeadow .paintedRoad img {
+  -webkit-mask-image: linear-gradient(black 98.8%, transparent);
+  mask-image: linear-gradient(black 98.8%, transparent);
+}
+.paintedRoad,
+.meadowStart {
+  position: relative;
+  width: 100%;
+  height: min(795cqw, 365cqh);
+  flex-shrink: 0;
+}
+.paintedRoad > img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.meadowStart {
+  height: 100cqh;
+  margin-top: -14.5cqh;
+  z-index: 1;
+  pointer-events: none;
+  background: url(art/meadow.webp) center/100% 100%;
+  mask-image: linear-gradient(transparent 10.8%, black 16.9%);
+  -webkit-mask-image: linear-gradient(transparent 10.8%, black 16.9%);
+}
+.meadowStart .waypoint {
+  pointer-events: auto;
+}
+.atInn .meadowStart {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.pathHeading,
+.pathDock {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  z-index: 3;
+  text-align: center;
+}
+.pathHeading {
+  top: 0;
+  height: 15.37%;
+  background: url(art/trail-head.webp) center top/100% 100%;
+  mask-image: linear-gradient(black 79%, transparent 100%);
+  -webkit-mask-image: linear-gradient(black 79%, transparent 100%);
+}
+.pathHeading h2 {
+  position: absolute;
+  pointer-events: none;
+  top: 42%;
+  translate: 0 -50%;
+  width: 100%;
+  color: #00583b;
+  letter-spacing: -0.025em;
+  font-size: min(14.15cqw, 8.1cqh);
+  line-height: 1;
+  -webkit-text-stroke: 0.036em;
+  transform: rotate(-2deg);
+}
+.pathHeading .mapReturn,
+.roadJump {
+  position: absolute;
+  pointer-events: auto;
+  left: 0;
+  top: 6%;
+  width: 15%;
+  height: 60%;
+}
+.roadJump {
+  left: auto;
+  right: 1.8%;
+  flex-direction: column;
+  gap: 0.3cqw;
+  color: #125b41;
+  width: 12%;
+  font-size: 5.1cqw;
+}
+.roadJump span {
+  width: 3.4cqw;
+  height: 3.4cqw;
+  border-top: 0.83cqw solid;
+  border-left: 0.83cqw solid;
+  border-radius: 17%;
+  transform: rotate(45deg);
+}
+.roadJump b {
+  line-height: 0.86;
+}
+.roadJump.descending {
+  flex-direction: column-reverse;
+}
+.roadJump.descending span {
+  transform: rotate(225deg);
+}
+.pathDock {
+  bottom: 0;
+  height: 22.01%;
+  background: url(art/trail-foot.webp) center bottom/100% 100%;
+  -webkit-mask-image: linear-gradient(transparent 0%, black 11%);
+  mask-image: linear-gradient(transparent 0%, black 11%);
+}
+.pathDock button {
+  position: absolute;
+  pointer-events: auto;
+  left: 49.3%;
+  translate: -50% -50%;
+  white-space: nowrap;
+}
+.selectedStage {
+  top: 28%;
+  width: 78%;
+  height: 36%;
+  color: #054f36;
+  font-size: min(8.7cqw, 5cqh);
+  line-height: 1.12;
+  rotate: -1.2deg;
+  -webkit-text-stroke: 0.014em;
+}
+.startStage {
+  top: 71.5%;
+  width: 62%;
+  height: 44%;
+  color: #fff9e4;
+  font-size: min(10.8cqw, 6.3cqh);
+  line-height: 1;
+  text-shadow: 0.2cqw 0.45cqw 0.4cqw #004328;
+  -webkit-text-stroke: 0.031em;
+}
+.waypoint {
+  --size: min(18.9cqw, 10.7cqh);
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  translate: -50% -50%;
+  color: #fffce4;
+  touch-action: pan-y pinch-zoom;
+  border-radius: 50%;
+  overflow: visible;
+  isolation: isolate;
+  line-height: 1;
+  padding: 0;
+}
+.waypoint::before {
+  content: "";
+  position: absolute;
+  top: 9%;
+  left: 4%;
+  width: 92%;
+  height: 89.05%;
+  background: url(art/shield.webp) center / contain no-repeat;
+  filter: drop-shadow(0 0.36cqw 0.3cqw #46351a88);
+  z-index: -1;
+}
+.waypoint.chief::before {
+  width: 132%;
+  height: 128.5%;
+  left: -0.65%;
+  top: -18.2%;
+  background-image: url(art/flag.webp);
+}
+.waypoint.chief.reverseFlag::before {
+  left: -31.35%;
+  transform: scaleX(-1);
+}
+.waypoint.printed::before {
+  display: none;
+}
+.waypoint .stageDigit {
+  font-size: min(8.3cqw, 4.85cqh);
+  -webkit-text-stroke: 0.052em;
+  text-shadow: 0 0.35cqw 0.2cqw #45352bba;
+  position: relative;
+  transform: rotate(-5deg);
+  pointer-events: none;
+  letter-spacing: 0.012em;
+}
+.waypoint .stageDigit.twoDigits {
+  font-size: min(6.95cqw, 4cqh);
+  letter-spacing: -0.022em;
+}
+.waypoint.printed .stageDigit {
+  font-size: min(8cqw, 4.55cqh);
+}
+.waypoint.printed.chief .stageDigit {
+  font-size: min(9.1cqw, 5.4cqh);
+}
+.waypoint .seal {
+  top: 3%;
+  right: -3%;
+}
+.waypoint.chief .seal {
+  top: 12%;
+  left: -5%;
+  right: auto;
+}
+.waypoint[aria-pressed="true"] {
+  z-index: 2;
+  filter: drop-shadow(0 0 0.45cqw #fff) drop-shadow(0 0 1.45cqw #ffd13b);
+}
+.waypoint.printed[aria-pressed="true"] {
+  filter: none;
+}
+.waypoint[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  width: 45%;
+  height: 29%;
+  top: -22%;
+  left: 27.5%;
+  background: center / contain no-repeat url(art/pointer.svg);
+  filter: drop-shadow(0 0.38cqw 0.35cqw #704812a0);
+  animation: pointHere 1.6s ease-in-out infinite;
+}
+.waypoint.chief[aria-pressed="true"]::after {
+  left: 13%;
+  top: -29%;
+}
+.waypoint.chief.reverseFlag[aria-pressed="true"]::after {
+  left: 41%;
+}
+@keyframes pointHere {
+  50% {
+    translate: 0 -17%;
+  }
+}
