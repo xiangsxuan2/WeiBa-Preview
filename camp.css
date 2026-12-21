@@ -19,7 +19,7 @@
   pointer-events: none;
 }
 .campHead h2 {
-  font: min(12cqw, 6.5cqh)/1 TailBrush, InnSign, KaiTi, serif;
+  font: min(12cqw, 6.5cqh)/1 var(--brush-font);
   color: #005a3d;
 }
 /* 取笔刷图集第一排中间的手写字 (546, 90, 441, 139)。 */
@@ -287,7 +287,7 @@
 }
 .pal .name b {
   color: #fffbe4;
-  font: bold 1em/1.3 InnSign, serif;
+  font: bold 1em/1.3 var(--body-font);
   padding: 0 .22em;
   min-width: 1.34em;
   background: #105b43;
@@ -401,7 +401,7 @@
 .campFoot .campAction {
   width: 59%;
   height: 43%;
-  font: min(10.2cqw, 5.4cqh)/1 TailBrush, InnSign, KaiTi, serif;
+  font: min(10.2cqw, 5.4cqh)/1 var(--brush-font);
   color: #fffbe5;
   text-shadow: 0 .4cqw #063924;
   rotate: -1deg;

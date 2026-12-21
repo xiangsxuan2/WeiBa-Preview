@@ -152,9 +152,6 @@
   mask-image: linear-gradient(#000 96.2%, transparent 98%);
 }
 /* 伙伴和技能详情沿用转职的笔触，标题两侧的金色短线随字数移动。 */
-#game :is(.jobFolio, .profileFolio, .skillFolio) {
-  font-family: TailBrush, InnSign, KaiTi, serif;
-}
 #game :is(.profileFolio, .skillFolio) header .arc svg {
   display: block;
   width: 9cqw;
@@ -196,7 +193,7 @@
   height: 10.5%;
 }
 .jobTop text {
-  font: 115px TailBrush, InnSign, serif;
+  font: 115px var(--brush-font);
   fill: #006448;
   stroke: #006448;
   stroke-width: 5px;
@@ -1053,7 +1050,7 @@
   pointer-events: none;
 }
 .innLettering .archName {
-  font: 26.8px InnSign, KaiTi, serif;
+  font: 26.8px var(--brush-font);
   fill: #672e0e;
   stroke: #672e0e;
   stroke-width: 1.05;

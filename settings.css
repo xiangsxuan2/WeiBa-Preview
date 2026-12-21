@@ -1,10 +1,4 @@
 /* 冒险设置。四行控件按绘本底图的分隔线定位。 */
-@font-face {
-  font-family: TailBrush;
-  src: url(fonts/TailBrush.woff2) format("woff2");
-  font-display: swap;
-}
-#game .settingsFolio { font-family: TailBrush, InnSign, KaiTi, serif; }
 #game .settingsFolio header {
   left: 1%;
   width: 14%;

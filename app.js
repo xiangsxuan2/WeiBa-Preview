@@ -5872,7 +5872,7 @@ function statusRenderer(c, calm, layout) {
       c.strokeStyle = "#fff4cf";
       c.stroke();
       c.fillStyle = "#fffce6";
-      c.font = "bold 25px InnSign, KaiTi, serif";
+      c.font = "bold 25px TrailKai, KaiTi, serif";
       c.textAlign = "center";
       c.textBaseline = "middle";
       c.fillText(s.label, 18 + s.label.length * 12.5, 1);
@@ -5974,7 +5974,7 @@ function statusRenderer(c, calm, layout) {
       }
     }
     if (u.giftMirror > t && u.mirrorCharge >= 1) {
-      c.font = "bold 22px TailBrush, sans-serif";
+      c.font = "bold 22px TrailInk, TrailKai, KaiTi, serif";
       c.textAlign = "center";
       c.strokeStyle = "#165363";
       c.lineWidth = 5;
@@ -11094,7 +11094,7 @@ function battleLabels(c) {
     c.textAlign = "center";
     c.textBaseline = "alphabetic";
     c.lineJoin = "round";
-    c.font = size + (damage ? "px Bangers, InnSign, sans-serif" : "px InnSign, KaiTi, serif");
+    c.font = size + (damage ? "px Bangers, TrailKai, sans-serif" : "px TrailKai, KaiTi, serif");
     if (damage) c.letterSpacing = size * 0.044 + "px";
     const m = c.measureText(value);
     if (!cast && !damage) return { w: m.width + 14, h: size + 7 };
@@ -11184,7 +11184,7 @@ function screenPainter(canvas, b, g, calm) {
   const X = (v) => v.x * 100,
     /** 换算战场纵坐标。参数：v（位置）。返回：画布纵坐标。 */
     Y = (v) => layout.y(v.y);
-  const font = (size) => size + "px InnSign, KaiTi, serif";
+  const font = (size) => size + "px TrailKai, KaiTi, serif";
   const text = (s, x, y, color, size = 28, outline = "#fff7dc") => {
     c.save();
     c.textAlign = "center";
@@ -11598,7 +11598,7 @@ function screenPainter(canvas, b, g, calm) {
     c.lineJoin = "round";
     c.strokeStyle = "#100e1b";
     const caption = (str, y, sz, color) => {
-      c.font = "bold " + sz + "px InnSign, KaiTi, serif";
+      c.font = "bold " + sz + "px TrailKai, KaiTi, serif";
       c.lineWidth = 5;
       c.strokeText(str, 0, y, 315);
       c.fillStyle = color;
@@ -12230,11 +12230,11 @@ async function illustrateStory(canvas, book) {
   await Promise.all([
     ...Array.from(keys, async (k) => { images[k] = await storyPicture(k); }),
     // 字体不可用时照常使用候补字体绘制。
-    document.fonts?.load("40px InnSign").catch(() => {}),
-    document.fonts?.load("78px TailBrush").catch(() => {}),
+    document.fonts?.load("40px TrailKai").catch(() => {}),
+    document.fonts?.load("78px TrailInk").catch(() => {}),
   ]);
   const c = canvas.getContext("2d");
-  const font = (size, brush = false) => size + "px " + (brush ? "TailBrush, " : "") + "InnSign, KaiTi, serif";
+  const font = (size, brush = false) => size + "px " + (brush ? "TrailInk, " : "") + "TrailKai, KaiTi, serif";
   const ink = "#164f40", rust = "#a34425", brown = "#573723", gold = "#bc8746", paper = "#fff8e4";
   c.font = font(42);
   const intro = storyLines(c, book.introduction, 798);
@@ -12343,8 +12343,8 @@ async function illustrateStory(canvas, book) {
   c.shadowColor = "#57381888";
   c.shadowOffsetY = 5;
   c.shadowBlur = 8;
-  // 书名使用按旅店「出发去冒险」路牌制作的 InnSign，章节小标题保留毛笔字。
-  write(book.title, 480, 179, 88, "#153e30", 833, "center", false, 18);
+  // 书名和章节标题用马善政，缺字与正文共用霞鹜文楷。
+  write(book.title, 480, 179, 88, "#153e30", 833, "center", true, 18);
   c.restore();
   write(WORLDS[map].name + "   ·   终战合照   ·   " + team.length + " 位伙伴", 480, 711, 38, rust, 797, "center", false, 7);
   let y = 800;
@@ -13066,7 +13066,8 @@ async function startGame(progress) {
   }
   report();
   const font = Promise.all([
-    optionalLoad(document.fonts?.load("20px InnSign")),
+    optionalLoad(document.fonts?.load("20px TrailKai")),
+    optionalLoad(document.fonts?.load("48px TrailInk", "开始冒险")),
     optionalLoad(document.fonts?.load("44px Bangers", "-12")),
   ]).then(() => {
     done++;

@@ -1,7 +1,12 @@
 /* 注册游戏字体并设置舞台和场景元素的显示样式。 */
 @font-face {
-  font-family: InnSign;
-  src: url(fonts/InnSign.woff2) format("woff2");
+  font-family: TrailKai;
+  src: url(fonts/TrailKai.woff2) format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: TrailInk;
+  src: url(fonts/TrailInk.woff2) format("woff2");
   font-display: swap;
 }
 @font-face {
