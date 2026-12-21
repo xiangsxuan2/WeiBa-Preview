@@ -1765,6 +1765,7 @@ function paint(screen, celebrating = false) {
   clearTimeout(gate);
   anim = 0;
   if (prev !== mode) {
+    if (mode === "camp") campPage = 0;
     $("#toast").className = "";
     $("#toast").textContent = "";
   }
@@ -2166,72 +2167,134 @@ setInterval(/* 更新奖励控件。参数：无。返回：无。 */ () => {
 
 // ui/roster.js
 // 管理整备、上阵、背包、伙伴详情和转职界面。
-/** 生成整备界面。参数：无。返回：HTML 字符串。 */
+/** 敌情签只画首波。首领战突出悬赏目标，普通敌人的造型和实战一致。 */
+function campScout() {
+  const { waves, seed } = encounter(g);
+  const chief = bossCode(g);
+  const foes = chief ? mob(chief, "100%") : waves[0].map((k, slot) =>
+    mob(k, "100%", g.map, enemyVariant(seed, 1, waves[0], slot)),
+  ).join("");
+  const title = world(g).name + " · 第 " + g.stage + " 关";
+  const summary = chief ? world(g).monsters[chief].name : waves.length + " 波敌人";
+  const more = chief ? "看悬赏" : "查敌情";
+  return btn(
+    `<span class="scoutParty" aria-hidden="true">${foes}</span>
+     <span class="scoutText"><b>${title}</b><span>${summary}<em>${more}</em></span></span>`,
+    () => intel(), "scout" + (chief ? " chiefScout" : ""), [title, summary, more].join("，"),
+  );
+}
+
+/** 站位坐标仅用于草地。备战席按横坐标排成一行，翻页不改存档或出战顺序。 */
+function campToken(p) {
+  const ready = canUp(p);
+  const label = ready ? "可转职" : role(p);
+  const long = label.length + String(p.lv).length > 6;
+  const position = p.on
+    ? `style="left:${p.x * 100}%;top:${p.y * 100}%;z-index:${3 + Math.floor(p.y * 20)}"`
+    : "";
+  return `<button class="pal ${p.on ? "deployed" : "waiting"}${ready ? " promotable" : ""}"
+      aria-label="${esc(p.name)} ${role(p)} Lv.${p.lv} ${Q[p.q]}${ready ? " 可转职" : ""}" ${position} data-pal="${p.id}">
+    ${hero(p, "100%")}
+    <span class="name q${p.q}${long ? " longRole" : ""}"><b>${p.lv}</b>${label}</span>
+  </button>`;
+}
+
+function emptyBlanket() {
+  const paw = `<svg viewBox="8 9 24 24" aria-hidden="true" fill="currentColor">
+    <ellipse cx="11" cy="18" rx="2.6" ry="3.5" transform="rotate(-24 11 18)"/>
+    <ellipse cx="16.5" cy="13" rx="2.7" ry="3.8"/>
+    <ellipse cx="23.5" cy="13" rx="2.7" ry="3.8"/>
+    <ellipse cx="29" cy="18" rx="2.6" ry="3.5" transform="rotate(24 29 18)"/>
+    <path d="M12 25Q20 12 28 25C31 33 23 29 20 29S9 33 12 25"/>
+  </svg>`;
+  return `<span class="empty"><span>${paw.repeat(3)}</span>拖动伙伴到这里备战</span>`;
+}
+
+let campPage = 0;
+const benchPageSize = 4;
+function campBench(wait, summon) {
+  const last = Math.max(0, Math.ceil(wait.length / benchPageSize) - 1);
+  campPage = Math.min(campPage, last);
+  const start = campPage * benchPageSize;
+  const page = wait.slice(start, start + benchPageSize);
+  const arrow = (step) => {
+    if (!last) return "";
+    const next = campPage + step;
+    return btn(svg("back"), next < 0 || next > last ? null : () => {
+      campPage = next;
+      paint();
+    }, step < 0 ? "benchPrev" : "benchNext", step < 0 ? "上一页备战伙伴" : "下一页备战伙伴");
+  };
+  return `<div class="benchHead">
+      <div class="reserveTag">备战 ${wait.length}${last ? `<small>${campPage + 1}/${last + 1} 页</small>` : ""}</div>
+      ${summon || g.lucky ? btn(icon(8, "10cqw") + (summon ? "摇铃" : "保底"), openBell, "bellLink") : ""}
+      ${innSeatButton()}
+    </div>
+    <div id="blanket" class="region${page.length === benchPageSize || last ? " compact" : ""}">
+      ${arrow(-1)}
+      ${page.length ? page.map(campToken).join("") : emptyBlanket()}
+      ${arrow(1)}
+    </div>`;
+}
+
+/** 整备手札下沿保留引导，拖动期间改为当前落点的操作。 */
+function campTip(wait, summon) {
+  if (!summon && wait.some((p) => capable(g, p)))
+    return "有空位，拖一位伙伴到草地上阵";
+  if (g.guide && g.stage === 5 && summon) {
+    const dog = g.team.find((p) => p.id === 1 && p.on);
+    if (dog && wait.some((p) => p.s === 0) && !dog.path)
+      return "把备战狗拖给战士，试试转职盾卫";
+    if (dog?.path && wait.some((p) => p.base === "H0"))
+      return "把稀有牧师拖给" + role(dog) + "，传授治疗";
+  }
+  if (g.guide && g.stage === 3 && wait.length === 1 && wait[0].base === "R0")
+    return "把备战弓手拖给队里的弓手，升级技能";
+  if (!wait.length) return "轻点查看伙伴 · 拖动调整站位";
+  return g.innGuest ? "拖给队员预览合成 · 点头像接回伙伴" : "拖给队员预览合成 · 拖到旅店留座";
+}
+
 function camp() {
-  let urgent = field(g).find(canUp),
-    wait = bench(g),
-    done = !nextRoll(g);
-  // Keep the interaction area larger than the painted sprite on a full team.
-  const busy = field(g).length >= 6;
-  /** 绘制可拖动的伙伴。参数：p（伙伴）。返回：HTML 字符串。 */
-  let token = (p) =>
-    `<button class="pal ${p.on ? "deployed" : "waiting"} ${(p.on ? busy : wait.length > 3) ? "compact" : ""}" aria-label="${esc(p.name)} ${role(p)} Lv.${p.lv}" style="left:${p.x * 100}%;top:${p.y * 100}%;z-index:${3 + Math.floor(p.y * 20)}" data-pal="${p.id}">${hero(p, "100%")}<span class="name q${p.q}">${canUp(p) ? "可转职" : role(p)}<span class="inlineLevel"> ${p.lv}</span></span><small class="badgeLevel">${p.lv}</small></button>`;
-  let tip = wait.length
-    ? (g.innGuest ? "把备战伙伴拖给队员，预览合成" : "拖给队员预览合成 · 拖到旅店留座")
-    : "点击查看详情 · 拖动自由布阵";
-  if (done && regular(g).length < g.max && wait.some(/* 检查常规伙伴。参数：p。返回：是否匹配。 */ (p) => p.s !== 7))
-    tip = "新位置已解锁，拖一位伙伴到草地上";
-  else if (g.guide && g.stage === 5 && !done) {
-    let dog = g.team.find(/* 查找指定初始伙伴。参数：p。返回：是否匹配。 */ (p) => p.id === 1 && p.on);
-    if (dog && wait.some(/* 检查狗伙伴。参数：p。返回：是否匹配。 */ (p) => p.s === 0) && !dog.path)
-      tip = "把备战狗拖给战士，试试转职盾卫";
-    else if (dog?.path && wait.some(/* 检查治疗职业。参数：p。返回：是否匹配。 */ (p) => p.base === "H0"))
-      tip = "把稀有牧师拖给" + role(dog) + "，传授治疗";
-  } else if (
-    g.guide &&
-    g.stage === 3 &&
-    wait.length === 1 &&
-    wait[0].base === "R0"
-  )
-    tip = "把备战弓手拖给队里的弓手，升级技能";
-  let below = nextRoll(g)
-    ? "开始冒险"
+  const team = field(g), wait = bench(g).sort((a, b) => a.x - b.x);
+  const summon = nextRoll(g);
+  const below = summon ? "继续召唤"
+    : g.pending === "event" ? "旅途奇遇"
+    : team.some(canUp) ? "选择一转"
+    : wait.length ? "安排伙伴" : "开始战斗";
+  const extra = g.pending === "shop"
+    ? btn(art("merchant", "10cqw") + "商人", () => visit("shop"), "merchantLink", "旅行商人")
     : g.pending === "event"
-      ? "旅途奇遇"
-      : urgent
-        ? "选择一转"
-        : wait.length
-          ? "安排伙伴"
-          : "开始战斗";
-  const extra =
-    g.pending === "shop"
-      ? btn(
-          art("merchant", "10cqw") + "旅行商人",
-          /* 进入商店。参数：无。返回：无。 */
-          () => visit("shop"),
-          "merchantLink",
-        )
-      : g.pending === "event"
-        ? btn("奇遇", /* 进入奇遇。参数：无。返回：无。 */ () => visit("event"), "merchantLink chanceLink")
-        : "";
-  const ringReady = !!nextRoll(g) || g.lucky;
-  return `${air()}<div class="campHead">${arc(svg("back"), hub, g.singleStage ? "返回选关" : "返回旅店")}<h2 class="letter">${g.singleStage ? "单关整备" : "行前整备"}</h2>${topGold()}${arc(svg("menu"), menu, "菜单")}</div>
- <div class="scout">${btn("第 " + g.stage + " 关 · " + (bossCode(g) ? world(g).monsters[bossCode(g)].name : encounter(g).waves.length + " 波　查看敌情"),
-   /* 查看情报。参数：无。返回：无。 */
-   () => intel(), bossCode(g) ? "tag red" : "tag")}</div>
- <div class="campTactics"><div class="fieldtag">上阵 ${regular(g).length}/${g.max}${field(g).some(
-   /* 检查卡皮巴拉。参数：p。返回：是否匹配。 */
-   (p) => p.s === 7) ? " + 1" : ""}</div>${formationEntry()}${extra}</div>
- <div id="grass" class="region ${field(g).length > 7 ? "fullParty" : ""}">${field(g).map(token).join("")}</div>
- <div class="campHelp">${tip}</div>
- <div class="reserveTag">备战 ${wait.length}</div>${innSeatButton()}
- <div id="blanket" class="region ${wait.length > 3 ? "crowd" : ""}">${wait.map(token).join("")}${!wait.length ? '<span class="empty">拖到这里转为备战</span>' : ""}</div>
- <div class="campFoot">${btn(icon(10, "8cqw") + "行囊", bag, "tool") + btn(icon(9, "8cqw") + "队伍", teamList, "tool") + btn(below, go, "paint") + (ringReady ? btn(icon(8, "8cqw") + (g.lucky && !nextRoll(g) ? "保底" : "摇铃"), openBell, "tool") : "") + btn(svg("undo") + "撤销", g.undo ? undo : null, "tool undoTool", "撤销")}</div>`;
+      ? btn(art("g125", "9cqw") + "奇遇", () => visit("event"), "merchantLink")
+      : "";
+  const density = team.length >= 8 ? " fullParty" : team.length >= 5 ? " compact" : "";
+  const deployed = regular(g).length + "/" + g.max + (team.some((p) => p.s === 7) ? " +1" : "");
+  return `${air()}
+    <div class="pathHeading campHead">
+      ${btn("", hub, "mapReturn", g.singleStage ? "返回选关" : "返回旅店")}
+      ${g.singleStage ? "<h2>单关整备</h2>" : '<h2 class="campTitle">行前整备</h2>'}
+      ${btn(svg("menu"), menu, "campMenu", "菜单")}
+    </div>
+    <div class="campBrief">
+      ${campScout()}
+      ${btn(icon(10, "12cqw") + "<span>行囊" + topGold() + "</span>", bag, "campBag", "行囊，金币 " + g.gold)}
+    </div>
+    <div class="campTactics">
+      <div class="fieldtag">${icon(2, "9cqw")}上阵 ${deployed}</div>
+      ${extra}${formationEntry()}
+    </div>
+    <div id="grass" class="region${density}">${team.map(campToken).join("")}</div>
+    ${campBench(wait, summon)}
+    <div class="campFoot">
+      <div class="campHelp">${campTip(wait, summon)}</div>
+      ${btn(icon(9, "10.5cqw") + "队伍", teamList, "teamTool")}
+      ${btn(below, summon ? openBell : go, "campAction")}
+      ${btn(svg("undo") + "撤销", g.undo ? undo : null, "undoTool", "撤销")}
+    </div>`;
 }
 /** 显示备战席上的旅店留座入口。 */
 function innSeatButton() {
   const p = g.innGuest;
-  const icon = p ? hero(p, "9cqw") : svg("home");
+  const icon = p ? hero(p, "9cqw") : art("g93", "8.4cqw");
   const title = `旅店留座 <b>${p ? 1 : 0}/1</b>`;
   return btn(icon + title, () => openInnSeat(), "innSeat" + (p ? " occupied" : ""),
     p ? "旅店留座 · " + p.name : "旅店留座");
@@ -2834,7 +2897,7 @@ function formationEntry() {
   const ready = FORMATIONS.filter((f) => formationReady(f, counts));
   const status = active ? active.name : ready.length ? ready.length + "可选" : "5人起";
   return btn(
-    svg("flag") + "阵型<span>" + status + "</span>",
+    art("g103", "10cqw") + "阵型<span>" + status + "</span>",
     () => formationPanel(active?.size || ready.at(-1)?.size || 5),
     "formationLink" + (ready.length ? " ready" : ""),
     "阵型，" + status,
@@ -12593,33 +12656,43 @@ async function startGame(progress) {
 
 // ui/input.js
 // 绑定点击、拖放和键盘事件，处理页面隐藏时的暂停存档并启动封面。
-/** 拖放到伙伴身上交换或合成，拖到空地调整站位。 */
-function dropPal(p, x, y) {
-  let top = document.elementFromPoint(x, y),
-    other = top?.closest("[data-pal]");
-  if (top?.closest(".innSeat")) return reserveCompanion(p);
-  if (other && +other.dataset.pal !== p.id) {
-    let v = unit(g, other.dataset.pal);
-    if (p.on && v.on) swap(v, p);
-    else if (p.on && !v.on) swap(p, v);
-    else fusion(v, p);
-    return;
+/** 预览与松手共用落点判断。移动指针时只读队伍，不生成合成或撤销快照。 */
+function campDrop(p, x, y) {
+  const target = document.elementFromPoint(x, y)?.closest("button, .region");
+  if (!target) return;
+  if (target.classList.contains("innSeat")) {
+    const hint = g.innGuest ? "已有伙伴留座，请先接回"
+      : p.on ? "先放到备战席，再拖到旅店" : "松手让伙伴在旅店休息";
+    return { target, hint, apply: () => reserveCompanion(p) };
   }
-  for (let key of ["grass", "blanket"]) {
-    let el = document.getElementById(key),
-      r = el.getBoundingClientRect();
-    if (y < r.top || y > r.bottom || x < r.left || x > r.right) continue;
-    let on = key === "grass";
-    if (on && !p.on && !capable(g, p)) {
-      toggle(p);
-      return;
-    }
-    if (!on && p.on && !canLose(g, p)) return note("至少保留一名常规伙伴");
-    sound("place");
-    mutate(/* 放置伙伴。参数：无。返回：无。 */ () => place(p, on, (x - r.left) / r.width, (y - r.top) / r.height));
-    return;
+  if (target.dataset.pal) {
+    const other = unit(g, target.dataset.pal);
+    if (!p.on) return { target, hint: "松手预览合成 · 保留" + role(other), apply: () => fusion(other, p) };
+    const hint = !other.on && (p.s === 7) !== (other.s === 7)
+      ? "卡皮巴拉使用独立位置" : "松手与" + role(other) + "交换位置";
+    return { target, hint, apply: () => swap(p, other) };
   }
+  if (target.id !== "grass" && target.id !== "blanket") return;
+  const on = target.id === "grass";
+  // 单人备战时始终居中，拖回原区不应覆盖上一次可撤销的操作。
+  if (!on && !p.on && bench(g).length === 1) return;
+  if (on && !p.on && !capable(g, p))
+    return { target, hint: "上阵已满 · 松手选择替换伙伴", apply: () => toggle(p) };
+  if (!on && p.on && !canLose(g, p)) {
+    const hint = "至少保留一名常规伙伴上阵";
+    return { target, hint, apply: () => note(hint) };
+  }
+  const hint = on === p.on ? "松手调整站位" : on ? "松手让伙伴上阵" : "松手移到备战席";
+  return {
+    target, hint,
+    apply() {
+      const r = target.getBoundingClientRect();
+      sound("place");
+      mutate(() => place(p, on, (x - r.left) / r.width, (y - r.top) / r.height));
+    },
+  };
 }
+
 game.addEventListener("pointerdown", /* 记录按下状态。参数：e。返回：无。 */ (e) => {
   if (!e.isPrimary || layer.innerHTML || e.button > 0) return;
   let el = e.target.closest("[data-pal],#bell");
@@ -12642,14 +12715,26 @@ game.addEventListener("pointermove", /* 跟踪指针移动。参数：e。返回
     y = e.clientY - t.y;
   if (!t.moved && Math.hypot(x, y) > 6) {
     t.moved = true;
-    if (!t.bell) sound("pickup");
+    if (!t.bell) {
+      sound("pickup");
+      t.el.classList.add("drag");
+      t.help = $(".campHelp");
+      t.tip = t.help.textContent;
+    }
   }
   if (!t.moved) return;
   if (t.bell) {
     BellStage.drag(clamp(2 * x / t.w, -1, 1));
     return;
   }
-  t.el.classList.add("drag");
+  const drop = campDrop(unit(g, t.pid), e.clientX, e.clientY);
+  if (t.target !== drop?.target || !t.hint) {
+    t.target?.classList.remove("dropTarget");
+    t.target = drop?.target;
+    t.target?.classList.add("dropTarget");
+    t.hint = drop?.hint || "松手取消移动";
+    t.help.textContent = t.hint;
+  }
   t.el.style.translate = x + "px " + y + "px";
 });
 /** 完成本次指针交互。参数：e（指针事件）。返回：无。 */
@@ -12657,8 +12742,15 @@ function finishTouch(e) {
   let t = touch;
   if (!t || t.id !== e.pointerId) return;
   touch = null;
-  t.el.classList.remove("drag");
-  t.el.style.translate = "";
+  let drop;
+  if (t.help) {
+    if (e.type !== "pointercancel")
+      drop = campDrop(unit(g, t.pid), e.clientX, e.clientY);
+    t.target?.classList.remove("dropTarget");
+    t.help.textContent = t.tip;
+    t.el.classList.remove("drag");
+    t.el.style.translate = "";
+  }
   if (t.bell && t.moved) BellStage.drag(0);
   if (e.type === "pointercancel") {
     sound("cancel");
@@ -12672,10 +12764,7 @@ function finishTouch(e) {
     if (x >= t.w * 0.35 && x > y) ring();
     return;
   }
-  let p = unit(g, t.pid);
-  t.el.style.pointerEvents = "none";
-  dropPal(p, e.clientX, e.clientY);
-  t.el.style.pointerEvents = "";
+  drop?.apply();
 }
 let gateClick = 0;
 game.addEventListener("pointerup", finishTouch);

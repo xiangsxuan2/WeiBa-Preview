@@ -35,13 +35,6 @@
 .scoreAction {
   font-size: 8.7cqw;
 }
-.campHead .letter {
-  font-size: 9.1cqw;
-  color: #064e39;
-  display: grid;
-  place-items: center;
-  white-space: nowrap;
-}
 #view.book .backArt,
 .win .backArt {
   animation: none;

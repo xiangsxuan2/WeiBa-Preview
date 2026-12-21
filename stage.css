@@ -74,17 +74,6 @@ button:disabled {
 :nth-child(even) > .avatar {
   animation-delay: -1s;
 }
-.pal .avatar {
-  max-width: 128%;
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  bottom: 0;
-  pointer-events: none;
-}
-.pal:nth-child(3n) .avatar {
-  animation-delay: -1.5s;
-}
 .air {
   overflow: hidden;
 }
@@ -897,40 +886,6 @@ button:disabled {
   }
 }
 
-/* Reserve the feet for a single line of handwriting when the party is crowded. */
-.pal .badgeLevel,
-.pal.compact .inlineLevel {
-  display: none;
-}
-.pal.compact {
-  height: 15.2cqw;
-  width: 16cqw;
-}
-.fullParty .pal.compact,
-#blanket .pal.compact {
-  height: 12.6cqw;
-  width: 14.6cqw;
-}
-.pal.compact .name {
-  font-size: max(10px, 2.85cqw);
-  padding: 0 0.8cqw;
-  line-height: 1.05;
-  bottom: -2.65cqw;
-}
-.pal.compact .badgeLevel {
-  display: block;
-  position: absolute;
-  top: 0;
-  right: -0.2cqw;
-  font-size: 3cqw;
-  line-height: 1.1;
-  color: #fff8d9;
-  background: #185949;
-  min-width: 4cqw;
-  border-radius: 42%;
-  padding: 0.3cqw 0.6cqw;
-  box-shadow: 0 0 0 1px #f7dc8a;
-}
 .levelRow.many {
   flex-wrap: wrap;
   gap: 1.25cqw 0;

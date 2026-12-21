@@ -1,0 +1,465 @@
+/* 行前整备。路书的页眉与页脚之间是两个独立的拖放区域。 */
+#view.camp {
+  /* 长屏上舞台自带上下留白，只补足尚未覆盖的安全区。 */
+  --gap: (100dvh - 100cqh) / 2;
+  top: max(0px, env(safe-area-inset-top) - var(--gap));
+  bottom: max(0px, env(safe-area-inset-bottom) - var(--gap));
+  height: auto;
+  container-type: size;
+  --cream: url(assets/brush.webp) 96.8% 93.4% / 333.33% 600% no-repeat;
+  --pine: url(assets/brush.webp) 3.3% 93.4% / 333.33% 600% no-repeat;
+  --amber: url(assets/brush.webp) 50% 93.4% / 333.33% 600% no-repeat;
+  --paper-shadow: drop-shadow(0 .4cqw .35cqw #76481d55);
+  background: #f8ecc2 url(assets/camp.webp) center top / 100% 94% no-repeat;
+  touch-action: none;
+  white-space: nowrap;
+}
+.campHead {
+  height: 12.5%;
+  pointer-events: none;
+}
+.campHead h2 {
+  font: min(12cqw, 6.5cqh)/1 TailBrush, InnSign, KaiTi, serif;
+  color: #005a3d;
+}
+/* 取笔刷图集第一排中间的手写字 (546, 90, 441, 139)。 */
+.campHead .campTitle {
+  left: 25%;
+  top: 40%;
+  width: 50%;
+  height: 59%;
+  transform: none;
+  color: transparent;
+  background: url(assets/brush.webp) 49.86% 10.17% / 348.3% 736.69% no-repeat;
+}
+.campMenu {
+  position: absolute;
+  pointer-events: auto;
+  top: 4%;
+  right: 0;
+  width: 15%;
+  height: 62%;
+}
+.campMenu .svg {
+  width: 8.5cqw;
+  height: 8.5cqw;
+  stroke-width: 3.3;
+}
+.campBrief, .campTactics, .benchHead {
+  position: absolute;
+  left: 3%;
+  width: 94%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 28;
+}
+.campBrief {
+  isolation: isolate;
+  top: 11.5%;
+  height: 7.6%;
+  padding: 0 1cqw;
+}
+.campBrief::before {
+  content: "";
+  position: absolute;
+  inset: -7% -3%;
+  z-index: -1;
+  background: var(--cream);
+  filter: var(--paper-shadow);
+}
+.campBrief::after {
+  pointer-events: none;
+  content: "";
+  position: absolute;
+  left: 69.5%;
+  top: 16%;
+  height: 68%;
+  border-left: .48cqw dashed #c08337a6;
+  rotate: 5deg;
+}
+.campTactics > *, .benchHead > *, .pal .name {
+  position: relative;
+  isolation: isolate;
+}
+.campTactics > *::before, .benchHead > *::before, .pal .name::before {
+  content: "";
+  position: absolute;
+  inset: -6% -3%;
+  z-index: -1;
+  background: var(--cream);
+  filter: var(--paper-shadow);
+  pointer-events: none;
+}
+.campBrief button {
+  height: 100%;
+  gap: 1cqw;
+  line-height: 1.15;
+  font-size: 4.12cqw;
+}
+.campBrief .scout {
+  width: 70%;
+  justify-content: flex-start;
+}
+.scoutParty {
+  width: 35%;
+  height: 93%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 .55cqw .25cqw #5f311555);
+}
+.scoutParty .sprite {
+  width: 55%;
+  object-position: center bottom;
+}
+.scoutParty .sprite + .sprite { margin-left: -16%; }
+.scoutParty:has(:nth-child(3)) .sprite { width: 37%; }
+.scoutParty .sprite:only-child { width: 90%; }
+.scoutText {
+  display: grid;
+  min-width: 0;
+  font-size: 4.35cqw;
+  gap: .7cqw;
+  text-align: left;
+}
+.scoutText b { overflow: hidden; text-overflow: ellipsis; }
+.scoutText > span {
+  font-size: 3.85cqw;
+  color: #76431d;
+}
+.scoutText em {
+  display: inline-flex;
+  align-items: center;
+  color: #076144;
+  font-style: normal;
+  margin-left: 2cqw;
+}
+.scoutText em::after, .formationLink::after {
+  content: "";
+  width: .4em;
+  height: .4em;
+  border: solid currentColor;
+  border-width: .14em .14em 0 0;
+  border-radius: 12%;
+  transform: rotate(45deg);
+  margin-left: .14em;
+}
+.chiefScout .scoutText > span { color: #a02c0a; }
+.campBag { width: 30%; }
+.campBag > span:last-child {
+  display: grid;
+  gap: .4cqw;
+}
+.campBag .coin {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 3.7cqw;
+  gap: .45cqw;
+  color: var(--brown);
+}
+.campTactics {
+  top: 19.9%;
+  height: 5.75%;
+}
+.campTactics, .benchHead {
+  left: 3.5%;
+  width: 93%;
+}
+.campTactics > *, .benchHead > * {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .75cqw;
+  min-height: min(10.6cqw, 5.7cqh);
+  padding: 0 2.45cqw;
+  font-size: 4.25cqw;
+  color: var(--brown);
+}
+.campTactics .fieldtag, .benchHead .innSeat.occupied, .campTactics .merchantLink {
+  color: #fffae6;
+  text-shadow: 0 .25cqw #003d29;
+}
+.campTactics .fieldtag, .benchHead .reserveTag {
+  min-width: 26cqw;
+  font-size: 4.45cqw;
+  rotate: -2deg;
+}
+.campTactics .fieldtag::before, .benchHead .innSeat.occupied::before, .campTactics .merchantLink::before {
+  background: var(--pine);
+}
+.campTactics .fieldtag .art, .campTactics button .sprite, .bellLink .art {
+  margin-left: -2cqw;
+  filter: var(--paper-shadow);
+}
+.formationLink span { font-size: 3.6cqw; }
+.campTactics:has(.merchantLink) > * {
+  padding-inline: 1.7cqw;
+  font-size: 3.95cqw;
+}
+.campTactics:has(.merchantLink) .formationLink span { font-size: 3.35cqw; }
+.campTactics .formationLink.ready::before, .benchHead .reserveTag::before, .benchHead .bellLink::before {
+  background: var(--amber);
+}
+.formationLink.ready, .benchHead .reserveTag, .bellLink {
+  color: #542208;
+  text-shadow: 0 .25cqw .3cqw #ffda83;
+}
+
+/* 伙伴脚下的双圈参考合成页。站位服从战斗坐标，名字和等级避开立绘。 */
+.region {
+  position: absolute;
+  left: 1%;
+  width: 98%;
+  touch-action: none;
+  --size: min(24cqw, 11.9cqh);
+  --label: 3.85cqw;
+}
+#grass { top: 25%; height: 31.2%; }
+/* 多排队伍把纵深拉开，给每排的职业签留出空间。 */
+#grass.compact { top: 22.5%; height: 36%; }
+#grass.fullParty { top: 21.6%; height: 39%; }
+.region.compact {
+  --size: min(17cqw, 9.2cqh);
+  --label: 3.12cqw;
+}
+.region.fullParty {
+  --size: min(14.5cqw, 7cqh);
+  --label: 2.85cqw;
+}
+.pal {
+  position: relative;
+  isolation: isolate;
+  width: var(--size);
+  height: var(--size);
+  cursor: grab;
+  touch-action: none;
+}
+.pal.deployed {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.pal .avatar {
+  position: absolute;
+  bottom: 0;
+  width: calc(1.18 * var(--size));
+  max-width: none;
+  object-position: center bottom;
+  filter: drop-shadow(0 .55cqw .28cqw #5c300d63);
+}
+.pal:nth-child(3n) .avatar { animation-delay: -1.5s; }
+.pal::before, .pal::after {
+  content: "";
+  position: absolute;
+  width: calc(.91 * var(--size));
+  height: 21%;
+  bottom: -5%;
+  border-radius: 54% 46% 50% 44%;
+  border: .43cqw solid #fffce0;
+  background: radial-gradient(ellipse, #764b1a88 8%, #ffdf6655 55%, #fff58a8a 95%);
+  box-shadow: 0 0 .4cqw .34cqw #ffb610, 0 0 1.6cqw .65cqw #ffffb8;
+  z-index: -1;
+}
+.pal::after {
+  width: calc(1.02 * var(--size));
+  height: 24%;
+  bottom: -6%;
+  border: .3cqw solid #fffbd0;
+  background: none;
+  box-shadow: none;
+  rotate: -3deg;
+}
+.pal .name {
+  position: absolute;
+  top: 92%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .25em;
+  padding-right: .53em;
+  font-size: var(--label);
+  line-height: 1;
+}
+.pal .name::before {
+  inset: -2% -6% -2% -3%;
+  rotate: -1deg;
+}
+.pal .name b {
+  color: #fffbe4;
+  font: bold 1em/1.3 InnSign, serif;
+  padding: 0 .22em;
+  min-width: 1.34em;
+  background: #105b43;
+  box-shadow: 0 0 0 .08em #ffdd79, 0 .09em .13em #6e3918ab;
+  border-radius: 53% 44% 48% 40%;
+}
+.fullParty .pal .name {
+  top: 91%;
+  font-size: min(3cqw, 1.68cqh);
+}
+/* 同一排的长职业名和三位数等级分开排，给职业签留出整行。 */
+.region:has(.longRole) .pal .name {
+  padding-inline: .42em;
+}
+.region:has(.longRole) .name b {
+  position: absolute;
+  bottom: calc(.7 * var(--size));
+  right: calc(50% - .58 * var(--size));
+}
+.promotable .name::before { background: var(--amber); }
+.promotable .name { color: #5d1a04; }
+
+/* 野餐毯按页排开，不压缩成难以拖动的小图标。 */
+.benchHead {
+  top: 57.8%;
+  height: 5.8%;
+}
+.benchHead .reserveTag small {
+  color: inherit;
+  font-size: 3.25cqw;
+  margin-left: 1cqw;
+}
+.innSeat b { color: #006045; }
+.innSeat.occupied b { color: #ffe791; }
+.innSeat .avatar {
+  width: 10cqw;
+  margin-left: -1.5cqw;
+  filter: var(--paper-shadow);
+}
+#blanket {
+  top: 63.6%;
+  height: 16.7%;
+  padding-bottom: 3cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+}
+#blanket:not(.compact) { --size: min(22cqw, 11.5cqh); }
+#blanket .waiting { width: 26cqw; }
+#blanket.compact .waiting { width: 18.5cqw; }
+#blanket .empty {
+  display: grid;
+  justify-items: center;
+  gap: 1.3cqw;
+  font-size: 4.2cqw;
+  color: #89542a;
+  text-shadow: 0 .3cqw #fffef0;
+}
+#blanket .empty svg {
+  height: 6.2cqw;
+  width: 6.2cqw;
+  margin: 0 .4cqw;
+  color: #ae691e80;
+  rotate: 10deg;
+  translate: 0 11%;
+}
+#blanket .empty svg:nth-child(2) {
+  rotate: -6deg;
+  translate: 0 -22%;
+}
+.benchPrev, .benchNext {
+  width: 10cqw;
+  height: 13cqw;
+  position: absolute;
+  z-index: 25;
+  background: var(--cream);
+  font-size: 5cqw;
+}
+.benchPrev { left: 0; }
+.benchNext { right: 0; transform: rotate(180deg); }
+.benchPrev:disabled, .benchNext:disabled { opacity: .35; }
+
+/* 路书原画上方的撕边纸承载提示，绿色笔刷承载唯一的主操作。 */
+.campFoot {
+  position: absolute;
+  bottom: 0;
+  height: 20%;
+  width: 100%;
+  background: url(art/trail-foot.webp) center / 100% 100% no-repeat;
+  mask-image: linear-gradient(transparent, #000 11%);
+  z-index: 29;
+}
+.campFoot > * {
+  position: absolute;
+  translate: -50% -50%;
+  left: 50%;
+  top: 71%;
+}
+.campFoot .campHelp {
+  top: 27.5%;
+  width: 74%;
+  text-align: center;
+  rotate: -.7deg;
+  font-size: 4.05cqw;
+  color: #613711;
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.16;
+}
+.campFoot .campAction {
+  width: 59%;
+  height: 43%;
+  font: min(10.2cqw, 5.4cqh)/1 TailBrush, InnSign, KaiTi, serif;
+  color: #fffbe5;
+  text-shadow: 0 .4cqw #063924;
+  rotate: -1deg;
+}
+.teamTool, .undoTool {
+  width: 18%;
+  height: 48%;
+  flex-direction: column;
+  gap: 0;
+  font-size: 4.3cqw;
+  color: #542a10;
+  background: var(--cream);
+  filter: var(--paper-shadow);
+  text-shadow: 0 .22cqw white;
+}
+.teamTool { left: 10%; }
+.undoTool { left: 90%; }
+.undoTool .svg {
+  width: 9.5cqw;
+  height: 10.5cqw;
+  color: #005335;
+  stroke-width: 3;
+}
+.undoTool:disabled {
+  filter: grayscale(.7);
+  opacity: .83;
+}
+.undoTool:disabled .svg { opacity: .62; }
+
+/* 拖起后让指针穿过立绘，预览和松手都命中下层伙伴或场地。 */
+.pal.drag {
+  pointer-events: none;
+  z-index: 48 !important;
+  cursor: grabbing;
+  opacity: .86;
+}
+.pal.drag .avatar {
+  bottom: 66%;
+  scale: .82;
+  filter: drop-shadow(0 0 .5cqw white) drop-shadow(0 1cqw .8cqw #a54d00ac);
+}
+.pal.drag .name, .pal.drag::before, .pal.drag::after { display: none; }
+.pal.dropTarget .avatar, .innSeat.dropTarget {
+  filter: drop-shadow(0 0 .4cqw white) drop-shadow(0 0 1cqw #ff9100) drop-shadow(0 0 .6cqw #ffb200);
+}
+.pal.dropTarget .name::before { background: var(--amber); }
+.region.dropTarget::before {
+  content: "";
+  position: absolute;
+  inset: 0 1%;
+  border-radius: 6cqw 4cqw 7cqw 5cqw;
+  border: .65cqw dashed #16724eb0;
+  background: #ffffcc24;
+  pointer-events: none;
+}
+#grass.fullParty.dropTarget::before, #grass.compact.dropTarget::before { inset-block: 10% 7%; }
+.camp:has(.pal.drag) .campHelp {
+  color: #00593b;
+  font-size: 4.5cqw;
+}
+.camp:has(.waiting.drag) .innSeat:not(.occupied)::before { background: var(--amber); }

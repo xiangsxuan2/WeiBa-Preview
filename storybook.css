@@ -51,8 +51,7 @@
     0 0 4cqw 1cqw #ffd02d;
   animation: doorBounce 1.45s ease-in-out infinite;
 }
-.eventDoor span,
-.merchantLink {
+.eventDoor span {
   padding: 0.2em 0.72em;
   border-radius: 40% 28% 24% 36%/45%;
   background: #086348;
@@ -69,23 +68,6 @@
   50% {
     translate: 0 -1.6cqw;
   }
-}
-.merchantLink {
-  position: relative;
-  font-size: 4.4cqw;
-  line-height: 1;
-  padding: 0.2cqw 2.1cqw;
-  rotate: 2deg;
-}
-.chanceLink {
-  background: #ac450a;
-  min-height: 10cqw;
-  min-width: 23cqw;
-}
-.chanceLink:before {
-  content: "!";
-  color: #ffed70;
-  font-size: 1.4em;
 }
 .still .eventDoor i {
   animation: none;
@@ -664,48 +646,6 @@
   min-height: 0;
   margin: 0;
 }
-.innSeat {
-  position: absolute;
-  z-index: 29;
-  top: 61%;
-  right: 4%;
-  display: flex;
-  align-items: center;
-  gap: 1cqw;
-  padding: 0 2.5cqw;
-  min-height: 9.2cqw;
-  color: #6e3d12;
-  background: #fff4cf url(art/paper.webp) center / cover;
-  border: .38cqw solid #b76e23;
-  border-radius: 3cqw 2cqw 3.5cqw 2cqw;
-  box-shadow: inset 0 0 0 .5cqw #fff9e3, 0 .45cqw .65cqw #77441f50;
-  font-size: 4cqw;
-  line-height: 1;
-  white-space: nowrap;
-  rotate: 1.5deg;
-}
-.innSeat b, .innSeat .svg {
-  color: #086349;
-}
-.innSeat.occupied {
-  color: #fff8d7;
-  border-color: #75400e;
-  background: linear-gradient(#207954, #08563e);
-  box-shadow: inset 0 0 0 .43cqw #ffe392, 0 .45cqw .65cqw #77441f50;
-}
-.innSeat.occupied b {
-  color: #ffdf83;
-}
-.innSeat .avatar {
-  width: 10cqw;
-  margin: -.35cqw 0 -.15cqw -1.5cqw;
-  object-fit: contain;
-  filter: drop-shadow(0 .35cqw .13cqw #3f210ba6);
-}
-.camp:has(.waiting.drag) .innSeat:not(.occupied) {
-  outline: .65cqw dashed #0b7143;
-  outline-offset: .45cqw;
-}
 .seatScene img {
   display: block;
   width: 100%;
@@ -1124,13 +1064,6 @@
 }
 .home .bookSign {
   transform: translate(-50%, -50%) rotate(4deg) skew(-16deg) scaleX(1.18);
-}
-.campFoot:has(.tool:nth-child(5)) .tool {
-  width: 13.2cqw;
-}
-.campFoot .undoTool .svg {
-  width: 7cqw;
-  height: 7.7cqw;
 }
 .sheet:not(.folio) header .arc {
   order: -1;
@@ -2250,29 +2183,7 @@ button:enabled:active + .sceneOutline {
   padding: 0.35cqw;
 }
 
-/* 行前整备 · 阵型旗和阵型手札 */
-.formationLink {
-  min-height: 10cqw;
-  padding: 0 1.75cqw;
-  font-size: 4.15cqw;
-  color: #674426;
-  background: #ffefc0;
-  border: 0.55cqw solid #fff9df;
-  border-radius: 2cqw 3cqw 2.4cqw 3.4cqw;
-  box-shadow: 0 0 0 0.35cqw #976331, 0 0.7cqw 1cqw #53380b5e;
-  rotate: -2deg;
-  white-space: nowrap;
-}
-.formationLink span {
-  font-size: 3.5cqw;
-}
-.formationLink.ready {
-  background: linear-gradient(#ffe887, #ffbf45);
-  color: #71300c;
-}
-.formationLink.ready .svg {
-  fill: #d95124;
-}
+/* 阵型手札 */
 .formationSheet {
   width: 94%;
   padding: 3cqw 3.2cqw 3.8cqw;
@@ -2434,8 +2345,5 @@ button:enabled:active + .sceneOutline {
   }
   .formationText {
     gap: 0.2cqw;
-  }
-  .scout .tag {
-    min-height: 9cqw;
   }
 }
