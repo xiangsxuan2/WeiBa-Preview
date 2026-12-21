@@ -841,7 +841,7 @@ function stats(p, g, form = activeFormation(g)) {
           lower +
           resonance +
           (g.boon?.power || 0) +
-          (g.boon?.hero === p.id ? 0.2 : 0)),
+          (g.boon?.hero === p.id ? EVENT_REWARDS.领队.hero : 0)),
     ),
     arm: arm + Math.floor(x / 4) + v[3],
     mr: mr + Math.floor(x / 4) + v[4],
@@ -1483,73 +1483,101 @@ function roll(g, bonus = false) {
 
 
 // core/events.js
-// 生成奇遇选项，处理购买、获取道具和事件结算。
-// Keep prompts and resolved choices on the same predicates.
-/** 准备本次奇遇的随机选项。参数：g（旅程）。返回：无。 */
+// 抽取奇遇和候选道具只消耗事件随机流。
 function prepareEvent(g) {
   g.pending = "event";
-  g.event = pick(
-    g,
-    seq(10).filter(/* 筛选未经历奇遇。参数：n。返回：是否匹配。 */ (n) => !g.events.includes(n)),
-    "event",
-  );
+  const pool = seq(world(g).events.length).filter(i => !g.events.includes(i));
+  g.event = pick(g, pool, "event");
   g.events.push(g.event);
-  /** 打乱连续编号中的候选项。参数：from（起始编号）、n（范围长度）。返回：随机候选列表。 */
-  const sample = (from, n) =>
-    shuffle(
-      g,
-      seq(n)
-        .map(/* 读取候选编号。参数：i。返回：起始值加下标。 */ (i) => from + i)
-        .filter(/* 筛选未持有道具。参数：i。返回：是否匹配。 */ (i) => !flags(g, i)),
-      "event",
-    );
-  g.prize = [
-    ...sample(61, 30).slice(0, 2),
-    sample(91, 20)[0],
-    sample(1, 60)[0],
-  ];
+
+  // 优先给出队内已有伙伴能用的行装和稀有道具，同等条件下随机。
+  function useful(id) {
+    if (id > 60) return GROUPS[Math.floor((id - 61) / 3)].some(s => g.team.some(p => p.s === s));
+    const group = Math.floor((id - 1) / 6);
+    if (group === 9) return true;
+    if (group === 7) return g.team.some(p => range(p) < 3);
+    if (group === 8) return g.team.some(p => range(p) >= 3);
+    return g.team.some(p => p.s === group);
+  }
+  function sample(from, count) {
+    const ids = seq(count).map(i => from + i).filter(i => !flags(g, i));
+    return shuffle(g, ids, "event");
+  }
+  const pair = ids => ids.sort((a, b) => Number(useful(b)) - Number(useful(a))).slice(0, 2);
+  // 前四个位置兼容旧档。重开页面不重抽，不补抽旧档缺少的第二件普通道具。
+  g.prize = [...pair(sample(61, 30)), sample(91, 20)[0], ...pair(sample(1, 60))];
 }
-/** 解析奇遇分支。参数：g（旅程）、right（是否右侧选项）。返回：费用、目标和货物。 */
+
+const xpRoom = p => (200 - p.lv) * 100 - p.xp;
+
+// 按固定总量分配，临近满级的伙伴先取能用的份额，余数给低等级伙伴。
+function eventShares(g, reward) {
+  let left = reward.shared || reward.low;
+  const members = field(g).filter(p => xpRoom(p) > 0)
+    .sort((a, b) => a.lv - b.lv || a.xp - b.xp || a.id - b.id);
+  if (reward.low) members.splice(2);
+  const shares = [];
+  for (let i = members.length - 1; i >= 0; i--) {
+    const p = members[i], xp = Math.min(xpRoom(p), Math.floor(left / (i + 1)));
+    shares.push({ p, xp });
+    left -= xp;
+  }
+  return left ? [] : shares;
+}
+
+// 预览时就折算不能生效的奖励。满级或空阵时仍能完成两种委托。
 function eventOffer(g, right) {
-  let n = g.event,
-    m = g.map,
-    targets = null,
-    goods = null;
-  let cost = right ? [0, 3, 0, 0, 4, 0, 8, 0, 0, 6][n] : 0;
-  if (n === 1 && right) goods = g.prize.slice(0, 2);
-  if (n === 4 && right) targets = g.team.filter(
-    /* 筛选可升级技能的伙伴。参数：p。返回：是否匹配。 */
-    (p) => p.skills[0].lv < 5);
-  if (n === 5) {
-    if (right) goods = [g.prize[3]];
-    else targets = g.team;
+  const choices = world(g).events[g.event].choices;
+  const choice = choices[right ? 1 : 0];
+  let reward = EVENT_REWARDS[choice.reward];
+  let targets = null, shares = null, goods = null, cost = 0;
+  if (reward.skill) targets = g.team.filter(p => p.skills[0].lv + reward.skill <= 5);
+  if (reward.xp) targets = g.team.filter(p => (!reward.hero || p.on) && xpRoom(p) >= reward.xp);
+  if (reward.shared || reward.low) shares = eventShares(g, reward);
+  if (reward.item != null) {
+    const q = reward.item;
+    goods = (g.prize || []).filter(id => ITEM[id]?.q === q && !flags(g, id));
+    cost = PRICE[q] - EVENT_REWARDS.酬金.gold;
   }
-  if (n === 6 && right) goods = [g.prize[2]];
-  if (n === 7 && right) {
-    targets = g.team.filter(/* 筛选可离队伙伴。参数：p。返回：是否匹配。 */ (p) => canLose(g, p));
-    if (m === 3) goods = [g.prize[0]];
+  const species = reward.mod === "orange" ? 7 : world(g).local;
+  const chance = reward.mod ? weights({ ...g, mod: reward.mod })[species] : null;
+  if (targets?.length === 0 || shares?.length === 0 || goods?.length === 0 ||
+      (reward.discount && g.discount) || (reward.mod && chance <= weights(g)[species])) {
+    reward = right || choices[1].reward === "酬金" ? { gold: 2, leaf: 2 } : EVENT_REWARDS.酬金;
+    targets = shares = goods = null;
+    cost = 0;
   }
-  if (n === 3) {
-    if (!right && m === 6) goods = [g.prize[3]];
-    if (right) {
-      cost = { 6: 4, 9: 2, 10: 6 }[m] || 0;
-      if ([2, 4, 7, 8, 9, 10].includes(m))
-        targets = g.team.filter(
-          /* 筛选符合分支要求的伙伴。参数：p。返回：是否匹配。 */
-          (p) =>
-            ({
-              2: p.s !== 7,
-              4: [0, 6].includes(p.s),
-              7: true,
-              8: ["R0", "M0"].includes(p.base),
-              9: true,
-              10: tier(p) === 3 && p.skills[0].lv < 5,
-            })[m],
-        );
-    }
-  }
-  return { cost, targets, goods };
+  const offer = { ...choice, ...reward, targets, shares, goods, cost, species, chance };
+  offer.summary = eventSummary(offer);
+  return offer;
 }
+
+// 按实际收益生成预告和履历，避免表格里的数字与结算不符。
+function eventSummary(o) {
+  const parts = [];
+  if (o.gold) parts.push(o.gold + "金币");
+  if (o.leaf) parts.push(o.leaf + "片纪念叶");
+  if (o.discount) parts.push("下次付费刷新立减" + o.discount + "金币");
+  if (o.mod) parts.push(`下3次普通召唤${SPEC[o.species]}单格${+(o.chance * 100).toFixed(2)}%`);
+  if (o.recruit != null) parts.push(Q[o.recruit] + SPEC[o.species] + "加入备战");
+  if (o.skill) parts.push("指定伙伴首格技能+" + o.skill + "级");
+  if (o.xp) parts.push((o.hero ? "指定上阵伙伴" : "指定伙伴") + "+" + o.xp + "经验");
+  if (o.hero) parts.push("下战该伙伴攻击+" + Math.round(o.hero * 100) + "%");
+  if (o.shared) parts.push("上阵共享" + o.shared + "经验");
+  if (o.low) parts.push("上阵等级最低" + o.shares.length + "人共得" + o.low + "经验");
+  if (o.boon) {
+    const { power, rate, shield } = o.boon;
+    if (power) parts.push("下战全队攻击+" + Math.round(power * 100) + "%");
+    if (rate) parts.push("下战全队攻速+" + Math.round(rate * 100) + "%");
+    if (shield) parts.push(`下战全队开场${Math.round(shield * 100)}%生命盾${eventShieldSeconds(shield)}秒`);
+  }
+  if (o.cost) parts.push("花" + o.cost + "金币");
+  if (o.goods) parts.push(IQ[o.item] + "道具" + (o.goods.length > 1 ? "二选一" : "「" + ITEM[o.goods[0]].name + "」"));
+  return parts.join(" · ");
+}
+
+const eventShieldSeconds = shield => shield === 0.12 ? 6 : 4;
+
 /** 校验背包并放入道具。参数：g（旅程）、id（道具编号）、replace（替换位置）、star（指定物种）。返回：是否获得道具。 */
 function acquire(g, id, replace, star) {
   if (!ITEM[id] || flags(g, id) || (id === 113 && !seq(7).includes(star)))
@@ -1583,164 +1611,35 @@ function purchase(g, index, replace, star) {
   g.stock[index] = null;
   return true;
 }
-/** 校验并结算奇遇选择。参数：g（旅程）、right（是否右侧选项）、heroId（伙伴编号）、itemId（道具编号）、replace（替换位置）。返回：是否触发成功。 */
+
+/** 验证所有选择后一次性结算。取消换物或选错目标不会扣款或消耗奇遇。 */
 function triggerEvent(g, right, heroId, itemId, replace) {
-  if (g.pending !== "event") return false;
-  const offer = eventOffer(g, right),
-    p = unit(g, heroId),
-    m = g.map,
-    n = g.event;
-  if (g.gold < offer.cost || (offer.targets && !offer.targets.includes(p)))
-    return false;
-  if (
-    offer.goods &&
-    (!offer.goods.includes(itemId) || !acquire(g, itemId, replace))
-  )
-    return false;
-  g.gold -= offer.cost;
-  /** 给所有上阵伙伴增加经验。参数：xp（经验值）。返回：无。 */
-  const all = (xp) => field(g).forEach(/* 发放经验。参数：z。返回：无。 */ (z) => gain(z, xp)),
-    /** 优先给低等级伙伴增加经验。参数：xp（经验值）、count（人数）。返回：无。 */
-    low = (xp, count = 1) =>
-      field(g)
-        .sort(/* 按等级优先比较。参数：a、b。返回：排序差值。 */ (a, b) => a.lv - b.lv || a.id - b.id)
-        .slice(0, count)
-        .forEach(/* 发放经验。参数：z。返回：无。 */ (z) => gain(z, xp));
-  /** 调整金币和叶子余额。参数：x（金币增量）、y（叶子增量）。返回：无。 */
-  const pay = (x, y = 0) => {
-      g.gold += x;
-      g.leaf += y;
-    },
-    /** 设置商店折扣。参数：无。返回：写入的折扣值2。 */
-    discount = () => (g.discount = 2);
-  switch (n) {
-    case 0:
-      if (right) {
-        g.mod = "dog";
-        g.modLeft = 3;
-      } else pay(4);
-      break;
-    case 1:
-      if (!right) pay(2, 1);
-      break;
-    case 2:
-      if (right) makeHero(g, world(g).local, 0, 1, "", "旅途相遇");
-      else pay(3);
-      break;
-    case 3:
-      if (right)
-        switch (m) {
-          case 1:
-            low(200);
-            break;
-          case 2:
-            gain(p, 160);
-            break;
-          case 3:
-            low(110, 2);
-            break;
-          case 4:
-            gain(p, 240);
-            break;
-          case 5:
-            low(150);
-            discount();
-            break;
-          case 6:
-            g.boon.heal = 0.4;
-            break;
-          case 7:
-            gain(p, 100);
-            g.boon.hero = p.id;
-            break;
-          case 8:
-            gain(p, 260);
-            break;
-          case 9:
-            gain(p, 200);
-            break;
-          case 10:
-            p.skills[0].lv++;
-            break;
-        }
-      else
-        switch (m) {
-          case 1:
-            all(50);
-            break;
-          case 2:
-            all(40);
-            pay(1);
-            break;
-          case 3:
-            g.boon.shield = 0.12;
-            break;
-          case 4:
-            all(40);
-            break;
-          case 5:
-            pay(4);
-            break;
-          case 6:
-            break;
-          case 7:
-            pay(3);
-            break;
-          case 8:
-            all(45);
-            break;
-          case 9:
-            low(90, 2);
-            break;
-          case 10:
-            all(55);
-            break;
-        }
-      break;
-    case 4:
-      if (right) p.skills[0].lv++;
-      else pay(0, 2);
-      break;
-    case 5:
-      if (!right) gain(p, 120);
-      break;
-    case 6:
-      if (!right) pay(5);
-      break;
-    case 7:
-      if (right) {
-        backInn(g, p);
-        pay(
-          [0, 6, 4, 0, 7, 5, 0, 3, 5, 4, 4][m],
-          [0, 0, 1, 0, 0, 0, 0, 2, 1, 0, 0][m],
-        );
-        if (m === 5 || m === 9) discount();
-        if (m === 6 || m === 10) all(m === 6 ? 50 : 35);
-      } else {
-        pay(
-          [0, 3, 0, 4, 0, 2, 0, 3, 0, 0, 0][m],
-          [0, 0, 2, 0, 0, 1, 2, 0, 0, 3, 2][m],
-        );
-        if (m === 4) g.boon.power = 0.1;
-        if (m === 8) g.boon.rate = 0.12;
-      }
-      break;
-    case 8:
-      if (right) {
-        g.mod = "orange";
-        g.modLeft = 3;
-      } else g.boon.shield = 0.15;
-      break;
-    case 9:
-      if (right) makeHero(g, world(g).local, 1, 1, "", "旅途相遇");
-      else {
-        pay(4);
-        discount();
-      }
-      break;
+  if (g.pending !== "event" || ![false, true, 0, 1].includes(right)) return false;
+  const offer = eventOffer(g, right);
+  const p = unit(g, heroId);
+  if (g.gold < offer.cost || (offer.targets && !offer.targets.includes(p))) return false;
+  if (offer.goods && (!offer.goods.includes(itemId) || !acquire(g, itemId, replace))) return false;
+
+  g.gold += (offer.gold || 0) - offer.cost;
+  g.leaf += offer.leaf || 0;
+  if (offer.discount) g.discount = offer.discount;
+  if (offer.mod) {
+    g.mod = offer.mod;
+    g.modLeft = 3;
   }
-  const row = world(g).events[n];
-  g.log.push(row[0] + " · " + row[right ? 3 : 2]);
+  if (offer.skill) p.skills[0].lv += offer.skill;
+  if (offer.xp) gain(p, offer.xp);
+  if (offer.shares) for (const share of offer.shares) gain(share.p, share.xp);
+  if (offer.hero) g.boon.hero = p.id;
+  if (offer.boon) Object.assign(g.boon, offer.boon);
+
+  let detail = offer.targets ? p.name : "";
+  if (offer.recruit != null)
+    detail = makeHero(g, offer.species, offer.recruit, 1, "", "旅途相遇").name;
+  if (offer.goods && offer.goods.length > 1) detail = ITEM[itemId].name;
+  const story = `「${world(g).events[g.event].name}」${offer.action}。${offer.ending}`;
+  g.log.push(story + " " + offer.summary + (detail ? " · " + detail : ""));
+  g.undo = null;
   g.pending = null;
   g.phase = "home";
   return true;

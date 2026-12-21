@@ -1189,7 +1189,7 @@ const Flow = (/* 创建页面转场规则。参数：无。返回：转场接口
       return a === "report" || a === "vLoss" || a === "vEvent"
         ? cp("leaves", 520, "home", "林风归途", true)
         : cp("return", 295, "back", "回到旅店", true);
-    if (b === "vEvent") return cp("meadow", 395, "meadow", "信鸽捎信", true);
+    if (b === "vEvent") return cp("meadow", 395, "meadow", "旅途奇遇", true);
     return cp(
       "quiet",
       245,
@@ -3339,16 +3339,16 @@ function itemIcon(n, h) {
   return art("g" + n, h, ITEM[n].name);
 }
 /** 处理道具领取和替换。参数：id（道具编号）、done（完成回调）、back（返回回调）。返回：无。 */
-function selectItem(id, done, back = close) {
+function selectItem(id, done, back = close, ending = "") {
   /** 确定替换位置并处理物种选择。参数：replace（替换位置）。返回：无。 */
   function collect(replace) {
     /** 提交领取选择。参数：ss（已选物种）。返回：无。 */
     function finish(ss = []) {
-      g.undo = null;
       if (!done(replace, ss[0])) return note("无法放进行囊，请重新选择");
+      g.undo = null;
       if (id === 93) g.room = ss;
       sound("coin");
-      commit("收下了" + ITEM[id].name);
+      commit((ending ? ending + "\n" : "") + "收下了" + ITEM[id].name);
     }
     if (id === 113 || id === 93)
       return chooseSpecies(id === 93 ? 2 : 1, finish);
@@ -3373,7 +3373,7 @@ function selectItem(id, done, back = close) {
                   /* 领取并替换。参数：无。返回：无。 */
                   () => collect(n),
                   /* 返回道具选择。参数：无。返回：无。 */
-                  () => selectItem(id, done, back),
+                  () => selectItem(id, done, back, ending),
                 ),
               "option",
             ),
@@ -3462,73 +3462,32 @@ function shop() {
 }
 /** 组装奇遇页面。参数：无。返回：HTML 字符串。 */
 function eventPage() {
-  const e = world(g).events[g.event],
-    original = g.map === 1 && g.event === 0 && !g.lodge,
-    [subject, sub] = e[0].split("·"),
-    title = g.event === 0 ? subject : sub || subject;
-  const top = original
-    ? ""
-    : (g.map === 1
-        ? '<span class="innPlaque">' + INNS[g.lodge] + "</span>"
-        : '<img class="talePainting" src="art/story/tale' +
-          g.map +
-          '.webp" alt="' +
-          subject +
-          '">') +
-      '<h2 class="taleTitle" style="--sz:' +
-      Math.min(11, 53 / title.length) +
-      'cqw">' +
-      title +
-      '</h2><div class="taleQuestion">' +
-      e[1] +
-      "</div>";
-  const buttons = [0, 1]
-    .map(/* 生成奇遇选项。参数：i。返回：HTML 字符串。 */ (i) => {
-      const o = eventOffer(g, i),
-        why =
-          g.gold < o.cost
-            ? "金币不足"
-            : o.targets && !o.targets.length
-              ? "暂无合适伙伴"
-              : "";
-      const text = e[2 + i];
-      return btn(
-        original
-          ? ""
-          : '<span style="--sz:' +
-              Math.min(
-                8.4,
-                text.length > 12
-                  ? Math.min(5.6, 148 / text.length)
-                  : 77 / text.length,
-              ) +
-              'cqw">' +
-              text +
-              "</span>" +
-              (why ? "<small>" + why + "</small>" : ""),
-        why ? null : /* 执行分支。参数：无。返回：无。 */ () => resolveOffer(i, o),
-        "taleOption opt" + i,
-        text + (why ? " · " + why : ""),
-      ) + sceneOutline(i === 0
-        ? "M30 580Q34 537 84 536H377Q424 540 421 584Q418 623 376 622H76Q31 618 30 580Z"
-        : "M32 675Q37 634 83 634H383Q429 637 425 681Q420 718 379 718H77Q33 715 32 675Z");
-    })
-    .join("");
+  const event = world(g).events[g.event];
+  const painting = g.map === 1
+    ? '<span class="innPlaque">' + INNS[g.lodge] + "</span>"
+    : `<img class="talePainting" src="art/story/tale${g.map}.webp" alt="${world(g).name}">`;
+  const buttons = event.choices.map((choice, i) => {
+    const o = eventOffer(g, i);
+    const why = g.gold < o.cost ? `还差${o.cost - g.gold}金币` : "";
+    const label = [choice.action, o.summary, why].filter(Boolean).join(" · ");
+    return btn(
+      `<span>${esc(choice.action)}</span><small>${esc(o.summary)}</small>` +
+        (why ? `<small>${why}</small>` : ""),
+      why ? null : () => resolveOffer(i, o),
+      "taleOption opt" + i,
+      label,
+    ) + sceneOutline(i === 0
+      ? "M30 580Q34 537 84 536H377Q424 540 421 584Q418 623 376 622H76Q31 618 30 580Z"
+      : "M32 675Q37 634 83 634H383Q429 637 425 681Q420 718 379 718H77Q33 715 32 675Z");
+  }).join("");
   return (
-    backArt(original ? "story/pigeon" : "story/event") +
-    top +
+    backArt("story/event") + painting +
+    `<h2 class="taleTitle" style="--sz:${Math.min(10, 53 / event.name.length)}cqw">${esc(event.name)}</h2>
+     <div class="taleQuestion">${esc(event.story)}</div>` +
     btn("", previousPage, "taleBack", "返回上一级") +
     sceneOutline("M10 48L15 20Q17 6 33 14L73 11Q91 10 86 28L80 60Q78 71 61 65L17 69Q0 66 10 48Z") +
     buttons +
-    (original
-      ? ""
-      : '<div class="taleFin">' +
-        gold(g.gold) +
-        "　" +
-        subject +
-        " · " +
-        world(g).name +
-        "</div>")
+    `<div class="taleFin">${gold(g.gold)}　${world(g).name} · 旅途奇遇</div>`
   );
 }
 /** 结算奇遇选项。参数：right（是否右侧）、o（分支方案）。返回：无。 */
@@ -3539,24 +3498,25 @@ function resolveOffer(right, o) {
       const before = g.team.map(p => [p, tier(p)]);
       if (triggerEvent(g, right, p?.id)) {
         for (const [member, rank] of before) queueGrowth(member, rank);
-        g.undo = null;
         sound("reward");
-        commit("奇遇已记入本局履历");
+        commit(o.ending + "\n" + o.summary);
       }
       return;
     }
     modal(
-      "选择礼物",
+      o.cost ? "选择道具 · 花" + o.cost + "金币" : "选择道具",
       stack(
         o.goods
           .map(/* 生成礼物按钮。参数：n。返回：HTML 字符串。 */ (n) =>
             btn(
               itemInfo(n),
               /* 选择礼物。参数：无。返回：无。 */
-              () =>
-                selectItem(n, /* 结算奇遇。参数：replace。返回：是否触发。 */ (replace) =>
-                  triggerEvent(g, right, p?.id, n, replace),
-                ),
+              () => selectItem(
+                n,
+                replace => triggerEvent(g, right, p?.id, n, replace),
+                close,
+                o.ending,
+              ),
               "option",
             ),
           )
@@ -3564,7 +3524,7 @@ function resolveOffer(right, o) {
       ),
     );
   }
-  if (o.targets) modal("选择伙伴", roster(o.targets, pickGift));
+  if (o.targets) modal("选择伙伴", "<p>" + esc(o.summary) + "</p>" + roster(o.targets, pickGift));
   else pickGift();
 }
 
@@ -12507,7 +12467,7 @@ function warmNextScene() {
   if (mode === "battle") warmArtwork(["score"]);
   if (mode === "home" && g?.pending === "shop") warmArtwork(["story/merchant"]);
   if (mode === "home" && g?.pending === "event")
-    warmArtwork(g.map === 1 ? ["story/pigeon", "story/event"] : ["story/event", "story/tale" + g.map]);
+    warmArtwork(g.map === 1 ? ["story/event"] : ["story/event", "story/tale" + g.map]);
 }
 
 // 选读资源长时间无响应时，保留原请求在后台完成，不阻塞进入游戏。

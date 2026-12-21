@@ -745,11 +745,12 @@
   rotate: 10deg;
 }
 .taleQuestion {
-  top: 56.6%;
+  top: 55.6%;
   left: 7%;
   width: 86%;
-  height: 10.1%;
-  font-size: 5.35cqw;
+  height: 10.6%;
+  font-size: 4.8cqw;
+  line-height: 1.18;
   text-wrap: balance;
   color: #4c280d;
 }
@@ -759,25 +760,30 @@
   height: 11.25%;
   color: #fffbe8;
   flex-direction: column;
-  gap: 0;
-  padding: 0 4.4cqw;
+  gap: 0.5cqw;
+  padding: 0 6.2cqw;
   border-radius: 30%/50%;
-  text-shadow: 0 0.44cqw 0.6cqw #44250380;
+  text-shadow: 0 0.28cqw 0.5cqw #492006b0, 0 0 1.15cqw #4f220696;
 }
 .taleOption span {
-  font-size: var(--sz);
-  text-wrap: balance;
+  font-size: 5.75cqw;
 }
 .taleOption small {
-  color: #fff6b2;
-  font-size: 3.7cqw;
+  color: #fffbd6;
+  font-size: 4cqw;
+  line-height: 1.12;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .taleOption:disabled {
   opacity: 1;
+  gap: 0;
+  padding: 0 4.4cqw;
   background: #36200cad;
 }
 .taleOption:disabled span {
-  font-size: min(4.45cqw, var(--sz));
+  font-size: 4.7cqw;
 }
 .taleOption.opt0 {
   top: 66.65%;

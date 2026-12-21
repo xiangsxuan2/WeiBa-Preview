@@ -469,8 +469,8 @@ function battle(g) {
         u,
         u,
         u.max * g.boon.shield,
-        g.boon.shield === 0.12 ? 120 : 80,
-        "平路",
+        eventShieldSeconds(g.boon.shield) * 20,
+        "奇遇护盾",
       );
     openTalent(b, u);
   }
