@@ -1793,7 +1793,7 @@ function paint(screen, celebrating = false) {
   keep = actions.length;
   if (mode === "cover") mountCover();
   if (mode === "home") mountInn();
-  if (mode === "inn") HuskyBell.rest();
+  if (mode === "inn") BellStage.rest();
   if (mode === "path") bindRoad();
   if (mode === "map") $(".maplist").scrollTop = mapScrollPosition;
   if (prev !== mode && !reduce())
@@ -5962,9 +5962,314 @@ function decorate() {
 }
 
 
-// ui/huskyBell.js
-// 哈士奇摇铃。动作、音高和开窗顺序共用同一条时间轴，时间单位为秒。
-const HuskyBell = (() => {
+// ui/bellPartners.js
+// 三位伙伴使用同一套关节坐标。每一行是时间（秒）、握柄 x/y、铃身角、头部角（度）、
+// 下蹲高度、表情、向前伸出的倍率。末尾有音高的三帧同时驱动铃舌、声波和开窗。
+const BellPartners = (() => {
+  const rest = [0, 375, 213, -10, 0, 0, 0, 1];
+  const orders = [
+    [4, 3, 5, 0, 2, 6, 8, 1, 7], [6, 3, 0, 1, 4, 7, 8, 5, 2],
+    [8, 7, 6, 3, 4, 5, 2, 1, 0], [1, 8, 3, 5, 6, 2, 7, 0, 4],
+    [0, 2, 6, 8, 4, 1, 3, 5, 7],
+  ];
+  function motion(title, index, frames) {
+    const strikes = frames.filter(f => f[8]);
+    const hits = strikes.map(f => f[0]);
+    const end = hits[2];
+    return {
+      title, index, hits, order: orders[index], freq: strikes.map(f => f[8]),
+      go: end + .19, span: .64,
+      frames: [rest, ...frames, [end + .55, ...rest.slice(1)]],
+    };
+  }
+  const cast = {
+    cat: [
+      motion("踮爪轻敲", 1, [
+        [.15, 382, 247, 8, 5, 18, 1, 1],
+        [.32, 333, 188, -31, -10, 0, 1, 1, 1760],
+        [.55, 419, 200, 21, 9, 9, 2, .95, 1976],
+        [.79, 415, 305, 2, 15, 54, 1, .9],
+        [1.1, 302, 132, -39, -13, 0, 0, 1.08, 2349],
+      ]),
+      motion("弯月回旋", 0, [
+        [.24, 406, 287, 14, 10, 23, 1, .92],
+        [.50, 320, 151, -35, -10, 0, 1, 1, 1568],
+        [.74, 365, 126, -3, 2, 0, 1, .85],
+        [.99, 418, 235, 28, 11, 17, 2, .92, 2093],
+        [1.23, 354, 326, -7, 3, 28, 1, 1.05],
+        [1.52, 293, 205, -36, -11, 2, 0, 1.14, 1976],
+      ]),
+      motion("藏猫突袭", 2, [
+        [.18, 399, 254, 22, 10, 35, 1, 1],
+        [.48, 319, 487, -44, -11, 332, 2, .93, 1319],
+        [.71, 410, 475, 22, 6, 350, 1, .88, 1568],
+        [.87, 409, 525, 0, 8, 397, 1, .9],
+        [1.22, 292, 157, -33, -12, 0, 0, 1.19, 2349],
+      ]),
+      motion("追逐流星", 3, [
+        [.19, 379, 276, -9, 6, 24, 1, 1],
+        [.46, 419, 127, 22, 12, 0, 1, .94, 2093],
+        [.83, 297, 278, -41, -15, 38, 2, 1, 1760],
+        [1.06, 430, 241, 6, 9, 16, 1, .91],
+        [1.33, 361, 109, -19, -8, 0, 0, 1, 2637],
+      ]),
+      motion("眨眼献月", 4, [
+        [.22, 377, 213, 8, 8, 1, 1, 1],
+        [.43, 326, 247, -33, -9, 24, 2, 1, 1480],
+        [.74, 432, 157, 23, 12, 0, 1, .84, 1760],
+        [1.03, 417, 178, -2, 14, 17, 1, .85],
+        [1.36, 280, 237, -4, -12, 4, 0, 1.62, 2217],
+      ]),
+    ],
+    fox: [
+      motion("魔帽行礼", 2, [
+        [.26, 394, 153, 10, -7, 0, 1, .93],
+        [.57, 339, 310, -29, 18, 75, 0, 1, 1397],
+        [.90, 421, 242, 16, 8, 34, 1, 1, 1661],
+        [1.27, 312, 150, -37, -10, 0, 2, 1.02, 2093],
+      ]),
+      motion("星芒法阵", 3, [
+        [.28, 368, 128, 1, -9, 0, 1, .9],
+        [.51, 404, 303, -12, 10, 24, 2, .94, 1568],
+        [.74, 354, 187, 28, 3, 8, 1, .91],
+        [.96, 409, 185, -11, -8, 0, 1, .9, 1976],
+        [1.22, 353, 311, 23, 7, 24, 0, .94],
+        [1.51, 342, 113, -9, -11, 0, 2, 1.04, 2349],
+      ]),
+      motion("萤火引路", 1, [
+        [.20, 335, 209, -22, -8, 0, 1, 1],
+        [.42, 417, 174, 18, 7, 6, 1, .86, 1760],
+        [.83, 325, 236, -29, -8, 18, 2, 1, 1661],
+        [1.13, 404, 295, 9, 7, 36, 1, 1.06],
+        [1.47, 351, 321, 26, -5, 30, 0, 1.17, 1319],
+      ]),
+      motion("流星俯冲", 4, [
+        [.20, 407, 265, 19, 7, 32, 0, .96],
+        [.57, 323, 114, -35, -12, 0, 1, .91, 2217],
+        [.83, 418, 123, 20, 8, 0, 1, .89, 1976],
+        [1.09, 395, 134, -8, -2, 0, 1, .86],
+        [1.40, 321, 350, -20, 11, 70, 0, 1.22, 1175],
+      ]),
+      motion("星门咏唱", 0, [
+        [.27, 373, 295, -6, 9, 40, 0, .93],
+        [.58, 332, 244, -30, -11, 16, 0, .94, 1175],
+        [1.02, 429, 182, 27, 13, 0, 1, .88, 1480],
+        [1.38, 389, 119, -10, 4, 0, 1, .93],
+        [1.78, 335, 222, -13, -9, 3, 2, 1.36, 1760],
+      ]),
+    ],
+    capybara: [
+      motion("悠哉慢摇", 0, [
+        [.32, 405, 227, 7, 8, 4, 2, 1],
+        [.68, 329, 233, -32, -10, 13, 0, 1, 1047],
+        [1.23, 415, 249, 23, 11, 23, 2, 1, 988],
+        [1.80, 325, 205, -33, -11, 0, 0, 1, 1175],
+      ]),
+      motion("橘子蹦蹦", 1, [
+        [.19, 382, 270, 3, 7, 30, 2, 1],
+        [.39, 329, 166, -31, -7, 0, 1, 1, 1175],
+        [.62, 390, 273, -4, 8, 38, 2, 1],
+        [.85, 414, 154, 24, 4, 0, 1, .96, 1397],
+        [1.12, 391, 288, 7, 9, 49, 2, 1],
+        [1.38, 314, 144, -35, -7, 0, 0, 1.06, 1760],
+      ]),
+      motion("温泉浮沉", 4, [
+        [.24, 399, 272, 13, 7, 51, 2, 1],
+        [.55, 326, 390, -33, -8, 196, 0, .98, 988],
+        [.88, 399, 357, 1, 2, 146, 2, 1],
+        [1.16, 421, 385, 24, 9, 186, 0, .95, 1175],
+        [1.65, 330, 179, -27, -6, 0, 1, 1.08, 1568],
+      ]),
+      motion("八字划桨", 3, [
+        [.22, 359, 254, -3, 5, 10, 2, 1],
+        [.49, 333, 300, -28, -7, 31, 0, 1, 1109],
+        [.80, 411, 204, 10, 5, 10, 1, .91],
+        [1.05, 407, 147, 29, 8, 0, 1, .9, 1320],
+        [1.27, 310, 205, 3, 4, 10, 2, 1],
+        [1.59, 354, 306, -18, -10, 26, 0, 1.12, 1109],
+      ]),
+      motion("瞌睡惊醒", 2, [
+        [.19, 400, 242, 10, 7, 20, 2, 1],
+        [.41, 356, 270, -22, 12, 40, 0, 1, 1047],
+        [.70, 410, 313, 16, 15, 62, 2, .95, 932],
+        [1.22, 397, 376, 5, 19, 103, 0, .94],
+        [1.49, 299, 136, -36, -10, 0, 1, 1.1, 1865],
+      ]),
+    ],
+  };
+
+  const rad = Math.PI / 180;
+  // 同向穿过中间点，换向时速度先降到零，避免手腕过冲。
+  function sample(frames, t) {
+    let k = 1;
+    while (k < frames.length - 1 && frames[k][0] < t) k++;
+    const a = frames[k - 1], b = frames[k], dt = b[0] - a[0];
+    const u = Math.min(1, Math.max(0, (t - a[0]) / dt)), v = 1 - u;
+    function slope(j, channel) {
+      if (!j || j === frames.length - 1) return 0;
+      const x = frames[j - 1], y = frames[j], z = frames[j + 1];
+      const l = (y[channel] - x[channel]) / (y[0] - x[0]);
+      const r = (z[channel] - y[channel]) / (z[0] - y[0]);
+      return l * r <= 0 ? 0 : 2 * l * r / (l + r);
+    }
+    const value = i => a[i] + (b[i] - a[i]) * u * u * (1 + 2 * v)
+      + u * v * dt * (v * slope(k - 1, i) - u * slope(k, i));
+    return { x: value(1), y: value(2), angle: value(3), tilt: value(4),
+      dip: value(5), face: u < .5 ? a[6] : b[6], scale: value(7) };
+  }
+
+  function pose(style, t, drag = 0) {
+    const f = sample(style.frames, t);
+    let recoil = 0, clink = 0;
+    for (const [n, hit] of style.hits.entries()) {
+      const elapsed = t - hit;
+      if (elapsed < -.25) continue;
+      const sign = n === 1 ? 1 : -1;
+      if (elapsed < 0) {
+        clink += sign * Math.exp(-((elapsed / .06) ** 2));
+        continue;
+      }
+      recoil += sign * Math.sin(31 * elapsed) * Math.exp(-11 * elapsed);
+      clink += sign * Math.cos(19 * elapsed) * Math.exp(-9 * elapsed);
+    }
+    // 握柄右摆时手腕稍向左收，给钟口留出屏幕边距。
+    const turn = (f.angle - 21 * drag + 6 * recoil) * rad;
+    const scale = f.scale;
+    const right = (77 * Math.cos(turn) - 217 * Math.sin(turn)) * scale;
+    return {
+      bx: Math.min(f.x - 39 * drag, 536 - right), by: f.y,
+      turn, scale, tilt: (f.tilt + 5 * drag - 3 * recoil) * rad,
+      clink: .96 * clink - .32 * turn + .4 * drag,
+      dip: f.dip, expression: f.face,
+    };
+  }
+
+  // 每张透明图集上排是三帧表情。下排按肩关节、手腕和铃口定位。
+  // body 和 head 为源矩形及在 540×960 场景中的目标矩形。
+  const rigs = {
+    cat: {
+      body: [54, 453, 685, 552, -2, 367, 371, 299],
+      head: [32, 0, 484, 436, 1, 113, 344, 315], stride: 497,
+      arm: [796, 500, 210, 483], joints: [881, 901, 920, 543],
+      bell: [1076, 437, 353, 566], grip: [1240, 559], rim: 949,
+    },
+    fox: {
+      body: [23, 451, 728, 530, -11, 379, 399, 290],
+      head: [17, 0, 488, 402, -39, 100, 400, 330], stride: 497,
+      arm: [788, 457, 240, 500], joints: [876, 892, 954, 515],
+      bell: [1103, 410, 354, 579], grip: [1283, 542], rim: 929,
+    },
+    capybara: {
+      body: [9, 418, 689, 589, -17, 362, 396, 309],
+      head: [29, 0, 485, 411, 14, 176, 312, 273], stride: 494,
+      arm: [709, 443, 208, 525], joints: [812, 896, 833, 497],
+      bell: [1176, 402, 317, 572], grip: [1326, 539], rim: 924,
+    },
+  };
+
+  function headPosition(p) {
+    const lean = p.tilt * .18;
+    const nod = Math.min(24, p.dip * .7);
+    const drop = Math.max(0, p.dip - 38);
+    const x = 172 - 105, y = 369 + nod - 653;
+    return {
+      x: 105 + x * Math.cos(lean) - y * Math.sin(lean),
+      y: 653 + drop + x * Math.sin(lean) + y * Math.cos(lean),
+      angle: lean + p.tilt, lean, drop,
+    };
+  }
+
+  // 橘子在世界坐标内飞行。起落点取自对应帧的头顶，腾空后不再跟着脑袋晃动。
+  function crown(head) {
+    const { x, y, angle } = head;
+    return [x - 36 * Math.cos(angle) + 148 * Math.sin(angle),
+      y - 36 * Math.sin(angle) - 148 * Math.cos(angle)];
+  }
+  function orange(ctx, image, style, t, head) {
+    let [x, y] = crown(head);
+    let turn = head.angle;
+    for (const [i, hit] of style.hits.entries()) {
+      const high = style.index === 1 || (style.index === 2 && i === 2);
+      const height = high ? 52 + 19 * i : 7 + 3 * i;
+      const start = hit - .065, duration = Math.sqrt(height / 345);
+      const u = (t - start) / duration;
+      if (u <= 0 || u >= 1) continue;
+      const from = headPosition(pose(style, start));
+      const to = headPosition(pose(style, start + duration));
+      const [ax, ay] = crown(from), [bx, by] = crown(to);
+      x = ax + u * (bx - ax);
+      y = Math.min(y, ay + u * (by - ay) - height * 4 * u * (1 - u));
+      turn = from.angle + u * (to.angle - from.angle) + .004 * height * Math.sin(Math.PI * u);
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-.13 + turn);
+    ctx.drawImage(image, 918, 546, 245, 251, -85, -115, 140, 130);
+    ctx.restore();
+  }
+
+  function draw(ctx, image, style, t, p) {
+    const rig = rigs[style.actor];
+    const head = headPosition(p);
+    const { lean, drop } = head;
+    const sx = 288 + 160 * lean, sy = 478 + drop;
+    const arm = Math.atan2(p.bx - sx, sy - p.by);
+    const length = Math.hypot(p.bx - sx, p.by - sy);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, 540, 660 - Math.min(22, drop));
+    ctx.clip();
+    // 投影固定在柜台上。袖子的上端藏在握铃爪下，另一端在披风后。
+    ctx.save();
+    ctx.translate(184, 645);
+    ctx.scale(1, .085);
+    const shadow = ctx.createRadialGradient(0, 0, 12, 0, 0, 212);
+    shadow.addColorStop(0, '#4f1d00b3');
+    shadow.addColorStop(1, '#4f1d0000');
+    ctx.fillStyle = shadow;
+    ctx.fillRect(-212, -212, 424, 424);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(arm);
+    const [ax, ay, wx, wy] = rig.joints;
+    ctx.scale(.54 + .09 * (p.scale - 1), length / Math.hypot(wx - ax, ay - wy));
+    ctx.rotate(-Math.atan2(wx - ax, ay - wy));
+    ctx.drawImage(image, ...rig.arm, rig.arm[0] - ax, rig.arm[1] - ay, rig.arm[2], rig.arm[3]);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(105, 653 + drop);
+    ctx.rotate(lean);
+    ctx.translate(-105, -653);
+    ctx.drawImage(image, ...rig.body);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(head.x, head.y);
+    ctx.rotate(head.angle);
+    ctx.translate(-172, -369);
+    const [x, ...rect] = rig.head;
+    ctx.drawImage(image, x + p.expression * rig.stride, ...rect);
+    ctx.restore();
+    if (style.actor === "capybara") orange(ctx, image, style, t, head);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(p.bx, p.by);
+    ctx.rotate(p.turn);
+    const [gx, gy] = rig.grip;
+    const s = 218 * p.scale / (rig.rim - gy);
+    ctx.scale(s, s);
+    ctx.drawImage(image, ...rig.bell, rig.bell[0] - gx, rig.bell[1] - gy,
+      rig.bell[2], rig.bell[3]);
+    ctx.restore();
+  }
+  return { cast, pose, draw };
+})();
+
+
+// ui/bellStage.js
+// 四位摇铃伙伴共用舞台、铃声和开窗时间轴，时间单位为秒。
+const BellStage = (() => {
   const choices = [
     { title: "歪头三摇", hits: [0.42, 0.76, 1.1], go: 1.27, span: 0.64,
       order: [0, 1, 2, 3, 4, 5, 6, 7, 8], freq: [1480, 1472, 1486] },
@@ -5977,36 +6282,52 @@ const HuskyBell = (() => {
     { title: "抛铃接招", hits: [0.3, 0.57, 1.66], go: 1.78, span: 0.49,
       order: [0, 8, 2, 6, 1, 7, 3, 5, 4], freq: [1568, 1576, 1976] },
   ];
-  const picker = (rand) => shuffledPicker(choices, rand);
-  const pics = {};
-  const parts = ["back", "body", "arm", "heads", "toss"];
-  const ready = () => parts.every(key => pics[key]?.naturalWidth);
-  function scene() {
-    for (const key of parts) pics[key] = picture("husky/" + key);
+  // 先抽角色，再从它自己的五套动作里抽。视觉随机流与旅程存档隔离。
+  function picker(rand) {
+    const actors = { husky: choices, ...BellPartners.cast };
+    const pickActor = shuffledPicker(Object.keys(actors), rand);
+    const pools = {};
+    for (const [actor, motions] of Object.entries(actors)) {
+      pools[actor] = shuffledPicker(motions.map((motion, index) => ({
+        ...motion, actor, index: motion.index ?? index,
+      })), rand);
+    }
+    return () => pools[pickActor()]();
+  }
+  const dogParts = ["body", "arm", "heads", "toss"];
+  const artKeys = actor => actor === "husky"
+    ? dogParts.map(key => "husky/" + key) : ["bell/" + actor];
+  let pics, staged;
+  const ready = () => pics && Object.values(pics).every(image => image.naturalWidth);
+  function scene(style) {
+    staged = style;
+    pics = { back: picture("husky/back") };
+    if (style.actor === "husky") {
+      for (const key of dogParts) pics[key] = picture("husky/" + key);
+    } else pics.sheet = picture("bell/" + style.actor);
     return backArt("husky/back") +
-      '<canvas class="bellDog" width="540" height="960" aria-hidden="true"></canvas>';
+      `<canvas class="bellActor" data-actor="${style.actor}" width="540" height="960" aria-hidden="true"></canvas>`;
   }
 
   // 在柜台上单击和横向拖铃共用这一帧。
   function drag(amount) {
-    const canvas = $("#view.inn .bellDog");
+    const canvas = $("#view.inn .bellActor");
     if (!canvas || !ready()) return;
     const ctx = canvas.getContext("2d");
-    if (ctx) render(ctx, 0, 0, amount);
+    if (ctx) render(ctx, staged.actor === "husky" ? { ...staged, index: 0 } : staged, 0, amount);
   }
   function rest() {
     if (ready()) return drag(0);
-    Promise.all(parts.map(key => pics[key].decode?.()))
+    Promise.all(Object.values(pics).map(image => image.decode?.()))
       .then(() => drag(0))
       .catch(() => {}); // 缺图时仍可使用召唤按钮。
   }
 
   function play(style, speed, current, reveal) {
-    view.innerHTML = scene();
-    const canvas = $(".bellDog");
+    view.innerHTML = scene(style);
+    const canvas = $(".bellActor");
     const ctx = canvas?.getContext("2d");
     if (!ctx) return reveal();
-    const index = choices.indexOf(style);
     canvas.setAttribute("data-motion", style.title);
     let time = 0, last = 0, strike = 0, opened = false;
     const start = performance.now();
@@ -6031,7 +6352,7 @@ const HuskyBell = (() => {
         reveal(canvas);
       }
       if (time >= style.go + 1.45) return canvas.remove();
-      render(ctx, index, time);
+      render(ctx, style, time);
       raf = requestAnimationFrame(frame);
     }
     raf = requestAnimationFrame(frame);
@@ -6261,8 +6582,7 @@ const HuskyBell = (() => {
       bx,
       by,
       turn,
-      scale,
-      clink
+      scale
     } = p;
     const s = .298;
     c.save();
@@ -6317,7 +6637,20 @@ const HuskyBell = (() => {
     c.scale(scale, scale);
     if (throwing) sprite('toss', [1120, 32, 420, 821], -38, -76, 76, 149);else sprite('arm', [517, 168, 383, 565], -53.5, -80.4, 107.2, 158.2);
     sprite('arm', [924, 245, 579, 635], -94, 41, 190, 208.4);
+    c.restore();
+    c.restore();
+  }
+
+  function drawClapper({ bx, by, turn, scale, clink, below }) {
     c.save();
+    if (below > 0) {
+      c.beginPath();
+      c.rect(0, 0, W, 658);
+      c.clip();
+    }
+    c.translate(bx, by);
+    c.rotate(turn);
+    c.scale(scale, scale);
     c.translate(0, 221);
     c.rotate(clink);
     c.fillStyle = '#673008';
@@ -6329,48 +6662,81 @@ const HuskyBell = (() => {
     disk(0, 31, 16, grad);
     disk(-5, 24, 3, '#fff9d7');
     c.restore();
-    c.restore();
+  }
+
+  // 月牙、五角星和花瓣分别取自围巾、帽檐和浴袍。
+  function charm(actor, x, y, size, angle) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.scale(size, size);
+    c.strokeStyle = "#fffbcf";
+    c.lineWidth = .10;
+    c.fillStyle = "#ffe365";
+    c.beginPath();
+    if (actor === "cat") {
+      c.arc(0, 0, 1, .34 * PI, 1.66 * PI);
+      c.bezierCurveTo(-.66, -.74, -.66, .74, cos(.34 * PI), sin(.34 * PI));
+    } else if (actor === "fox") {
+      for (let j = 0; j < 10; j++) {
+        const a = j * PI / 5, r = j % 2 ? .48 : 1;
+        c.lineTo(r * sin(a), -r * cos(a));
+      }
+    } else {
+      c.fillStyle = "#91c3ff";
+      for (let j = 0; j < 5; j++) {
+        c.moveTo(0, 0);
+        c.bezierCurveTo(-.95, -1.24, .95, -1.24, 0, 0);
+        c.rotate(TAU / 5);
+      }
+    }
+    c.closePath();
+    c.fill();
+    c.stroke();
+    if (actor === "capybara") disk(0, 0, .28, "#ffdc50");
     c.restore();
   }
 
-  function bellSparkles(i, t, p) {
+  function bellSparkles(style, t, p) {
+    const { actor, index: i } = style;
     c.save();
     const [x, y] = point(p.bx, p.by, p.turn, 227 * p.scale);
     if (p.below > .08) {
       c.restore();
       return;
     }
-    if (i === 3 || p.throwing) {
+    if ((i === 3 || p.throwing || (actor === "cat" && i === 0)) && t > 0) {
       c.save();
       c.lineCap = "round";
+      let previous;
       for (let j = 16; j >= 0; j--) {
         let at = t - j * .019;
         if (at < 0 || p.throwing && at < .8) continue;
-        const q = pose(i, at),
+        const q = actor === "husky" ? pose(i, at) : BellPartners.pose(style, at),
           [xx, yy] = point(q.bx, q.by, q.turn, q.scale * 211);
         const a = 1 - j / 17;
         c.globalAlpha = a;
-        glow(xx, yy, 28, '#ffe96d', .8);
+        glow(xx, yy, 28, actor === "cat" ? "#63ffe6" : "#ffe96d", .8);
         if (j % 3 === 0) star(xx, yy, 10 * a + 2, t * 3 + j, '#fff9ba');
-        if (j > 0) {
-          let pp = pose(i, at + .019);
+        if (previous) {
           c.lineWidth = 4 * a;
           c.strokeStyle = "#ffffdb";
           c.beginPath();
           c.moveTo(xx, yy);
-          c.lineTo(...point(pp.bx, pp.by, pp.turn, pp.scale * 211));
+          c.lineTo(...previous);
           c.stroke();
         }
+        previous = [xx, yy];
       }
       c.restore();
     }
-    for (const [n, hit] of choices[i].hits.entries()) {
+    for (const [n, hit] of style.hits.entries()) {
       const u = (t - hit + .038) / .39;
       if (u < 0 || u >= 1) continue;
       c.save();
       c.globalAlpha = (1 - u) ** .83;
       c.lineCap = 'round';
-      glow(x, y, 125, '#ffd844', .78);
+      glow(x, y, 115, '#ffd844', actor === "husky" ? .78 : .54);
       c.save();
       c.translate(x, y);
       c.rotate(p.turn);
@@ -6389,12 +6755,60 @@ const HuskyBell = (() => {
           d = 39 + u * (75 + 35 * rand(j + 12));
         let xx = x + cos(a) * d,
           yy = y + sin(a) * d * .82;
-        glow(xx, yy, 17, '#ffe53a', .8);
-        star(xx, yy, 4 + rand(27 + j) * 11, a + t * 2, '#fffdcc');
+        if (actor !== "husky" && j % 4 === 0) {
+          glow(xx, yy, 34, actor === "fox" ? "#ce81ff" : "#76fff0", .86);
+          charm(actor, xx, yy, 12 + 9 * u, .5 * sin(a + t * 3));
+        } else {
+          glow(xx, yy, 17, '#ffe53a', .8);
+          star(xx, yy, 4 + rand(27 + j) * 11, a + t * 2, '#fffdcc');
+        }
       }
       c.restore();
     }
-    if (i === 1) {
+    if (actor === "capybara" && i === 4) {
+      for (let j = 0; j < 18; j++) {
+        const age = (t - j * .074) / 1.18;
+        if (age <= 0 || age >= 1) continue;
+        const xx = 25 + 480 * rand(47 + j) + 20 * sin(age * 7 + j);
+        const yy = 666 - age * (275 + 230 * rand(29 + j));
+        const r = 9 + 24 * rand(71 + j);
+        c.save();
+        c.globalAlpha = sin(PI * age);
+        disk(xx, yy, r, "#a0edff29");
+        c.strokeStyle = "#d1faff";
+        c.lineWidth = 1.6;
+        c.stroke();
+        disk(xx - r * .4, yy - r * .55, r * .16, "#ffffff");
+        c.restore();
+      }
+    }
+    if (actor === "fox" && i === 3 && t >= .28) {
+      const u = span(t, .28, 1.51);
+      c.save();
+      c.translate(282, 550);
+      c.scale(1, .52);
+      c.globalAlpha = .85 * span(t, .28, .52);
+      c.rotate(-.28 + .42 * u);
+      c.lineWidth = 4;
+      c.strokeStyle = "#fff2a3";
+      c.shadowBlur = 10;
+      c.shadowColor = "#eb8bff";
+      c.beginPath();
+      c.arc(0, 0, 181, -PI / 2, TAU * u - PI / 2);
+      c.stroke();
+      c.beginPath();
+      const vertex = j => [171 * sin(TAU * j * .4), -171 * cos(TAU * j * .4)];
+      for (let j = 0; j < 5; j++) {
+        const v = sat(5 * u - j);
+        if (!v) break;
+        const [ax, ay] = vertex(j), [bx, by] = vertex(j + 1);
+        c.moveTo(ax, ay);
+        c.lineTo(mix(ax, bx, v), mix(ay, by, v));
+      }
+      c.stroke();
+      c.restore();
+    }
+    if (i === 1 && (actor === "husky" || actor === "cat")) {
       for (let j = 0; j < 4; j++) {
         const age = t - .4 - j * .25;
         if (age < 0 || age > 1.5) continue;
@@ -6411,7 +6825,7 @@ const HuskyBell = (() => {
         c.restore();
       }
     }
-    if (i === 2 && t > .65 && t < 1.16) {
+    if (i === 2 && actor === "husky" && t > .65 && t < 1.16) {
       const q = (t - .65) / .51;
       glow(116, 284, 53, '#fff878', sin(PI * q));
       star(113, 284, 24 * sin(PI * q), .4 + q * 3, '#fff8c9');
@@ -6459,15 +6873,15 @@ const HuskyBell = (() => {
     }
   }
 
-  function render(ctx, i, t, drag = 0) {
+  function render(ctx, sel, t, drag = 0) {
     c = ctx;
-    const sel = choices[i],
-      u = sat((t - sel.go) / sel.span);
+    const i = sel.index, dog = sel.actor === "husky";
+    const u = sat((t - sel.go) / sel.span);
     c.clearRect(0, 0, c.canvas.width, c.canvas.height);
     if (u < 1) {
       c.drawImage(pics.back, 0, 0, W, H);
-      if (i === 3) {
-        c.fillStyle = 'rgba(25,21,85,' + (.18 + .44 * span(t, .01, .55)) + ')';
+      if (i === 3 && t > 0) {
+        c.fillStyle = 'rgba(25,21,85,' + (.62 * span(t, 0, .55)) + ')';
         c.fillRect(0, 0, W, H);
         for (let j = 1; j < 43; j++) {
           const x = rand(j + 9) * W,
@@ -6482,14 +6896,16 @@ const HuskyBell = (() => {
         glow(x, y, 12, '#ffed93', .84);
         disk(x, y, 1.85, '#fff4bd');
       }
-      const p = pose(i, t);
-      if (drag) {
+      const p = dog ? pose(i, t) : BellPartners.pose(sel, t, drag);
+      if (dog && drag) {
         p.turn -= .52 * drag;
         p.tilt += .09 * drag;
         p.clink += .4 * drag;
       }
-      drawPuppy(p);
-      bellSparkles(i, t, p);
+      if (dog) drawPuppy(p);
+      else BellPartners.draw(c, pics.sheet, sel, t, p);
+      drawClapper(p);
+      bellSparkles(sel, t, p);
     }
     if (u > 0) {
       if (u < 1) {
@@ -6539,13 +6955,15 @@ const HuskyBell = (() => {
     }
   }
 
-  return { scene, rest, drag, picker, play, artKeys: parts.map(key => "husky/" + key) };
+  return { scene, rest, drag, picker, play, artKeys };
 })();
 
 
 // ui/bell.js
 // 处理旅店摇铃召唤、结果存档和九扇窗的揭晓动画。
-const pickBellMotion = HuskyBell.picker();
+const pickBellMotion = BellStage.picker();
+// 预取和待机使用同一位伙伴；只有真正播放时才推进动作池。
+let nextBellMotion = pickBellMotion();
 /** 生成旅店召唤界面。参数：无。返回：HTML 字符串。 */
 function inn() {
   let r = nextRoll(g),
@@ -6557,7 +6975,7 @@ function inn() {
         free: "普通召唤 · 免费一次",
       }[r] || "本轮召唤结束";
   return (
-    HuskyBell.scene() +
+    BellStage.scene(nextBellMotion) +
     dismiss(previousPage) +
     positioned(
       "",
@@ -6674,7 +7092,8 @@ function ring(bonus = false) {
   view.className = "sequence";
   view.inert = false;
   layer.innerHTML = "";
-  const style = reduce() ? null : pickBellMotion();
+  const style = reduce() ? null : nextBellMotion;
+  if (style) nextBellMotion = pickBellMotion();
   const speed = !style ? 0.025 : db.fast ? 0.35 : 1;
   // 交给三次实际摇铃发声，避免点击声和铃声叠在一起。
   if (style && clickCue) clickCue.id = "";
@@ -6719,7 +7138,7 @@ function ring(bonus = false) {
     if (!current()) return;
     if (!style) return openWindows();
     transition("vIntro", { ms: 0 });
-    HuskyBell.play(style, speed, current, openWindows);
+    BellStage.play(style, speed, current, openWindows);
   }
   if (special) {
     view.innerHTML = specialTitle();
@@ -11475,7 +11894,8 @@ function reviewPanel(tab = 0, enemy = false, scroll, selected = -1) {
 
 // ui/loading.js
 // 封面和当前旅店的按钮直接叠在原画上。先确保能看见它们，再准备常用入口。
-const summonArt = [...HuskyBell.artKeys, "windows", ...seq(8).map(s => "p" + s)];
+const summonArt = ["husky/back", "windows", ...seq(8).map(s => "p" + s)];
+const nextSummonArt = () => [...BellStage.artKeys(nextBellMotion.actor), ...summonArt];
 function openingAssets(data, lite = false) {
   const run = data.g;
   const lodge = run?.lodge ?? data.lodge;
@@ -11501,9 +11921,9 @@ function openingAssets(data, lite = false) {
       common.push("windows", ...run.board.board.map(s => "p" + s));
   }
   // 开局和领奖后会直接进入摇铃，九窗揭晓时必须能画出任意一种伙伴。
-  if (run && nextRoll(run)) common.push(...summonArt);
+  if (run && nextRoll(run)) common.push(...nextSummonArt());
   if (!lite) {
-    if (!run || run.phase === "win") common.push(...summonArt);
+    if (!run || run.phase === "win") common.push(...nextSummonArt());
     common.push("paper", "story/settings", ...albumArt);
     for (let i = 1; i < WORLDS.length; i++) common.push("view" + i, enemyPicture(i, "B3"));
   }
@@ -11566,7 +11986,7 @@ function warmJourney() {
   const next = ["trail-head", "trail-foot", "shield", "flag"];
   if (map === 1) next.push("meadow");
   next.push("road" + map);
-  next.push(...summonArt, "story/profile");
+  next.push(...nextSummonArt(), "story/profile");
   if (!(g?.lodge ?? db.lodge)) next.push(innArtKey(0, !db.night));
   warmArtwork(next, ["assets/camp.webp", "assets/boss.webp", "assets/settingBell.svg",
     "assets/settingStick.svg", "assets/settingRays.svg", "art/pointer.svg"]);
@@ -11575,7 +11995,8 @@ function warmJourney() {
 // 大图集等玩家走到相邻场景才排队，不在封面加载所有地图和战斗特效。
 function warmNextScene() {
   if (liteLoading) return;
-  if (mode === "path" || mode === "inn") warmArtwork(summonArt);
+  if (mode === "path" || mode === "inn" || (mode === "roll" && nextRoll(g)))
+    warmArtwork(nextSummonArt());
   if (mode === "camp") warmArtwork(["map" + g.map, ...encounterArt(g), ...effectSheets]);
   if (mode === "battle") warmArtwork(["score"]);
   if (mode === "home" && g?.pending === "shop") warmArtwork(["story/merchant"]);
@@ -11699,7 +12120,7 @@ game.addEventListener("pointermove", /* 跟踪指针移动。参数：e。返回
   }
   if (!t.moved) return;
   if (t.bell) {
-    HuskyBell.drag(clamp(2 * x / t.w, -1, 1));
+    BellStage.drag(clamp(2 * x / t.w, -1, 1));
     return;
   }
   t.el.classList.add("drag");
@@ -11712,7 +12133,7 @@ function finishTouch(e) {
   touch = null;
   t.el.classList.remove("drag");
   t.el.style.translate = "";
-  if (t.bell && t.moved) HuskyBell.drag(0);
+  if (t.bell && t.moved) BellStage.drag(0);
   if (e.type === "pointercancel") {
     sound("cancel");
     return;
