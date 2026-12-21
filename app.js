@@ -2359,6 +2359,13 @@ function profileStats(p) {
       `<div class="${icon}">${svg(icon)}${label}<b>${value}</b></div>`).join("")}
   </section>`;
 }
+/** 详情页共用转职绘本的墨迹、草地和标题。 */
+function detailPainting(title) {
+  return backArt("story/profile") + jobInk +
+    `<div class="detailTitle" style="--letters:${title.length}">
+      <div class="inkHeadline">${title}</div>
+    </div>`;
+}
 /** 在一转绘本中查看当前职业、属性和技能。 */
 function detail(p, back = close) {
   $("#toast").className = "";
@@ -2380,9 +2387,8 @@ function detail(p, back = close) {
       lite("回店", () => sendHome(p, refresh));
   modal(
     "伙伴详情",
-    backArt("story/profile") +
-    `<div class="inkHeadline">${role(p)}</div>
-    <img class="jobScene" src="art/${picture}.webp" alt="${SPEC[p.s]} · ${role(p)}" draggable="false">
+    detailPainting(role(p)) +
+    `<img class="jobScene" src="art/${picture}.webp" alt="${SPEC[p.s]} · ${role(p)}" draggable="false">
     <div class="palIdentity">
       <div class="palName">
         ${btn(sn(p) + svg("pen"), () => rename(p, refresh), nameClass, "改名")}
@@ -5591,8 +5597,9 @@ function skillButtons(p, back) {
     const skill = SK[id],
       type = skill.type.split(" ")[0];
     return btn(
-      skillArt(id, "100%") + `<b>${lv}</b><span>${type}</span>` +
-        (few ? `<em>${skill.name}</em>` : ""),
+      skillArt(id, "100%") +
+        (few ? `<em style="--letters:${skill.name.length}">${skill.name}</em>` : "") +
+        `<span>${type} · ${lv}级</span>`,
       () => skillDetail(id, lv, back, skillTier(p, id)),
       "skillIcon",
       `${type} · ${skill.name} Lv.${lv}`,
@@ -5605,17 +5612,59 @@ function skillButtons(p, back) {
     ${skills.length === capacity ? `<div class="skillHint">${hint}</div>` : ""}
   </section>`;
 }
-/** 展示技能说明。参数：k（技能编号）、lv（等级）、back（返回回调）、t（转职阶段）。返回：无。 */
+/** 预览只切换便签，不改变携带的技能、转职选择或合成草稿。 */
 function skillDetail(k, lv, back, t = 1) {
-  let s = SK[k];
+  const s = SK[k];
+  const jobs = [s.job, s.up, s.final];
+  const stages = ["一转", "二转", "三转"];
+  function facts(rank) {
+    const trigger = s.type.startsWith("主动") ? "射程 " + skillRange(k, rank) + " 格" : "自动触发";
+    return `<b>${jobs[rank - 1]}</b><span>${s.type}</span><span>${trigger}</span><b>Lv.${lv}</b>`;
+  }
+  function notes(rank) {
+    const heading = s.texts
+      ? stages[rank - 1] + (rank === t ? "效果" : "预览")
+      : "技能效果";
+    const pools = poolDetails(k, lv, rank);
+    return `<section class="skillNote">
+      <h3>${heading}</h3>
+      <p>${s.texts ? s.texts[rank - 1] : s.desc}</p>
+      <div class="skillLimit">${s.note}</div>
+    </section>
+    ${pools ? `<div class="skillPools">${pools}</div>` : ""}`;
+  }
+  function preview(rank) {
+    layer.querySelectorAll(".skillRanks button").forEach((button, i) =>
+      button.setAttribute("aria-pressed", String(i + 1 === rank)));
+    layer.querySelector(".skillFacts").innerHTML = facts(rank);
+    layer.querySelector(".skillNotes").innerHTML = notes(rank);
+  }
+  const ranks = s.texts ? jobs.map((name, i) => {
+    const label = stages[i] + ["", " · 30 级", " · 50 级"][i];
+    return btn(
+      badge(k.slice(0, 2) + (i ? "-" + (i + 1) : ""), "12cqw") +
+        `<span style="--letters:${name.length}">${name}</span><small>${label}</small>` + jobCheck,
+      () => preview(i + 1), "pathCard", name + " · " + label,
+      `aria-pressed="${t === i + 1}"`,
+    );
+  }).join("") : "";
   modal(
     s.job + " · " + s.name,
-    `<div class="profile">${skillArt(k, "25cqw")}<b>${s.type}　Lv.${lv}<small>${s.type.startsWith("主动") ? "射程 · " + skillRange(k, t) + "格" : "自动触发"}</small></b></div>
- <p>${s.texts ? "一转 · " : ""}${s.desc}</p><p class="soft">${s.note}</p>
- ${s.up ? `<h4>${s.up} · 30 级${t >= 2 ? "" : "（本职）"}</h4><p>${s.texts?.[1] || s.next}</p><h4>${s.final} · 50 级${t >= 3 ? "" : "（本职）"}</h4><p>${s.texts?.[2] || s.last}</p>` : ""}<small>以上为技能 Lv.1 基准，同名合并最高五级。每级伤害、治疗与护盾量加15%，增益类强度加8%。继承只取一转效果。</small>` +
-      poolDetails(k, lv, t) +
-      btn("返回", back),
+    detailPainting(s.name) +
+    `<div class="skillPortrait">${skillArt(k, "100%")}</div>
+    <div class="skillFacts">${facts(t)}</div>
+    <div class="skillRead">
+      ${ranks ? `<div class="skillRanks" role="group" aria-label="预览各转职阶段">${ranks}</div>` : ""}
+      <div class="skillNotes" aria-live="polite">${notes(t)}</div>
+      <div class="skillGrowth">
+        ${ranks ? "" : "<h3>技能升级</h3>"}
+        <p>效果以 Lv.1 为准，同名合并最高 5 级。</p>
+        <p>每级伤害、治疗和护盾量 +15%，增益强度 +8%。</p>
+        ${ranks ? "<p>二转、三转仅限本职，继承只取一转效果。</p>" : ""}
+      </div>
+    </div>` + btn("返回", back, "paint skillBack"),
     back,
+    "folio skillFolio",
   );
 }
 /** 查看历史旅程。参数：run（旅程记录）、back（返回回调）。返回：无。 */

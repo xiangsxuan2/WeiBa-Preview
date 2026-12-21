@@ -155,7 +155,7 @@
 }
 .jobScene,
 .jobTop,
-.inkHeadline {
+.detailTitle {
   position: absolute;
   top: 0;
   left: 0;
@@ -169,30 +169,37 @@
   object-fit: fill;
   mask-image: linear-gradient(#000 96.2%, transparent 98%);
 }
-.inkHeadline {
-  display: grid;
-  place-items: center;
-  background: #f6fbfa url(art/trail-head.webp) center top / 100% 100%;
-  color: #015438;
-  font-size: 12cqw;
-  line-height: 1;
-  text-shadow: 0 0 1cqw #fff;
+/* 伙伴和技能详情沿用转职的笔触，标题两侧的金色短线随字数移动。 */
+#game :is(.jobFolio, .profileFolio, .skillFolio) {
+  font-family: TailBrush, InnSign, KaiTi, serif;
 }
-/* 伙伴详情与一转共用全屏绘本。上半页留给职业名和透明立绘。 */
-#game .profileFolio header .arc svg {
+#game :is(.profileFolio, .skillFolio) header .arc svg {
   display: block;
-  width: 8cqw;
-  height: 8cqw;
-  stroke-width: 3.5;
-  filter: drop-shadow(0 0 0.55cqw #fff);
+  width: 9cqw;
+  height: 9cqw;
+  stroke-width: 4.5;
+  filter: url(#jobPaint);
 }
-.profileFolio .inkHeadline {
-  height: 9.6%;
-  background: none;
-  font-size: 10.3cqw;
-  font-weight: bold;
-  letter-spacing: 0.05em;
-  rotate: -2deg;
+.detailTitle {
+  height: 9.8%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  font-size: min(14.5cqw, 8.1cqh, 54cqw / var(--letters));
+  line-height: 1;
+  rotate: -1.5deg;
+}
+.detailTitle::before,
+.detailTitle::after {
+  content: "";
+  width: 5.8cqw;
+  height: .73em;
+  background: url(assets/settingRays.svg) left center / 1000% 100%;
+  filter: url(#jobRough);
+}
+.detailTitle::after {
+  background-position: right center;
 }
 .jobScene:not(.original) {
   top: 12.2%;
@@ -213,12 +220,19 @@
   stroke-width: 5px;
   stroke-linejoin: round;
 }
+/* 取转职原画中间的纸框 (282, 650, 243, 248)，避开相邻的边线。 */
+.palPanels section,
+.skillRanks .pathCard,
+.palActions .light::before {
+  background: url(art/story/job.webp) 49.74% 54.53% / 333.33% 580.65% no-repeat;
+  border-radius: 20% / 22%;
+}
 .palIdentity,
 .palPanels,
 .palActions {
   position: absolute;
-  left: 5%;
-  width: 90%;
+  left: 4%;
+  width: 92%;
   display: grid;
 }
 .palIdentity {
@@ -226,7 +240,7 @@
   height: 11.4%;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr 1fr;
-  padding: 0 1cqw;
+  padding: 0 2cqw;
   line-height: 1;
 }
 .palName,
@@ -234,13 +248,13 @@
   display: flex;
   align-items: center;
   white-space: nowrap;
-  font-size: 4.2cqw;
+  font-size: 4.6cqw;
   gap: 2cqw;
 }
 .palName .editName {
   min-width: 0;
   flex-shrink: 1;
-  font-size: 6.2cqw;
+  font-size: 7cqw;
 }
 .palName .editName.longName {
   font-size: 3.65cqw;
@@ -255,19 +269,19 @@
 }
 .palName > b {
   color: #056551;
-  font-size: 4.9cqw;
+  font-size: 5.8cqw;
 }
 .palName > span {
   margin-left: auto;
 }
 .palGrowth {
-  font-size: 3.85cqw;
+  font-size: 4.4cqw;
   gap: 2.4cqw;
 }
 .palGrowth progress {
   flex: 1;
   min-width: 0;
-  height: 2.4cqw;
+  height: 2.7cqw;
   appearance: none;
   border: 0.27cqw solid #d0a467;
   border-radius: 2cqw;
@@ -285,46 +299,47 @@
   min-width: 26cqw;
   min-height: 0;
   height: 100%;
-  font-size: 4.5cqw;
+  font-size: 5cqw;
 }
 .palPanels {
-  top: 56.7%;
-  height: 28.8%;
+  top: 56%;
+  height: 30%;
   grid-template-columns: 41fr 52fr;
-  gap: 2.5cqw;
+  gap: 1.2cqw;
+  color: #552d11;
 }
 .palPanels section {
   display: grid;
   min-width: 0;
   min-height: 0;
-  padding: 1cqw 2.6cqw 1.8cqw;
-  background: #fff7df url(art/paper.webp) center / cover;
-  box-shadow: inset 0 0 1cqw #c883394a, 0 0.6cqw 1cqw #a15a1936;
-  border: 0.42cqw solid #c98b4b;
-  border-radius: 4cqw 3cqw 4.5cqw 3.5cqw / 3cqw 4.5cqw 3.5cqw 4cqw;
+  padding: 2cqw 3.5cqw 4cqw;
 }
 .palPanels h3 {
   text-align: center;
   align-self: center;
-  font-size: 5.1cqw;
+  font-size: min(7cqw, 4cqh);
   line-height: 1.2;
-  padding-bottom: 0.55cqw;
-  border-bottom: 0.33cqw dashed #cb9657;
 }
-.palStats {
-  grid-template-rows: 1.2fr repeat(5, 1fr);
+.palPanels .palStats {
+  padding-inline: 4.25cqw;
+  background-position-x: 6.53%;
+  grid-template-rows: 1.4fr repeat(5, 1fr);
 }
 .palStats > div {
   display: flex;
   align-items: center;
-  font-size: 4.1cqw;
-  gap: 1.5cqw;
+  font-size: 4.6cqw;
+  gap: 1.1cqw;
+  white-space: nowrap;
   line-height: 1;
 }
 .palStats b {
   margin-left: auto;
-  color: #412915;
-  font-size: 4.5cqw;
+  font-size: 5cqw;
+}
+.palStats .aim b {
+  font-size: 4.6cqw;
+  padding-right: 1cqw;
 }
 .palStats .heart .svg { color: #c7452b; fill: #ec754f; }
 .palStats .sword .svg { color: #b46814; }
@@ -332,14 +347,14 @@
 .palStats .gem .svg { color: #775096; fill: #e4c6ff; }
 .palStats .aim .svg { color: #207962; }
 .palSkills {
-  grid-template-rows: 20% 67% 13%;
+  grid-template-rows: 22% 66% 12%;
 }
 .skillGrid:last-child {
   grid-row: 2 / -1;
 }
 .palSkills h3 span,
 .skillHint {
-  font-size: 3.65cqw;
+  font-size: 4cqw;
   color: #76532c;
 }
 .skillHint {
@@ -352,56 +367,38 @@
   justify-content: center;
   align-content: space-evenly;
   flex-wrap: wrap;
-  column-gap: 2cqw;
+  column-gap: 1cqw;
+  min-height: 0;
 }
 .skillGrid .skillIcon {
-  position: relative;
-  width: min(11.8cqw, 6.6cqh);
-  aspect-ratio: 1;
+  flex-direction: column;
+  width: 31%;
+  height: 49%;
+  gap: .7cqw;
   padding: 0;
-}
-.skillGrid.few {
-  padding-bottom: 5.5cqw;
+  font-size: 3.1cqw;
+  color: #663814;
+  line-height: 1.05;
+  white-space: nowrap;
 }
 .skillGrid.few .skillIcon {
-  width: min(17cqw, 9.6cqh);
-  margin: 0 1cqw;
+  width: 48%;
+  height: 100%;
+  font-size: 4cqw;
+}
+.skillGrid .skillIcon:only-child {
+  width: 100%;
 }
 .skillIcon .sprite {
-  width: 100%;
-  position: absolute;
-  inset: 0;
+  max-height: 68%;
+  filter: drop-shadow(.2cqw .6cqw .35cqw #90551153);
 }
-.skillIcon b,
-.skillIcon span {
-  position: absolute;
-  bottom: -0.6cqw;
-  color: white;
-  font-size: 2.85cqw;
-  line-height: 1.2;
-  border-radius: 0.9cqw;
-  padding: 0 0.5cqw;
-  background: #145847;
-  box-shadow: 0 0.2cqw 0.5cqw #48270c51;
-}
-.skillIcon span {
-  left: -0.65cqw;
-}
-.skillIcon b {
-  right: -0.65cqw;
-  background: #7e4517;
-  color: #fff5b4;
-  min-width: 3.4cqw;
+.few .skillIcon .sprite {
+  max-height: 56%;
 }
 .skillIcon em {
-  position: absolute;
-  top: calc(100% + 1.6cqw);
-  white-space: nowrap;
   font-style: normal;
-  font-size: 3.55cqw;
-}
-.few .skillIcon :is(span, b) {
-  font-size: 3.6cqw;
+  font-size: min(5.5cqw, 3cqh, 19cqw / var(--letters));
 }
 .palJournal {
   position: absolute;
@@ -409,7 +406,7 @@
   height: 5.7%;
   left: 5%;
   width: 90%;
-  font-size: 3.9cqw;
+  font-size: 4.4cqw;
   gap: 1.5cqw;
   white-space: nowrap;
 }
@@ -438,17 +435,234 @@
 .palActions button {
   min-height: 0;
   min-width: 0;
-  font-size: 5.4cqw;
+  font-size: 6.3cqw;
   padding: 0;
 }
-.palActions .paint {
-  font-size: 6.1cqw;
+.palActions .light::before {
+  filter: none;
+}
+.palActions .paint::before {
+  inset-inline: .5%;
+}
+#game .palActions .paint,
+#game .skillBack {
+  font-size: min(7.6cqw, 4.3cqh);
+  -webkit-text-stroke: .04em;
 }
 .palActions.onBench {
   grid-template-columns: 1fr 1.25fr 1fr 1fr;
 }
 .palActions.resting {
   grid-template-columns: 1fr 1.25fr;
+}
+
+/* 缩短上半幅草地，给带三张职业卡的技能留出更多阅读空间。 */
+.skillFolio .sheetbody {
+  --landscape: 84%;
+  background: url(art/story/profile.webp) center / 100% 100%;
+}
+.skillFolio .sheetbody:has(.skillRanks) {
+  --landscape: 74%;
+}
+.skillFolio .backArt {
+  height: var(--landscape);
+  mask-image: linear-gradient(#000 60%, transparent 69%);
+}
+.skillFolio .detailTitle {
+  height: calc(var(--landscape) * .1);
+  font-size: min(13cqw, 6.45cqh, 54cqw / var(--letters));
+}
+.skillPortrait,
+.skillFacts,
+.skillRead {
+  position: absolute;
+  width: 100%;
+}
+.skillPortrait {
+  top: calc(var(--landscape) * .13);
+  height: calc(var(--landscape) * .27);
+  display: flex;
+  justify-content: center;
+  filter: drop-shadow(0 .8cqw .5cqw #71370655);
+}
+.skillPortrait::before {
+  content: "";
+  position: absolute;
+  inset: 92% 31% -4%;
+  background: radial-gradient(ellipse, #77501060, transparent 70%);
+}
+.skillPortrait img {
+  position: relative;
+  box-shadow: none;
+}
+.skillFacts {
+  top: calc(var(--landscape) * .41);
+  height: 7%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #552d11;
+  font-size: 4.6cqw;
+  line-height: 1;
+  white-space: nowrap;
+}
+.skillFacts > * {
+  padding: 0 2cqw;
+}
+.skillFacts > * + * {
+  border-left: .4cqw dashed #d7974d;
+}
+.skillFacts b {
+  font-size: 5.4cqw;
+  color: #005736;
+}
+/* 长说明与随机效果表在纸面内滚动，返回键始终可用。 */
+.skillRead {
+  top: calc(var(--landscape) * .49);
+  bottom: 10%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #d8aa64 transparent;
+  color: #552d11;
+  text-align: center;
+}
+.skillRead > * {
+  flex: none;
+}
+.skillRead .skillRanks {
+  display: flex;
+  /* 长技能说明优先占用纸面，职业卡只在空间不足时缩短。 */
+  flex: 0 1 min(29cqw, 16.2cqh);
+  min-height: 13.4cqh;
+  box-sizing: content-box;
+  gap: 1.4cqw;
+  padding: 2.4cqw 4cqw 0;
+}
+.skillRanks .pathCard {
+  height: 100%;
+  padding: 2cqw 0;
+  gap: .45cqw;
+}
+.skillRead:has(.skillPools) .skillRanks {
+  padding-top: 1.8cqw;
+}
+.skillRanks .pathCard img {
+  max-height: 49%;
+  flex-shrink: 1;
+  min-height: 0;
+}
+.skillRanks .pathCard span {
+  font-size: min(5.8cqw, 3.2cqh, 25cqw / var(--letters));
+  line-height: 1;
+}
+.skillRanks small {
+  font-size: min(3.8cqw, 2.25cqh);
+  line-height: 1;
+}
+.skillRanks [aria-pressed=false] .jobCheck {
+  display: none;
+}
+.skillRanks .jobCheck {
+  inset: 2% 3% 4%;
+  width: 94%;
+  height: 94%;
+}
+/* 转职原画的胶带便签 (12, 900, 786, 327)。 */
+.skillNote {
+  margin: 0 1.5cqw;
+  padding: min(10.5cqw, 6cqh) 6.5cqw 5cqw;
+  background: url(art/story/job.webp) center 80.86% / 103.05% 440.37% no-repeat;
+  border-radius: 8%;
+  mask-image: linear-gradient(transparent, #000 5% 94%, transparent),
+    linear-gradient(to right, transparent, #000 2% 98%, transparent);
+  mask-composite: intersect;
+  min-height: 28cqh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.6cqw;
+  font-size: min(5.4cqw, 3.05cqh);
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.skillRead h3 {
+  line-height: 1.15;
+  font-size: min(8cqw, 4.4cqh);
+}
+.skillRead p {
+  margin: 0;
+}
+.skillLimit {
+  font-size: .9em;
+  color: #8f4716;
+}
+.skillLimit::before {
+  content: "!";
+  display: inline-block;
+  margin-right: 1.5cqw;
+  font-size: 1.2em;
+  line-height: 1;
+  color: #f48b00;
+  rotate: -9deg;
+}
+.skillGrowth {
+  padding: 1cqw 3cqw;
+  font-size: min(4.4cqw, 2.55cqh);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.skillRead .skillGrowth h3 {
+  font-size: 6.3cqw;
+  margin-bottom: 1cqw;
+}
+.skillRanks + .skillNotes .skillNote {
+  min-height: 21cqh;
+  padding-block: min(9.3cqw, 5.1cqh) 2.1cqh;
+  gap: .4cqh;
+  font-size: min(4.7cqw, 2.6cqh);
+  line-height: 1.22;
+}
+.skillRanks + .skillNotes h3 {
+  font-size: min(6.4cqw, 3.55cqh);
+}
+.skillRanks ~ .skillGrowth {
+  font-size: min(3.9cqw, 2.3cqh);
+  padding-block: .4cqh;
+  line-height: 1.27;
+}
+.skillPools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1cqw;
+  margin: .35cqh 5cqw;
+}
+.skillPools .signPool {
+  margin: 0;
+  padding-block: .4cqh;
+  flex: 1 auto;
+  text-align: left;
+  background: #fff9e4;
+  border: .42cqw dashed #d7974d;
+}
+.skillPools summary {
+  font-size: min(4.1cqw, 2.35cqh);
+  line-height: 1.2;
+}
+.skillPools .signPool[open] {
+  flex-basis: 100%;
+}
+#game .skillBack {
+  position: absolute;
+  bottom: 1%;
+  left: 23%;
+  width: 54%;
+  height: 8.6%;
+  min-height: 0;
+  margin: 0;
 }
 .innSeat {
   position: absolute;
@@ -502,9 +716,6 @@
 }
 
 /* 三个阶段共用 810 × 1440 原画上的职业框、便签与按钮。 */
-#game .jobFolio {
-  font-family: TailBrush, InnSign, KaiTi, serif;
-}
 .jobFolio .backArt + .backArt {
   mask-image: linear-gradient(transparent 43%, #000 45%);
 }
@@ -559,6 +770,10 @@
   max-width: 80%;
   filter: drop-shadow(0.2cqw 0.6cqw 0.35cqw #90551153);
 }
+.inkHeadline,
+.palPanels h3,
+.skillIcon em,
+.skillRead h3,
 .pathCard span,
 .pathInfo b {
   white-space: nowrap;
