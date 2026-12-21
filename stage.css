@@ -2,7 +2,7 @@
 @font-face {
   font-family: InnSign;
   src: url(fonts/InnSign.woff2) format("woff2");
-  font-display: block;
+  font-display: swap;
 }
 h2 {
   font-size: 7.3cqw;

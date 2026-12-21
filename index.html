@@ -1,4 +1,3 @@
-<!-- 提供游戏页面容器，按依赖顺序加载样式和浏览器脚本。 -->
 <!doctype html>
 <html lang="zh-CN">
   <head>
@@ -11,7 +10,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="尾巴冒险团" />
     <title>尾巴冒险团 · 十境之旅</title>
-    <link rel="preload" href="art/title.webp" as="image" />
+    <link rel="preload" href="art/title.webp" as="image" fetchpriority="high" />
     <link
       rel="preload"
       href="fonts/InnSign.woff2"
@@ -19,23 +18,233 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="style.css" />
-    <link rel="stylesheet" href="stage.css" />
-    <link rel="stylesheet" href="review.css" />
-    <link rel="stylesheet" href="journey.css" />
-    <link rel="stylesheet" href="storybook.css" />
-    <link rel="stylesheet" href="greetings.css" />
-    <link rel="stylesheet" href="settings.css" />
-    <link rel="stylesheet" href="inn.css" />
-    <link rel="stylesheet" href="cover.css" />
-    <link rel="stylesheet" href="story.css" />
+    <!-- 弱网下先画出标题和进度，不依赖外部样式、字体或插画。 -->
+    <style>
+      /* 主画布的原始尺寸为 540 × 960，样式未到时也不能撑大手机视口。 */
+      #game[inert] { display: none; }
+      #loading, #loading * { box-sizing: border-box; }
+      #loading {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(#9cdef6, #fffde6 47%, #deed8d 68%, #afb955);
+        color: #064d40;
+        font: 600 clamp(16px, min(5vw, 3.2vh), 26px)/1.35 InnSign, KaiTi, serif;
+        text-align: center;
+        user-select: none;
+      }
+      #loading .valley {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 34% center;
+        opacity: 0;
+      }
+      #loading .journey {
+        position: relative;
+        isolation: isolate;
+        width: min(84vw, 58vh, 510px);
+        text-shadow: 0 2px 2px #fff9d9;
+      }
+      #loading h1 {
+        position: relative;
+        margin: 0 -5%;
+        font: inherit;
+      }
+      #loading h1 svg { display: block; width: 100%; }
+      #loading h1 span {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font-size: min(14vw, 9.5vh, 84px);
+        text-shadow: 0 1px 4px white;
+      }
+      #loading .subtitle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: .6em;
+        color: #724019;
+        letter-spacing: .22em;
+        padding-left: .22em;
+        text-shadow: 0 1px 3px #fff, 0 0 6px #fff, 0 0 10px #fff;
+      }
+      #loading .subtitle::before, #loading .subtitle::after {
+        content: "";
+        width: 2.5em;
+        height: 2px;
+        background: linear-gradient(90deg, transparent, #925117);
+      }
+      #loading .subtitle::after { transform: scaleX(-1); }
+      #loading .party {
+        margin: 8% auto 9%;
+        position: relative;
+        padding-top: 48%;
+        background: radial-gradient(ellipse 50% 6% at 50% 92%, #6743148f, transparent);
+      }
+      #loading .party i {
+        position: absolute;
+        bottom: 7%;
+        height: 83%;
+        width: 35%;
+        background: url(art/p2.webp) center bottom / contain no-repeat;
+        left: 3%;
+        filter: drop-shadow(0 3px 1px #663c2366);
+      }
+      #loading .party i:nth-child(2) {
+        left: 62%;
+        background-image: url(art/p4.webp);
+      }
+      #loading .party i:last-child {
+        left: 29%;
+        width: 42%;
+        height: 100%;
+        bottom: 0;
+        background-image: url(art/p0.webp);
+      }
+      #loading .trail {
+        position: relative;
+        margin: 0 auto;
+        width: 94%;
+        height: .85em;
+        border: 2px solid #734221;
+        border-radius: 2em;
+        background: #ffefc5;
+        box-shadow: inset 0 2px 3px #ad702997, 0 0 0 3px #fffbe6, 0 4px 0 2px #8a5726;
+      }
+      #loading .trail div {
+        position: relative;
+        height: 100%;
+        width: 0;
+        border-radius: inherit;
+        background: linear-gradient(#a9ec63, #36ae58 50%, #05806b);
+        box-shadow: inset 0 2px #ffffff70;
+      }
+      #loading .trail svg {
+        position: absolute;
+        width: 1.9em;
+        top: 50%;
+        right: 0;
+        transform: translate(50%, -50%) rotate(12deg);
+        filter: drop-shadow(0 2px 1px #703b18a6);
+      }
+      #loading .caption {
+        margin: 1.2em auto 0;
+        display: flex;
+        align-items: baseline;
+        justify-content: center;
+        gap: .6em;
+        color: #463017;
+        text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 0 12px #fff;
+      }
+      #loading .caption::before {
+        content: "";
+        position: absolute;
+        inset: auto 0 -1.5em;
+        height: 4.5em;
+        background: radial-gradient(ellipse closest-side, #fffee7 30%, transparent);
+        z-index: -1;
+      }
+      #loading .departure {
+        display: inline-block;
+        position: relative;
+        width: 6em;
+      }
+      #loading .departure svg {
+        position: absolute;
+        width: 100%;
+        left: 0;
+        top: 50%;
+        /* 抵消旅店路牌原字向右上方的倾斜，并与百分比居中对齐。 */
+        transform: translateY(-55%) rotate(4deg);
+        visibility: hidden;
+      }
+      #loading .departure.ready { width: 5.7em; color: transparent; text-shadow: none; }
+      #loading .departure.ready svg { visibility: visible; }
+      #loading output { color: #005c47; font: bold 1em system-ui, sans-serif; }
+      #loading button {
+        position: absolute;
+        top: calc(100% + .7em);
+        left: 50%;
+        transform: translateX(-50%);
+        border-radius: 2em;
+        font: inherit;
+        padding: .5em 1.3em;
+        white-space: nowrap;
+        min-height: 44px;
+        color: white;
+        background: #00634f;
+        border: 2px solid #fffde4;
+      }
+      #loading [hidden] { display: none; }
+      @media (max-height: 490px) {
+        #loading:has(button:not([hidden])) .journey { transform: translateY(-9vh); }
+        #loading button { top: calc(100% + 4px); }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #loading:not(.still) .valley { transition: opacity .25s; }
+        #loading:not(.still) .party i { animation: packUp 1.8s ease-in-out infinite; }
+        #loading:not(.still) .party i:nth-child(2) { animation-delay: -.6s; }
+        #loading:not(.still) .party i:last-child { animation-delay: -.3s; }
+        #loading:not(.still) .trail div { transition: width .14s ease-out; }
+      }
+      @keyframes packUp { 50% { transform: translateY(-4%); } }
+    </style>
   </head>
   <body>
-    <div id="valley"></div>
-    <main id="game" aria-label="尾巴冒险团">
-      <div id="view">
-        <img src="art/title.webp" alt="尾巴冒险团" class="poster" />
+    <div id="loading">
+      <img class="valley" src="assets/wide.webp" alt="" onload="this.style.opacity = 1" />
+      <div class="journey">
+        <h1 aria-label="尾巴冒险团">
+          <!-- 使用登录封面原画的坐标，只露出手绘字、尾巴和铃铛。 -->
+          <svg viewBox="8 58 744 305" aria-hidden="true">
+            <defs>
+              <filter id="logoEdge"><feGaussianBlur stdDeviation="5" /></filter>
+              <mask id="loadingLogo" maskUnits="userSpaceOnUse" x="0" y="0" width="765" height="370">
+                <path fill="white" filter="url(#logoEdge)" d="
+                  M65 149 Q60 116 141 84 T226 106 L221 124 Q289 89 333 105
+                  Q352 78 377 86 Q450 49 463 105 L461 118 Q497 95 523 112
+                  Q550 83 572 119 L592 131 Q614 98 635 108 Q746 45 741 180
+                  Q739 264 696 268 L649 254 L611 257 L610 293 L581 317
+                  Q510 353 482 284 Q446 303 390 291 Q320 285 281 352
+                  Q205 363 206 302 L217 277 L166 284 L144 265 L90 266
+                  Q36 300 18 257 L23 211 L54 210 L92 154 Z" />
+              </mask>
+            </defs>
+            <image href="art/title.webp" width="765" height="1359" mask="url(#loadingLogo)"
+              onerror="this.closest('h1').querySelector('span').hidden = false; this.remove()" />
+          </svg>
+          <span hidden>尾巴冒险团</span>
+        </h1>
+        <div class="subtitle">十境之旅</div>
+        <div class="party" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="trail" role="progressbar" aria-label="游戏加载进度" aria-valuenow="0">
+          <div>
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              <circle cx="20" cy="20" r="18" fill="#ffca48" stroke="#824619" stroke-width="2"/>
+              <circle cx="20" cy="20" r="15" fill="none" stroke="#fff0a6" stroke-width="2"/>
+              <g fill="#8d451b">
+                <ellipse cx="11" cy="18" rx="2.6" ry="3.5" transform="rotate(-24 11 18)"/>
+                <ellipse cx="16.5" cy="13" rx="2.7" ry="3.8"/>
+                <ellipse cx="23.5" cy="13" rx="2.7" ry="3.8"/>
+                <ellipse cx="29" cy="18" rx="2.6" ry="3.5" transform="rotate(24 29 18)"/>
+                <path d="M12 25Q20 12 28 25C31 33 23 29 20 29S9 33 12 25"/>
+              </g>
+            </svg>
+          </div>
+        </div>
+        <div class="caption"><span role="status">正在整理行囊</span><output aria-hidden="true">0%</output></div>
+        <button type="button" hidden>重新加载</button>
       </div>
+    </div>
+    <div id="valley"></div>
+    <main id="game" aria-label="尾巴冒险团" inert>
+      <div id="view"></div>
       <canvas
         id="transition"
         aria-hidden="true"
@@ -45,10 +254,71 @@
       <div id="layer"></div>
       <div id="toast" role="status" aria-live="polite"></div>
     </main>
-    <script src="atlas.js"></script>
-    <script src="data.js"></script>
-    <script src="rules.js"></script>
-    <script src="battle.js"></script>
-    <script src="app.js"></script>
+    <script>
+      // 在首屏出现后并行请求样式和程序，经典脚本仍按依赖顺序执行。
+      (async () => {
+        const screen = document.getElementById("loading");
+        const bar = screen.querySelector(".trail");
+        const label = screen.querySelector("[role=status]");
+        const retry = screen.querySelector("button");
+        retry.onclick = () => location.reload();
+        let timeout, failed = false;
+        function progress(percent, message) {
+          if (failed) return;
+          clearTimeout(timeout);
+          retry.hidden = true;
+          if (label.firstChild !== message && label.textContent !== message) label.replaceChildren(message);
+          bar.setAttribute("aria-valuenow", percent);
+          bar.firstElementChild.style.width = percent + "%";
+          screen.querySelector("output").textContent = percent + "%";
+          timeout = setTimeout(() => {
+            label.textContent = "网络较慢，仍在加载";
+            retry.hidden = false;
+          }, 15000);
+        }
+        const files = [
+          "style.css", "stage.css", "review.css", "journey.css", "storybook.css",
+          "greetings.css", "settings.css", "inn.css", "cover.css", "story.css",
+          "atlas.js", "data.js", "rules.js", "battle.js", "app.js",
+        ];
+        let loaded = 0;
+        window.gameBoot = {};
+        try {
+          progress(0, "正在整理行囊");
+          await Promise.all(files.map(file => new Promise((resolve, reject) => {
+            const css = file.endsWith(".css");
+            const node = document.createElement(css ? "link" : "script");
+            if (css) {
+              node.rel = "stylesheet";
+              node.href = file;
+            } else {
+              node.async = false;
+              node.src = file;
+            }
+            node.onload = () => {
+              progress(Math.floor(20 * ++loaded / files.length), "正在整理行囊");
+              resolve();
+            };
+            node.onerror = () => reject(new Error(file));
+            document.head.append(node);
+          })));
+          await window.gameBoot.start(progress);
+          progress(100, "准备出发");
+          delete window.gameBoot;
+          document.getElementById("game").removeAttribute("inert");
+          screen.style.pointerEvents = "none";
+          if (screen.classList.contains("still") || !screen.animate) screen.remove();
+          else screen.animate({ opacity: [1, 1, 0] }, 260).onfinish = () => screen.remove();
+        } catch (error) {
+          failed = true;
+          console.error("游戏加载失败", error);
+          label.textContent = "加载失败，请检查网络";
+          screen.querySelector("output").hidden = true;
+          retry.hidden = false;
+        } finally {
+          clearTimeout(timeout);
+        }
+      })();
+    </script>
   </body>
 </html>

@@ -1644,14 +1644,18 @@ function withClickSound(element, action) {
     if (id) Mixer.play(id);
   }
 }
-/** 获取缓存的图像。参数：key（资源键）。返回：图像对象。 */
-function picture(key) {
-  if (!cache[key]) {
-    let image = (cache[key] = new Image());
-    image.src = "art/" + key + ".webp";
+// 预载、画布和页面使用同一资源地址。失败后允许下一次进入场景时重试。
+function cachedImage(url, priority = "auto") {
+  if (!cache[url]) {
+    const image = (cache[url] = new Image());
+    image.fetchPriority = priority;
+    image.onerror = () => { delete cache[url]; };
+    image.src = url;
   }
-  return cache[key];
+  return cache[url];
 }
+const artUrl = (key) => "art/" + key + ".webp";
+const picture = (key) => cachedImage(artUrl(key));
 /** 生成独立插图。参数：k（资源键）、h（高度）、alt（替代文字）、cls（样式类）。返回：HTML 字符串。 */
 function art(k, h, alt = "", cls = "") {
   return `<img class="sprite ${cls}" src="art/${k}.webp" alt="${alt}" draggable="false" style="height:${h}">`;
@@ -1815,6 +1819,7 @@ function paint(screen, celebrating = false) {
   Mixer.music(finale ? (chief ? "bossWin" : "victory") : musicFor(mode));
   if (mode === "inn") Mixer.preload(["summon", "special", "latches", "pop"]);
   if (mode === "battle") startArena();
+  if (prev !== mode) warmNextScene();
   if (mode === "home" && !storage) note("当前浏览器无法存档，请保持本页开启");
   save();
 }
@@ -4026,6 +4031,24 @@ function openMaps() {
   if (!lab || g) chosenLodge = g?.lodge ?? db.lodge;
   paint("map");
 }
+// 路牌和书封沿用风铃旅店原画的字。裁边避开树叶、铆钉和爪印，色彩矩阵分别提取深色墨迹与金色浮雕。
+function innInk(night, id, [x, y, w, h], outline, matrix, shadow = "") {
+  return `
+    <clipPath id="${id}Edge"><path d="${outline}"/></clipPath>
+    <filter id="${id}" filterUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}" color-interpolation-filters="sRGB">
+      <feColorMatrix values="${matrix}"/>
+      ${shadow}
+      <feGaussianBlur stdDeviation="0.21"/>
+    </filter>
+    <image href="${artUrl(innArtKey(0, night))}" width="450" height="800" preserveAspectRatio="none"
+      clip-path="url(#${id}Edge)" filter="url(#${id})"/>`;
+}
+function roadSignInk(night, id = "roadInk") {
+  return innInk(night, id, [313, 266, 109, 35],
+    "M314 274L332 272L351 269L393 267H408L422 276L421 294L399 295L314 301Z",
+    ".4 0 0 .21 0   0 .38 0 .1 0   0 0 .38 .032 0   0 -1.7 0 1.38 0");
+}
+
 // 门楣、路牌和书封共用风铃旅店的 450 × 800 画面坐标，随背景一起缩放。
 function innLettering(lodge, fair, night) {
   // 夜读室的木牌较高。麦田、阁楼、邮局、树屋和客栈的牌边较窄，整行收拢以避开两端的卷纹。
@@ -4038,21 +4061,8 @@ function innLettering(lodge, fair, night) {
     const x = 27 * offset, y = 2.4 * offset ** 2;
     return `<text transform="translate(${x} ${y}) rotate(${10 * offset})" y="9">${letter}</text>`;
   }).join("");
-  // 只复用风铃原画的字。裁边避开树叶、铆钉和爪印，色彩矩阵分别提取深色墨迹与金色浮雕。
-  const art = night ? "windInnNight" : "windInn";
-  const ink = (id, [x, y, w, h], outline, matrix, shadow = "") => `
-    <clipPath id="${id}Edge"><path d="${outline}"/></clipPath>
-    <filter id="${id}" filterUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}" color-interpolation-filters="sRGB">
-      <feColorMatrix values="${matrix}"/>
-      ${shadow}
-      <feGaussianBlur stdDeviation="0.21"/>
-    </filter>
-    <image href="art/story/${art}.webp" width="450" height="800" preserveAspectRatio="none"
-      clip-path="url(#${id}Edge)" filter="url(#${id})"/>`;
-  const road = ink("roadInk", [313, 266, 109, 35],
-    "M314 274L332 272L351 269L393 267H408L422 276L421 294L399 295L314 301Z",
-    ".4 0 0 .21 0   0 .38 0 .1 0   0 0 .38 .032 0   0 -1.7 0 1.38 0");
-  const book = fair ? "" : ink("bookGold", [136, 586, 134, 41],
+  const road = roadSignInk(night);
+  const book = fair ? "" : innInk(night, "bookGold", [136, 586, 134, 41],
     "M136 596L152 586H177L225 588L270 592V627H235L213 623L174 622L136 619Z",
     "1 0 0 0 0   0 1 0 0 0   0 0 1 0 0   1.5 2.2 0 -2.25 0",
     '<feDropShadow dx="-0.4" dy="1.8" stdDeviation="0.67" flood-color="#390b04"/>');
@@ -4605,8 +4615,9 @@ function bounty(code, back) {
 
 // ui/settings.js
 // 旅店大图和设置页缩略图共用同一套画面，昼夜偏好不参与旅店解锁与抽取。
+const innArtKey = (lodge, night) => lodge ? "inn" + lodge : night ? "story/windInnNight" : "story/windInn";
 function innArtwork(lodge, fair, night, preview = false) {
-  const inn = lodge ? "inn" + lodge : night ? "story/windInnNight" : "story/windInn";
+  const inn = innArtKey(lodge, night);
   // 风铃旅店有独立的夜景原画。其他旅店保留各自的建筑、伙伴和招牌。
   const moon = lodge === 9 ? "" : '<i class="crescent"></i>';
   const front = backArt(inn) + (night && lodge ? '<div class="moonlight"></div>' + moon : "");
@@ -6237,7 +6248,7 @@ const HuskyBell = (() => {
       '<canvas class="bellDog" width="540" height="960" aria-hidden="true"></canvas>';
   }
 
-  // 在柜台上单击和横向拖铃共用这一帧。素材只在首次打开召唤页时解码。
+  // 在柜台上单击和横向拖铃共用这一帧。
   function drag(amount) {
     const canvas = $("#view.inn .bellDog");
     if (!canvas || !ready()) return;
@@ -6789,7 +6800,7 @@ const HuskyBell = (() => {
     }
   }
 
-  return { scene, rest, drag, picker, play };
+  return { scene, rest, drag, picker, play, artKeys: parts.map(key => "husky/" + key) };
 })();
 
 
@@ -7891,8 +7902,9 @@ const magicArt = {
   cleave: 36, talons: 37, lance: 38, hook: 39, disc: 40, fracture: 41, gaze: 42, basalt: 43, hammer: 44,
   icicle: 45, volt: 46, lantern: 47, miasma: 48, roots: 49, tide: 50, bat: 51, storm: 52, stag: 53,
 };
+const effectSheets = ["souls", "arcana", "relics", "omens", "arsenal", "hexes"].map(k => "effects/" + k);
 function battleSkillArt(c, calm) {
-  const assets = ["souls", "arcana", "relics", "omens", "arsenal", "hexes"].map((k) => picture("effects/" + k));
+  const assets = effectSheets.map(picture);
   const tau = Math.PI * 2;
   const sat = (v) => Math.min(1, Math.max(0, v));
   const out = (v) => 1 - (1 - sat(v)) ** 3;
@@ -9952,6 +9964,22 @@ function shownHP(b, u, t) {
   const hit = b.fx.find((e) => e.source === u.id && e.hpBefore != null && t < contactTime(e));
   return hit?.hpBefore ?? ratio(u);
 }
+function waveArt(map, waves, seed) {
+  // 只预载本场实际出阵的立绘。两类召唤首领还会交替叫出新旧造型的援兵。
+  const artKeys = new Set();
+  waves.forEach((wave, i) =>
+    wave.forEach((k, slot) => {
+      const variant = enemyVariant(seed, i + 1, wave, slot);
+      artKeys.add(enemyPicture(map, k, variant));
+      if (k === "S5" || k === "B2") {
+        const add = k === "S5" ? "E01" : "E03";
+        artKeys.add(enemyPicture(map, add));
+        artKeys.add(enemyPicture(map, add, true));
+      }
+    }),
+  );
+  return artKeys;
+}
 function screenPainter(canvas, b, g, calm) {
   const { fit, ramp, jointClock } = BattleCamera;
   const c = canvas.getContext("2d");
@@ -9984,19 +10012,8 @@ function screenPainter(canvas, b, g, calm) {
     c.restore();
   };
   const actorArt = (u) => (u.enemy ? enemyPicture(b.map, u.code, u.variant) : portrait(u));
-  // 只预载本场实际出阵的立绘。两类召唤首领还会交替叫出新旧造型的援兵。
-  const artKeys = new Set(b.units.map(actorArt));
-  b.waves.forEach((wave, i) =>
-    wave.forEach((k, slot) => {
-      const variant = enemyVariant(b.trickSeed ?? b.stage, i + 1, wave, slot);
-      artKeys.add(enemyPicture(b.map, k, variant));
-      if (k === "S5" || k === "B2") {
-        const add = k === "S5" ? "E01" : "E03";
-        artKeys.add(enemyPicture(b.map, add));
-        artKeys.add(enemyPicture(b.map, add, true));
-      }
-    }),
-  );
+  const artKeys = waveArt(b.map, b.waves, b.trickSeed ?? b.stage);
+  for (const u of b.units) artKeys.add(actorArt(u));
   const assets = [...artKeys].map(picture).concat(effects.assets);
 
   /** 绘制战斗单位。参数：u（单位）、t（当前时间）。返回：无。 */
@@ -11685,6 +11702,177 @@ function reviewPanel(tab = 0, enemy = false, scroll, selected = -1) {
 }
 
 
+// ui/loading.js
+// 封面和当前旅店的按钮直接叠在原画上。先确保能看见它们，再准备常用入口。
+const summonArt = [...HuskyBell.artKeys, "windows", ...seq(8).map(s => "p" + s)];
+function openingAssets(data, lite = false) {
+  const run = data.g;
+  const lodge = run?.lodge ?? data.lodge;
+  const map = run?.map || 1;
+  const required = ["title", innArtKey(lodge, data.night)];
+  const common = ["leaves", "map" + map];
+  if (lodge) common.push(innArtKey(0, data.night)); // 路牌和书封取自风铃旅店
+  if (run) {
+    const chief = bossCode(run);
+    if (chief && run.pending === "shop") required.push("story/fair");
+    if (chief) common.push("poster", enemyPicture(map, chief));
+    if (run.pending === "shop") common.push("merchant");
+    if (run.retired.length) common.push(portrait(run.retired.at(-1)));
+    common.push(...run.team.map(portrait));
+    if (run.innGuest) common.push(portrait(run.innGuest));
+    if (run.phase === "battle") {
+      required.push("map" + map);
+      common.push(...encounterArt(run));
+      if (!lite) common.push(...effectSheets);
+    }
+    if (["win", "fail"].includes(run.phase)) required.push("score");
+    if (run.phase === "roll" && run.board)
+      common.push("windows", ...run.board.board.map(s => "p" + s));
+  }
+  // 开局和领奖后会直接进入摇铃，九窗揭晓时必须能画出任意一种伙伴。
+  if (run && nextRoll(run)) common.push(...summonArt);
+  if (!lite) {
+    if (!run || run.phase === "win") common.push(...summonArt);
+    common.push("paper", "story/settings", ...albumArt);
+    for (let i = 1; i < WORLDS.length; i++) common.push("view" + i, enemyPicture(i, "B3"));
+  }
+  const essential = new Set(required.map(artUrl));
+  const files = new Set([
+    ...essential, "assets/brush.webp", "assets/icons.webp",
+    ...common.map(artUrl),
+  ]);
+  if (run?.team.length) files.add("assets/camp.webp");
+  return { essential, files: [...files] };
+}
+
+// 不创建战场，不推进存档中的随机数。
+function encounterArt(run) {
+  const fight = run.phase === "battle" && run.battle;
+  if (fight) return waveArt(fight.map, fight.waves, fight.trickSeed ?? fight.stage);
+  const { waves, seed } = encounter(run);
+  return waveArt(run.map, waves, seed);
+}
+
+async function loadImage(url, background = false) {
+  const image = cachedImage(url, background ? "low" : "auto");
+  if (!background && image.decode) return image.decode();
+  if (image.complete) {
+    if (!image.naturalWidth) throw new Error(url);
+    return;
+  }
+  await new Promise((resolve, reject) => {
+    image.addEventListener("load", resolve, { once: true });
+    image.addEventListener("error", reject, { once: true });
+  });
+}
+
+// 预取仅保留相邻场景，两条低优先级请求给用户当前打开的页面留出带宽。
+const connection = window.navigator?.connection;
+const liteLoading = connection?.saveData || ["slow-2g", "2g"].includes(connection?.effectiveType);
+let pendingArt = new Set();
+let warming = 0;
+function warmArtwork(keys, files = []) {
+  const next = [...keys.map(artUrl), ...files].filter(url => !cache[url]);
+  // 玩家已切换页面时，优先处理新场景的下一步。
+  pendingArt = new Set([...next, ...pendingArt]);
+  function pump() {
+    while (warming < 2 && pendingArt.size) {
+      const url = pendingArt.values().next().value;
+      pendingArt.delete(url);
+      warming++;
+      loadImage(url, true).catch(() => {}).finally(() => {
+        warming--;
+        pump();
+      });
+    }
+  }
+  pump();
+}
+
+function warmJourney() {
+  if (liteLoading) return;
+  const map = g?.map || 1;
+  const next = ["trail-head", "trail-foot", "shield", "flag"];
+  if (map === 1) next.push("meadow");
+  next.push("road" + map);
+  next.push(...summonArt, "story/profile");
+  if (!(g?.lodge ?? db.lodge)) next.push(innArtKey(0, !db.night));
+  warmArtwork(next, ["assets/camp.webp", "assets/boss.webp", "assets/settingBell.svg",
+    "assets/settingStick.svg", "assets/settingRays.svg", "art/pointer.svg"]);
+}
+
+// 大图集等玩家走到相邻场景才排队，不在封面加载所有地图和战斗特效。
+function warmNextScene() {
+  if (liteLoading) return;
+  if (mode === "path" || mode === "inn") warmArtwork(summonArt);
+  if (mode === "camp") warmArtwork(["map" + g.map, ...encounterArt(g), ...effectSheets]);
+  if (mode === "battle") warmArtwork(["score"]);
+  if (mode === "home" && g?.pending === "shop") warmArtwork(["story/merchant"]);
+  if (mode === "home" && g?.pending === "event")
+    warmArtwork(g.map === 1 ? ["story/pigeon", "story/event"] : ["story/event", "story/tale" + g.map]);
+}
+
+// 选读资源长时间无响应时，保留原请求在后台完成，不阻塞进入游戏。
+async function optionalLoad(task) {
+  let timer;
+  try {
+    await Promise.race([task, new Promise(resolve => { timer = setTimeout(resolve, 12000); })]);
+  } catch {
+    // 图片可在打开页面时重试，字体可由系统字体替代。
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 原画就绪前沿用上阶段提示，避免先用系统字体显示路牌、再切换到手绘字。
+function departureLabel(night) {
+  const sign = document.createElement("span");
+  sign.className = "departure";
+  sign.innerHTML = `正在整理行囊<svg viewBox="313 266 109 35" aria-hidden="true">${roadSignInk(night, "loadingRoadInk")}</svg>`;
+  sign.querySelector("image").addEventListener("load", () => {
+    sign.firstChild.data = "出发去冒险";
+    sign.classList.add("ready");
+  }, { once: true });
+  return sign;
+}
+
+// 程序与样式占前 20%，其余按首批去重资源的实际完成数推进，封面绘制后才到 100%。
+async function startGame(progress) {
+  const { essential, files } = openingAssets(db, liteLoading);
+  const screen = $("#loading");
+  screen.classList.toggle("still", !!reduce());
+  const departure = departureLabel(db.night);
+  const total = files.length + 1; // 加上界面字体
+  let done = 0;
+  function report() {
+    progress(20 + Math.floor(79 * done / total),
+      done < total / 2 ? departure : "正在集结伙伴");
+  }
+  report();
+  const font = optionalLoad(document.fonts?.load("20px InnSign")).then(() => {
+    done++;
+    report();
+  });
+  async function worker() {
+    while (files.length) {
+      const url = files.shift();
+      const task = loadImage(url);
+      if (essential.has(url)) await task;
+      else await optionalLoad(task);
+      done++;
+      report();
+    }
+  }
+  try {
+    await Promise.all([font, ...seq(5).map(worker)]);
+  } finally {
+    files.length = 0; // 关键图失败时停止派发其余任务。
+  }
+  paint("cover");
+  warmJourney();
+}
+
+
 // ui/input.js
 // 绑定点击、拖放和键盘事件，处理页面隐藏时的暂停存档并启动封面。
 /** 拖放到伙伴身上交换或合成，拖到空地调整站位。 */
@@ -11807,6 +11995,8 @@ document.addEventListener("keydown", /* 处理退出键。参数：e。返回：
   }
 });
 
-paint("cover");
+// 网页入口等待样式、脚本及首批资源就绪。单独运行脚本时保留原有入口。
+if (window.gameBoot) window.gameBoot.start = startGame;
+else paint("cover");
 
 })();
