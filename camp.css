@@ -1,5 +1,5 @@
 /* 行前整备。路书的页眉与页脚之间是两个独立的拖放区域。 */
-#view.camp {
+:is(#view, #pastView).camp {
   /* 长屏上舞台自带上下留白，只补足尚未覆盖的安全区。 */
   --gap: (100dvh - 100cqh) / 2;
   top: max(0px, env(safe-area-inset-top) - var(--gap));

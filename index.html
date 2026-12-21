@@ -279,7 +279,7 @@
         const files = [
           "style.css", "stage.css", "review.css", "journey.css", "storybook.css",
           "greetings.css", "settings.css", "inn.css", "cover.css", "story.css", "camp.css",
-          "atlas.js", "data.js?v=1daf58013c2b", "rules.js?v=3e83fa138580", "battle.js?v=fb495e693389", "app.js?v=a010ac97413f",
+          "atlas.js", "data.js?v=1daf58013c2b", "rules.js?v=3e83fa138580", "battle.js?v=fb495e693389", "app.js?v=f49b746cf6ba",
         ];
         let loaded = 0;
         window.gameBoot = {};
@@ -308,7 +308,22 @@
           document.getElementById("game").removeAttribute("inert");
           screen.style.pointerEvents = "none";
           if (screen.classList.contains("still") || !screen.animate) screen.remove();
-          else screen.animate({ opacity: [1, 1, 0] }, 260).onfinish = () => screen.remove();
+          else {
+            const [mask, exit] = [
+              [["circle(75% at 50% 50%)", "circle(0% at 50% 50%)"], "translateY(-3%) scale(1.05)"],
+              [["inset(0 0 0)", "inset(0 0 100%)"], "translateY(-12%)"],
+              [["inset(0 0)", "inset(0 50%)"], "rotate(-4deg) scale(.84)"],
+            ][Math.floor(Math.random() * 3)];
+            screen.querySelector(".journey").animate(
+              { transform: ["none", exit], opacity: [1, 0] },
+              { duration: 210, fill: "forwards" },
+            );
+            const fade = screen.animate(
+              { clipPath: mask, opacity: [1, 1, 0] },
+              { duration: 395, easing: "cubic-bezier(.52,.05,.22,1)" },
+            );
+            fade.onfinish = fade.oncancel = () => screen.remove();
+          }
         } catch (error) {
           failed = true;
           console.error("游戏加载失败", error);

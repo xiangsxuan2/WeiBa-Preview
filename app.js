@@ -182,7 +182,7 @@ function svg(id) {
 /** 关闭弹层。参数：无。返回：无。 */
 function close() {
   if (layer.innerHTML) sound("close");
-  layer.innerHTML = "";
+  Transition.panel("");
   view.inert = false;
   actions.length = keep;
 }
@@ -200,7 +200,7 @@ function modal(title, content, back = close, cls = "", cue = "") {
             : "tab",
   );
   view.inert = true;
-  layer.innerHTML = `<div class="veil"><section role="dialog" aria-modal="true" aria-label="${esc(title)}" class="sheet ${cls}"><header><h2>${title}</h2>${back ? arc(svg("back"), back, "返回上一级") : ""}</header><div class="sheetbody">${content}</div></section></div>`;
+  Transition.panel(`<div class="veil"><section role="dialog" aria-modal="true" aria-label="${esc(title)}" class="sheet ${cls}"><header><h2>${title}</h2>${back ? arc(svg("back"), back, "返回上一级") : ""}</header><div class="sheetbody">${content}</div></section></div>`, cue);
 }
 /** 请求玩家确认。参数：t（标题）、desc（说明）、action（确认文案）、fn（确认回调）、back（返回回调）。返回：无。 */
 const ask = (t, desc, action, fn, back = close) =>
@@ -257,14 +257,13 @@ function memorize() {
 
 
 // ui/fx.js
-// 在画布上按动画进度合成竖屏转场特效。
-// Shared, deterministic 9:16 compositor for the review movie and the review booklet.
-const TailFX = (/* 初始化转场绘制工具。参数：无。返回：绘制接口。 */ () => {
+// 540 × 960 的手绘边饰和 DOM 裁切共用进度，不把整页读回画布。
+const TailFX = (() => {
   const W = 540,
     H = 960,
     PI = Math.PI,
     TAU = PI * 2,
-    { sin, cos, abs, min, max, pow, sqrt } = Math;
+    { sin, cos, abs, min, max } = Math;
   /** 限制动画进度。参数：u（进度）。返回：零到一之间的值。 */
   const cl = (u) => min(1, max(0, u)),
     /** 平滑过渡。参数：u（进度）。返回：缓入缓出值。 */
@@ -281,21 +280,10 @@ const TailFX = (/* 初始化转场绘制工具。参数：无。返回：绘制�
     colors.forEach(/* 添加渐变色标。参数：[p, c]。返回：无。 */ ([p, c]) => g.addColorStop(p, c));
     return g;
   }
-  /** 合成页面转场。参数：c（画布上下文）、old（旧画面）、next（新画面）、f（转场配置）、t（进度）、leaves（叶片图像）、reduce（是否减少动态）。返回：无。 */
-  function draw(c, old, next, f, t, leaves, reduce = false) {
-    t = cl(t);
+  function draw(c, mode, t, style, center, leaves, variant) {
     c.save();
     c.scale(c.canvas.width / W, c.canvas.height / H);
-    const p = ease(t),
-      a = sin(t * PI),
-      dir = f.back ? -1 : 1,
-      mode = reduce ? "quiet" : f.type;
-    /** 绘制全屏图像。参数：im（图像）、alpha（透明度）、x（横向偏移）、y（纵向偏移）。返回：无。 */
-    function full(im, alpha = 1, x = 0, y = 0) {
-      c.globalAlpha = cl(alpha);
-      c.drawImage(im, x, y, W, H);
-      c.globalAlpha = 1;
-    }
+    const p = ease(t), a = sin(t * PI);
     /** 填充矩形。参数：col（颜色）、x（横坐标）、y（纵坐标）、w（宽）、h（高）。返回：无。 */
     function fill(col, x = 0, y = 0, w = W, h = H) {
       c.fillStyle = col;
@@ -306,15 +294,6 @@ const TailFX = (/* 初始化转场绘制工具。参数：无。返回：绘制�
       c.save();
       c.globalAlpha = cl(v);
       fn();
-      c.restore();
-    }
-    /** 限制绘制区域。参数：fn（路径回调）、paint（绘制回调）。返回：无。 */
-    function slice(fn, paint) {
-      c.save();
-      c.beginPath();
-      fn();
-      c.clip();
-      paint();
       c.restore();
     }
     /** 绘制线段。参数：x（起点横坐标）、y（起点纵坐标）、u（终点横坐标）、v（终点纵坐标）、col（颜色）、l（线宽）。返回：无。 */
@@ -420,369 +399,218 @@ const TailFX = (/* 初始化转场绘制工具。参数：无。返回：绘制�
       );
       c.restore();
     }
-    if (t <= 0) {
-      full(old);
-      c.restore();
-      return;
+    // 遮罩和画笔使用同一条边界。CSS 坐标按宽高分别归一化，适配不同手机比例。
+    const point = ([x, y]) => `${100 * x / W}% ${100 * y / H}%`;
+    function clip(points) {
+      style.clipPath = "polygon(" + points.map(point).join(",") + ")";
     }
-    if (t >= 1) {
-      full(next);
-      c.restore();
-      return;
+    function stroke(points, color, width) {
+      c.beginPath();
+      for (const [x, y] of points) c.lineTo(x, y);
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.stroke();
     }
-    switch (mode) {
-      case "leaves":
+    function trim(points, color) {
+      stroke(points, "#48261746", 21);
+      stroke(points, "#834623", 13);
+      stroke(points, color, 10);
+      stroke(points, "#fff7cd", 3);
+    }
+    // 金属扣的内外两圈、珐琅底和爪印。
+    function seal(x, y, radius, ink) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(.26 * (t - .5));
+      c.fillStyle = ink;
+      c.beginPath();
+      c.arc(0, 0, radius, 0, TAU);
+      c.fill();
+      ring(0, 0, radius, 9, "#70361f", 1);
+      ring(0, 0, radius, 5, "#f6ba50", 1);
+      ring(0, 0, radius - 5, 1.8, "#fff5b2", 1);
+      paw(0, radius * .09, radius / 37, -.1, "#ffdf88");
+      sparkle(-radius * .72, -radius * .72, 10 * a);
+      c.restore();
+    }
+    if (style) style.opacity = "1";
+    if (variant) {
+      drawTransitionVariant(c, mode, variant, t, center, style, {
+        W, H, cl, ease, out, rnd, fill, grad, alpha, line, glow, sparkle, floaters,
+        ring, paw, seal, clip, stroke, trim, deco: leaves?.naturalWidth ? deco : null,
+      });
+    } else switch (mode) {
+      case "breeze":
       case "meadow": {
-        let sm = mode === "meadow",
-          u = cl(t * 1.34 - 0.16),
-          n = sm ? 17 : 38;
-        /** 计算波浪边界。参数：q（进度）、y（纵坐标）。返回：横坐标。 */
-        const X = (q, y) =>
-          -306 + 1140 * q + 95 * sin(q * PI + y * 0.005) + y * 0.11;
-        /** 按方向翻转风带位置。参数：v（纵坐标）。返回：横坐标。 */
-        const wind = (v) => (dir === 1 ? X(t, v) : W - X(t, v));
-        full(old);
-        slice(
-          /* 构造方向裁剪区。参数：无。返回：无。 */
-          () => {
-            c.moveTo(dir === 1 ? -1 : W + 1, -2);
-            for (let z = -2; z < H + 28; z += 14) c.lineTo(wind(z), z);
-            c.lineTo(dir === 1 ? -1 : W + 1, H + 2);
-            c.closePath();
-          },
-          /* 绘制新画面。参数：无。返回：无。 */
-          () => full(next),
-        );
-        for (let z = -10; z < H + 60; z += 42) {
-          glow(wind(z), z, 96, "#fffad3", a * 0.72);
-          glow(wind(z), z, 140, "#ffe289", a * 0.23);
+        // 沿一条有弧度的风带分层掠过。前景大叶片略迟于远处的金粉。
+        const up = mode === "meadow";
+        const span = up ? W : H, distance = up ? H : W;
+        const edge = (z) => (distance + 300) * (.38 * t + .62 * p) - 150
+          + 48 * sin(z / span * 5.2 - 1.5 * t) + 64 * (z / span - .5);
+        const pos = (z, offset) => up ? [z, H - edge(z) - offset] : [edge(z) + offset, z];
+        const wave = (offset) => Array.from({ length: 29 }, (_, i) => pos(span * i / 28, offset));
+        clip([up ? [0, H] : [0, 0], ...wave(0), up ? [W, H] : [0, H]]);
+        stroke(wave(0), "#ffe49648", 66);
+        stroke(wave(0), "#fff1b98c", 21);
+        stroke(wave(0), "#fffbd7", 4);
+        stroke(wave(-24), "#fffde5ae", 2);
+        for (let j = 0; j < 32; j++) {
+          const z = span * ((j + .5) / 32) + 28 * sin(4 * t + j);
+          const [x, y] = pos(z, (rnd(j + 17) - .5) * 158 + 26 * sin(t * 6 + j));
+          if (j % 3 === 1 || !leaves.naturalWidth) {
+            sparkle(x, y, a * (5 + rnd(j) * 10));
+          } else {
+            const size = 37 + 92 * rnd(j + 91) ** 2;
+            deco(x, y, j % 7 === 0 ? 3 : j % 2 * 2, 4.4 * t + j, size, min(1, a * 2));
+          }
         }
-        for (let j = 0; j < n; j++) {
-          let key = j + 7,
-            y = ((j + 0.5) * (H + 90)) / n - 40,
-            q = cl(t * 1.28 - rnd(key) * 0.28),
-            dx = X(q, y),
-            sz = 37 + pow(rnd(key * 1.711), 1.6) * (sm ? 94 : 144),
-            x = dir < 0 ? W - dx : dx;
-          y += sin(q * 6.4 + j) * 25 + (1 - q) * 105 - 52;
-          if (sz > 120) glow(x, y, sz * 0.61, "#fffbd9", 0.36 * a);
-          deco(
-            x,
-            y,
-            j % 11 === 6 ? 3 : j % 5 === 0 ? 1 : (j % 2) * 2,
-            dir * (4 * q + rnd(j) * 6),
-            sz * (0.69 + 0.31 * sin(q * PI)),
-            cl(sin(q * PI) * 1.6) * (0.69 + sz / 800),
-          );
-        }
-        floaters(sm ? 10 : 26);
         break;
       }
-      case "page": {
-        full(next);
-        const q = f.back ? 1 - p : p,
-          d = sin(PI * q),
-          edge = W * (1 - q),
-          th = 132 * d;
-        /** 计算曲线边缘。参数：y（纵坐标）。返回：横坐标。 */
-        const xx = (y) =>
-          edge - (y / H - 0.5) * d * 112 - sin((y / H) * PI) * d * 24;
-        const page = f.back ? next : old;
-        if (f.back) full(old);
-        /** 构造裁切曲线。参数：offset（偏移量）。返回：无。 */
-        function curve(offset = 0) {
-          c.moveTo(xx(0) + offset, -1);
-          c.bezierCurveTo(
-            edge + 9 * d + offset,
-            H * 0.35,
-            edge - 53 * d + offset,
-            H * 0.7,
-            xx(H) + offset,
-            H + 1,
-          );
-        }
-        slice(
-          /* 构造翻页曲线。参数：无。返回：无。 */
-          () => {
-            curve();
-            c.lineTo(-1, H + 1);
-            c.lineTo(-1, -1);
-            c.closePath();
-          },
-          /* 绘制翻页内容。参数：无。返回：无。 */
-          () => full(page),
-        );
-        c.save();
-        c.translate(edge + 56 * d, 0);
-        c.transform(1, 0, (-112 * d) / H, 1, 0, 0);
-        let edgeShadow = grad(
-          c.createLinearGradient(-th * 0.95, 0, th * 0.59, 0),
-          [
-            [0, "#74402100"],
-            [0.46, "#68321027"],
-            [0.63, "#421a008e"],
-            [1, "#44260e00"],
-          ],
-        );
-        alpha(cl(d * 3), /* 填充翻页阴影。参数：无。返回：无。 */ () => fill(edgeShadow, -th - 0.5, 0, th * 1.72, H));
-        const paper = grad(c.createLinearGradient(-th * 1.43, 0, 0, 0), [
-          [0, "#bd7a3e"],
-          [0.22, "#e6b56d"],
-          [0.46, "#fff0cc"],
-          [0.73, "#fff9e4"],
-          [0.89, "#fff3c4"],
-          [1, "#d49751"],
-        ]);
-        c.beginPath();
-        c.moveTo(-th * 0.41, -1);
-        c.quadraticCurveTo(-th * 0.79, H * 0.5, -th * 1.48, H + 1);
-        c.lineTo(0, H + 1);
-        c.quadraticCurveTo(-d * 48, H * 0.55, 0, -1);
-        c.fillStyle = paper;
-        c.fill();
-        if (d > 0.075) {
-          c.lineWidth = 1.7;
-          c.strokeStyle = "#91582e6e";
-          c.stroke();
-          alpha(0.23 * d, /* 绘制过渡线。参数：无。返回：无。 */ () => {
-            line(-th * 0.25, 0, -th * 0.84, H, "#a3773d", 1.4);
-            paw(-th * 0.51, H * 0.515, 0.93 * d, -0.28, "#c49a5d");
+      case "trail": {
+        const y = H + 88 - p * (H + 176);
+        style.clipPath = `inset(${100 * y / H}% 0 0)`;
+        fill(grad(c.createLinearGradient(0, y - 55, 0, y + 18), [
+          [0, "#66321d00"], [.7, "#77341482"], [1, "#fff0cb00"],
+        ]), 0, y - 55, W, 73);
+        const path = [[0, y], [W, y]];
+        stroke(path, "#80512c", 39);
+        stroke(path, "#f7d388", 35);
+        stroke(path, "#fff0bf", 27);
+        c.setLineDash([9, 8]);
+        stroke(path, "#bd7934", 2);
+        c.setLineDash([]);
+        seal(W / 2, y, 37, "#206b57");
+        for (let i = 0; i < 7; i++) {
+          const x = 270 + 93 * sin(i + .2), yy = H - 100 - i * 122;
+          const u = cl((yy - y - 35) / 325);
+          if (u > 0 && u < 1) alpha(sin(PI * u), () => {
+            paw(x, yy, 1.05, .52 * cos(i), "#fff4c7");
+            paw(x, yy, .85, .52 * cos(i), "#915425");
           });
         }
-        c.restore();
         break;
       }
       case "chime":
-      case "sun": {
-        let x = W * 0.5,
-          y = mode === "sun" ? H * 0.42 : H * 0.466;
-        const u = ease((t - 0.105) * 1.28),
-          r = 660 * u;
-        full(old);
-        glow(x, y, 150 + a * 140, "#fffac9", 0.64 * a);
-        slice(
-          /* 裁剪圆形区域。参数：无。返回：无。 */
-          () => c.arc(x, y, r, 0, TAU),
-          /* 绘制新画面。参数：无。返回：无。 */
-          () => full(next),
-        );
-        for (let j = 3; j >= 0; j--)
-          ring(
-            x,
-            y,
-            r,
-            j * [0, 12, 14, 23][j] + 3,
-            ["#fffcea", "#ffd86e", "#ffc335", "#ffe87d"][j],
-            a * [1, 0.52, 0.27, 0.17][j],
-          );
-        ring(x, y, r * 0.84, 2.2, "#fff7c4", 0.86 * a);
-        for (let j = 0; j < 25; j++) {
-          let tau = (j * TAU) / 25 + 0.36 * t,
-            rr = r * (0.86 + 0.23 * rnd(j));
-          sparkle(
-            x + cos(tau) * rr,
-            y + sin(tau) * rr,
-            (4 + 9 * rnd(j + 72)) * a,
-            a,
-          );
-        }
-        if (mode === "sun") floaters(25);
-        break;
-      }
-      case "shutters":
-      case "peek": {
-        full(old);
-        full(next, ease((t - 0.43) / 0.57));
-        const ys = [127, 365, 604],
-          bottoms = [333, 574, 823],
-          xs = [91, 270, 450];
-        for (let j = 0; j < 9; j++) {
-          let i = j % 3,
-            k = Math.floor(j / 3),
-            x = xs[i],
-            y = ys[k],
-            h = bottoms[k] - y,
-            w = 161;
-          let q = cl(1.86 * t - (k * 0.32 + i * 0.095));
-          if (q <= 0) continue;
-          let m = ease(q);
-          c.save();
-          c.beginPath();
-          c.moveTo(x - w * 0.5, y + h);
-          c.lineTo(x - w * 0.5, y + 87);
-          c.bezierCurveTo(
-            x - w * 0.5,
-            y - 21,
-            x + w * 0.5,
-            y - 21,
-            x + w * 0.5,
-            y + 87,
-          );
-          c.lineTo(x + w * 0.5, y + h);
-          c.closePath();
-          c.clip();
-          if (mode === "shutters") {
-            let wi = w * 0.51 * m;
-            slice(
-              /* 裁剪竖条。参数：无。返回：无。 */
-              () => {
-                c.rect(x - wi, y, wi * 2, h);
-              },
-              /* 绘制新画面和光晕。参数：无。返回：无。 */
-              () => {
-                full(next);
-                glow(x, y + h * 0.32, 129, "#ffefad", sin(q * PI) * 0.54);
-              },
-            );
-            for (let d of [-1, 1]) {
-              let g = grad(
-                c.createLinearGradient(x + d * wi, 0, x + d * (wi + 22), 0),
-                [
-                  [0, "#431400a4"],
-                  [1, "#47230000"],
-                ],
-              );
-              alpha(sin(PI * q), /* 填充渐变带。参数：无。返回：无。 */ () => fill(g, x + d * wi, y, d * 22, h));
-            }
+      case "compass":
+      case "gift": {
+        const [x, y] = center;
+        const compass = mode === "compass";
+        const edge = Math.hypot(max(x, W - x), max(y, H - y));
+        const r = (edge + 66) * (.22 * t + .78 * p);
+        const gold = mode === "gift" ? "#ffc06a" : "#ffde81";
+        style.clipPath = `ellipse(${100 * r / W}% ${100 * r / H}% at ${point(center)})`;
+        ring(x, y, r, 52, gold, .26 * a);
+        ring(x, y, r, 19, compass ? "#185746" : "#e09335", a);
+        ring(x, y, r, 10, gold, a);
+        ring(x, y, r, 4, "#ffffdf", a);
+        ring(x, y, r * .83, 2.5, "#fff7be", .95 * a);
+        const count = compass ? 64 : 24;
+        for (let i = 0; i < count; i++) {
+          const theta = TAU * i / count + .34 * t;
+          const dx = cos(theta), dy = sin(theta);
+          if (compass) {
+            const tip = r - (i % 8 ? 20 : 43);
+            line(x + (r - 8) * dx, y + (r - 8) * dy, x + tip * dx, y + tip * dy,
+              "#ffebb6", i % 8 ? 2 : 5);
           } else {
-            const off = (1 - out(q)) * 73 - sin(Math.PI * q) * 5;
-            full(next, ease(3 * q), 0, off);
-            glow(x, bottoms[k] - 4, 83, "#ffea8c", sin(PI * q) * 0.52);
+            const d = r * (.77 + .33 * rnd(i));
+            sparkle(x + d * dx, y + d * dy, (5 + 13 * rnd(68 + i)) * a);
           }
-          c.restore();
         }
-        if (mode === "peek") {
-          glow(cl(t * 2.7 - 1.71) * W, 574, 74, "#fff2aa", cl((t - 0.6) * 3));
-          floaters(12, "#fff7b4", 512, 92, 0.85);
-        }
+        if (mode === "gift") floaters(26);
         break;
       }
-      case "portal": {
-        let half = 298 * ease((t - 0.085) / 0.83),
-          cx = 270,
-          dl = cx - half,
-          dr = cx + half;
-        full(next);
-        for (let s of [-1, 1]) {
-          let xx = s < 0 ? dl : dr;
-          slice(
-            /* 裁剪分片。参数：无。返回：无。 */
-            () => c.rect(xx, 0, s * W, H),
-            /* 绘制旧画面。参数：无。返回：无。 */
-            () => full(old, 1, s * half, 0),
-          );
-          let g = grad(
-            c.createLinearGradient(xx - s * 38, 0, xx + s * 124, 0),
-            [
-              [0, "#ffda5800"],
-              [0.22, "#fffde3"],
-              [0.3, "#ffed99"],
-              [0.59, "#ffc15577"],
-              [1, "#ffbb2900"],
-            ],
-          );
-          alpha(Math.min(1, 1.6 * a), /* 填充分片阴影。参数：无。返回：无。 */ () =>
-            fill(g, xx - s * 38, 0, s * 162, H),
-          );
-          for (let j = 0; j < 15; j++)
-            sparkle(
-              xx + s * (rnd(j) * 92 - 47),
-              rnd(j * 3 + 1) * H - 66 * t,
-              3 + rnd(41 + j) * 8,
-              a,
-            );
+      case "page": {
+        const curl = sin(PI * p);
+        const edge = (u) => W * (1 - p) + curl * (62 - 124 * u - 26 * sin(PI * u));
+        const fold = (offset) => Array.from({ length: 21 }, (_, i) =>
+          [edge(i / 20) + offset * (.45 + .55 * i / 20) * curl, H * i / 20]);
+        clip([[W, 0], ...fold(0), [W, H]]);
+        stroke(fold(0), "#51281338", 68 * curl + .1);
+        stroke(fold(0), "#51281354", 30 * curl + .1);
+        if (curl < .01) break;
+        const x = edge(.5);
+        const paper = grad(c.createLinearGradient(x - 103 * curl, 480, x, 480 + 13 * curl * curl), [
+          [0, "#b47332"], [.2, "#ffe3a7"], [.58, "#fff9df"], [.88, "#fce6b6"], [1, "#ca8b47"],
+        ]);
+        c.beginPath();
+        for (const [x, y] of [...fold(-135), ...fold(2).reverse()]) c.lineTo(x, y);
+        c.closePath();
+        c.fillStyle = paper;
+        c.fill();
+        c.strokeStyle = "#864d27";
+        c.lineWidth = 1.6;
+        c.stroke();
+        stroke(fold(-121), "#c49451", 2 * curl);
+        paw(x - 41 * curl, 480, 1.13 * curl, -.18, "#bf814a9c");
+        break;
+      }
+      case "doors": {
+        const half = (W / 2 + 40) * p;
+        style.clipPath = `inset(0 ${50 - half * 100 / W}%)`;
+        for (const sign of [-1, 1]) {
+          const x = 270 + sign * half;
+          const edge = [[x, 0], [x, H]];
+          stroke(edge, "#63361f", 34);
+          stroke(edge, "#b86932", 27);
+          stroke(edge, "#ffbd62", 13);
+          stroke(edge, "#fff5c4", 6);
+          seal(x, 480, 21, "#8d482b");
+          glow(x, 460, 215, "#fff1a2", a * .56);
         }
-        glow(270, 393, 462, "#fff7be", 0.55 * sin(PI * out(t)));
-        floaters(21);
+        floaters(20);
         break;
       }
-      case "result": {
-        full(old);
-        full(next, ease((t - 0.62) / 0.38));
-        const dy = 188 * (1 - out(t)) - sin(PI * t) * 14;
-        slice(
-          /* 裁剪中心区域。参数：无。返回：无。 */
-          () => c.rect(0, H * 0.605 + dy, W, H * 0.41),
-          /* 淡入新画面。参数：无。返回：无。 */
-          () => full(next, ease(t * 2.3), 0, dy),
-        );
-        glow(W * 0.5, 615 + dy, 244, "#ffe398", 0.49 * a);
-        floaters(25, "#fffaa9", 554, 333);
-        break;
-      }
-      case "cut":
-      case "banner": {
-        const banner = mode === "banner",
-          r = banner ? 1 : dir;
-        full(old);
-        const span = banner ? 174 : 97;
-        let edge = -410 + (W + 820) * ease(t),
-          slant = r * (banner ? 0.32 : 0.49);
-        /** 计算倾斜边界。参数：y（纵坐标）。返回：横坐标。 */
-        const at = (y) => edge - (y - H / 2) * slant;
-        slice(
-          /* 构造斜向路径。参数：无。返回：无。 */
-          () => {
-            c.moveTo(-2, -2);
-            c.lineTo(at(0), -2);
-            c.lineTo(at(H), H + 2);
-            c.lineTo(-2, H + 2);
-            c.closePath();
-          },
-          /* 绘制新画面。参数：无。返回：无。 */
-          () => full(next),
-        );
-        c.save();
-        c.transform(1, 0, -slant, 1, at(0), 0);
-        let pal = banner
-          ? [
-              [0, "#822d1500"],
-              [0.12, "#a62f19"],
-              [0.39, "#c23d24"],
-              [0.44, "#df5533"],
-              [0.61, "#a93323"],
-              [0.91, "#c84a24"],
-              [1, "#f7cf6900"],
-            ]
-          : [
-              [0, "#fce3ff00"],
-              [0.3, r === 1 ? "#9e52f8ba" : "#ff93218a"],
-              [0.48, r === 1 ? "#e7d8ff" : "#fff3ca"],
-              [0.515, "#ffffff"],
-              [0.677, r === 1 ? "#d89de3b2" : "#ffc970aa"],
-              [1, "#fffdf900"],
-            ];
-        const g = grad(c.createLinearGradient(-span, 0, span, 0), pal);
-        fill(g, -span, -1, span * 2, H + 2);
-        if (banner) {
-          for (let d of [-125, -118, 123, 114])
-            line(d, -5, d, H + 5, "#f5ce69", 3.5);
-          for (let i = 0; i < 4; i++)
-            paw(-1, i * 306 + 30 + p * 114, 1.95, -0.02, "#ffd473");
+      case "charge":
+      case "reel": {
+        const fight = mode === "charge", sign = fight ? 1 : -1;
+        const phase = fight ? .55 * t + .45 * (.5 + 4 * (t - .5) ** 3) : p;
+        const x = W / 2 + sign * (phase - .5) * (W + 620);
+        const edge = [[x + 165 * sign, 0], [x - 165 * sign, H]];
+        const start = fight ? 0 : W;
+        clip([[start, 0], ...edge, [start, H]]);
+        const ink = fight ? "#a23925" : "#155967";
+        const width = fight ? 144 : 90;
+        // 斜切的旗面在中央略停，徽章保持正圆。
+        stroke(edge, "#49241555", width + 45);
+        stroke(edge, "#6f351e", width + 9);
+        stroke(edge, "#ffd379", width + 5);
+        stroke(edge, ink, width - 5);
+        for (const offset of [-1, 1]) {
+          const at = (n) => edge.map(([x, y]) => [x + n * offset, y]);
+          stroke(at(width / 2 - 7), "#ffd589", 3);
+          c.setLineDash([7, 5]);
+          stroke(at(width / 2 - 14), "#ffecb99c", 1.6);
+          c.setLineDash([]);
+          stroke(at(width / 2 + 27), "#fff3bba6", 3);
+        }
+        if (fight) {
+          seal(x, 480, 68, "#17604f");
+          for (const s of [-1, 1]) {
+            const y = 480 + s * 110;
+            sparkle(x - s * 38, y, 19 * a);
+          }
         } else {
-          line(0, 0, 0, H, "#fffbea", 4.1);
-          line(-span * 0.43, 0, -span * 0.43, H, "#fff4dda0", 1.2);
-        }
-        c.restore();
-        for (let i = 0; i < 22; i++) {
-          let yy = rnd(i + 139) * H;
-          {
-            sparkle(at(yy) - 173 + rnd(i) * 212, yy, 4 + 9 * rnd(i * 7), a);
+          for (const offset of [-11, 11]) {
+            c.fillStyle = "#ffde8b";
+            c.beginPath();
+            c.moveTo(x + offset - 11, 480);
+            c.lineTo(x + offset + 8, 463);
+            c.lineTo(x + offset + 8, 497);
+            c.fill();
           }
+        }
+        for (let j = 0; j < 16; j++) {
+          const y = rnd(j + 3) * H;
+          const xx = x - sign * ((y - 480) * 330 / H + 100 + 180 * rnd(j));
+          line(xx, y, xx + sign * 85 * a, y - 6, "#fff3bfbb", 1.4 + 3 * rnd(j + 14));
         }
         break;
       }
-      case "awning":
-      case "scroll": {
-        const down = !f.back;
-        let y = -80 + (H + 166) * (down ? p : 1 - p);
-        full(down ? old : next);
-        slice(
-          /* 裁剪水平区域。参数：无。返回：无。 */
-          () => c.rect(0, 0, W, y),
-          /* 绘制纵向切页。参数：无。返回：无。 */
-          () => full(down ? next : old),
-        );
+
+      case "awning": {
+        const y = -80 + (H + 166) * p;
+        style.clipPath = `inset(0 0 ${(1 - y / H) * 100}% 0)`;
         c.save();
         c.translate(0, y);
         fill(
@@ -795,99 +623,81 @@ const TailFX = (/* 初始化转场绘制工具。参数：无。返回：绘制�
           W,
           41,
         );
-        if (mode === "awning") {
-          for (let i = 0; i < 8; i++) {
-            let x = i * 67.5;
-            c.fillStyle = grad(
-              c.createLinearGradient(x, 0, x + 67.5, 0),
-              i % 2
-                ? [
-                    [0, "#d0984b"],
-                    [0.24, "#ffe2a4"],
-                    [0.72, "#fff2c6"],
-                    [1, "#e8b974"],
-                  ]
-                : [
-                    [0, "#9d3021"],
-                    [0.4, "#ed774c"],
-                    [0.7, "#ef7e52"],
-                    [1, "#b34928"],
-                  ],
-            );
-            c.beginPath();
-            c.moveTo(x, -50);
-            c.lineTo(x + 68, -50);
-            c.lineTo(x + 68, 9);
-            c.bezierCurveTo(x + 67, 55, x + 1, 55, x, 9);
-            c.closePath();
-            c.fill();
-            c.strokeStyle = "#a85f32";
-            c.lineWidth = 1.2;
-            c.stroke();
-          }
-          line(0, -51, W, -51, "#773b19", 9);
-          line(0, -50, W, -50, "#efa747", 4);
-          line(0, -30, W, -30, "#fff3c99f", 3);
-        } else {
-          const g = grad(c.createLinearGradient(0, -55, 0, 35), [
-            [0, "#85432000"],
-            [0.14, "#9a5d3388"],
-            [0.2, "#b48347"],
-            [0.26, "#ffe3a3"],
-            [0.45, "#fff3cc"],
-            [0.74, "#eabc76"],
-            [0.82, "#966036"],
-            [1, "#692c0d00"],
-          ]);
-          fill(g, 0, -55, W, 90);
-          line(0, -29, W, -29, "#9c611e7a", 1);
-          paw(270, -10, 0.59, 0, "#ab643f9c");
+        for (let i = 0; i < 8; i++) {
+          let x = i * 67.5;
+          c.fillStyle = grad(
+            c.createLinearGradient(x, 0, x + 67.5, 0),
+            i % 2
+              ? [
+                  [0, "#d0984b"],
+                  [0.24, "#ffe2a4"],
+                  [0.72, "#fff2c6"],
+                  [1, "#e8b974"],
+                ]
+              : [
+                  [0, "#9d3021"],
+                  [0.4, "#ed774c"],
+                  [0.7, "#ef7e52"],
+                  [1, "#b34928"],
+                ],
+          );
+          c.beginPath();
+          c.moveTo(x, -50);
+          c.lineTo(x + 68, -50);
+          c.lineTo(x + 68, 9);
+          c.bezierCurveTo(x + 67, 55, x + 1, 55, x, 9);
+          c.closePath();
+          c.fill();
+          c.strokeStyle = "#a85f32";
+          c.lineWidth = 1.2;
+          c.stroke();
         }
+        trim([[0, -48], [W, -48]], "#eaa450");
+        c.setLineDash([6, 5]);
+        line(0, -26, W, -26, "#fff4ce", 2);
+        c.setLineDash([]);
+        seal(270, 0, 33, "#97321d");
         c.restore();
         break;
       }
-
-      case "route": {
-        full(old);
-        full(next, ease(t * 1.45));
-        let dots = [
-          [160, 800, -0.48],
-          [202, 729, 0.21],
-          [278, 681, 0.5],
-          [350, 619, 0.36],
-          [341, 514, -0.38],
-          [244, 451, -0.56],
-          [181, 375, -0.17],
-          [211, 300, 0.48],
-          [306, 253, 0.36],
-          [359, 181, 0.27],
-        ];
-        if (f.back) dots = dots.slice().reverse();
-        for (let j = 0; j < 10; j++) {
-          let [x, y, r] = dots[j],
-            u = cl((t - j * 0.066) / 0.38),
-            v = sin(PI * u);
-          if (v <= 0.01) continue;
-          glow(x, y, 68, "#fff4c0", v * 0.87);
-          alpha(v, /* 绘制爪印。参数：无。返回：无。 */ () => {
-            paw(
-              x + (j % 2 ? 8 : -8),
-              y,
-              1.1 * out(u * 4),
-              r + (f.back ? PI : 0),
-              "#fff7d7",
-            );
-            paw(
-              x + (j % 2 ? 8 : -8),
-              y,
-              0.94 * out(u * 4),
-              r + (f.back ? PI : 0),
-              "#975023",
-            );
-          });
+      case "sunrise": {
+        style.opacity = String(ease(t * 1.56));
+        c.save();
+        c.translate(W / 2, 102);
+        c.rotate(t * .22);
+        c.fillStyle = "#ffe8a7";
+        c.globalAlpha = a * .28;
+        for (let i = 0; i < 16; i++) {
+          c.rotate(TAU / 16);
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.lineTo(615, -33);
+          c.lineTo(615, 33);
+          c.fill();
         }
+        c.restore();
+        floaters(17, "#fff7ad", 0, 343);
         break;
       }
+      case "dusk":
+        style.opacity = String(p);
+        alpha(.44 * a, () => fill("#4c3656"));
+        for (let j = 0; j < 14; j++) {
+          const x = rnd(j + 4) * W + sin(t * 3 + j) * 23;
+          const y = rnd(j + 87) * H + t * 109 - 50;
+          glow(x, y, 28, "#ffbf74", a * .55);
+          sparkle(x, y, (3 + 6 * rnd(j)) * a);
+        }
+        break;
+      case "prize":
+        style.opacity = String(ease(t * 1.75));
+        glow(270, 845, 240, "#ffe6a2", a * .48);
+        floaters(16, "#fff6b1", 642, 240);
+        break;
+      case "focus":
+        style.opacity = String(p);
+        glow(395, 355, 153, "#ffebae", a * .37);
+        break;
       case "fireworks": {
         const colors = [
           "#ffe36b",
@@ -897,8 +707,8 @@ const TailFX = (/* 初始化转场绘制工具。参数：无。返回：绘制�
           "#e0aaff",
           "#f7ffff",
         ];
-        // Twin confetti cannons. The two volleys have separate ballistic arcs.
-        for (let i = 0; i < 142; i++) {
+        // 首领胜利时两侧各发射两轮纸花。
+        for (let i = 0; i < 96; i++) {
           let side = i % 2 === 0 ? 1 : -1,
             u = cl((t - (i % 4 < 2 ? 0 : 0.37) - rnd(i + 8) * 0.06) * 1.85);
           if (!u || u >= 1) continue;
@@ -928,8 +738,8 @@ const TailFX = (/* 初始化转场绘制工具。参数：无。返回：绘制�
           c.save();
           c.translate(x, y);
           c.lineCap = "round";
-          for (let i = 0; i < 58; i++) {
-            const theta = (i * TAU) / 58 + j,
+          for (let i = 0; i < 42; i++) {
+            const theta = (i * TAU) / 42 + j,
               R = r * (0.55 + 0.45 * rnd(9 + i + j * 4)),
               dx = R * cos(theta),
               dy = R * sin(theta);
@@ -950,11 +760,9 @@ const TailFX = (/* 初始化转场绘制工具。参数：无。返回：绘制�
       }
 
       case "victory": {
-        full(old);
-        full(next, ease((t - 0.1) * 1.9), 0, 26 * (1 - out(t * 1.38)));
         glow(W / 2, 176, 592, "#ffdf86", 0.75 * sin(PI * cl(t * 1.62)));
         floaters(22, "#fffcd5", 14, 365);
-        for (let i = 0; i < 47; i++) {
+        for (let i = 0; i < 34; i++) {
           let g = rnd(i),
             u = cl(t * 1.35 - 0.35 * rnd(i * 4)),
             d = i % 2 ? 1 : -1;
@@ -979,225 +787,564 @@ const TailFX = (/* 初始化转场绘制工具。参数：无。返回：绘制�
         }
         break;
       }
-      case "strike": {
-        full(old);
-        full(next, ease((t - 0.085) * 3.2));
-        const u = cl((t - 0.19) * 1.25),
-          v = (1 - u) ** 2 * cl(u * 8),
-          x = 270,
-          y = 430;
-        glow(x, y, 96 + u * 152, "#ffe771", v * 1.45);
-        glow(x, y, 65 + u * 45, "#fffffd", v * 2.04);
-        ring(x, y, out(u) * 151, 7 * (1 - u) + 1, "#fffaca", v * 1.28);
-        for (let j = 0; j < 23; j++) {
-          let ang = rnd(j + 34) * TAU,
-            r = (53 + rnd(j + 84) * 135) * out(u),
-            x0 = x + r * cos(ang),
-            y0 = y + r * sin(ang) + 47 * u * u;
-          alpha(v * 1.75, /* 绘制运动线。参数：无。返回：无。 */ () =>
-            line(
-              x0,
-              y0,
-              x + 0.76 * r * cos(ang),
-              y + 0.76 * r * sin(ang) + 33 * u * u,
-              j % 2 ? "#ffcb30" : "#fffacd",
-              3.5 * (1 - u),
-            ),
-          );
-          sparkle(x0, y0, (1 - u) * 9, v);
-        }
-        break;
-      }
-      case "rewind": {
-        full(old);
-        full(next, ease((t - 0.17) * 2.1));
-        alpha(0.33 * a, /* 填充暗色遮罩。参数：无。返回：无。 */ () => fill("#603f16"));
-        for (let j = 0; j < 3; j++) {
-          let u = cl(1.49 * t - j * 0.235),
-            x = 534 - 436 * u,
-            y = 480,
-            sz = 70;
-          alpha(0.89 * sin(PI * u), /* 绘制投影。参数：无。返回：无。 */ () => {
-            c.shadowColor = "#7c310c";
-            c.shadowBlur = 18;
-            c.fillStyle = "#fff4d6";
-            c.beginPath();
-            c.moveTo(x, y);
-            c.lineTo(x + sz, y - sz * 0.79);
-            c.lineTo(x + sz, y + sz * 0.79);
-            c.closePath();
-            c.fill();
-          });
-          alpha(a * 0.36, /* 绘制闪动线条。参数：无。返回：无。 */ () =>
-            line(
-              x - 70,
-              y + 90 + j * 14,
-              x + 93,
-              y + 90 + j * 14,
-              "#fff0b1",
-              2,
-            ),
-          );
-        }
-        break;
-      }
-      case "twilight": {
-        full(old);
-        full(next, ease((t - 0.22) * 1.9));
-        alpha(0.56 * a * a, /* 按方向填充背景。参数：无。返回：无。 */ () => fill(f.back ? "#ac5a47" : "#253260"));
-        for (let j = 0; j < 45; j++) {
-          let x = rnd(j + 126) * W + sin(4 * t + j) * 28,
-            y = rnd(j + 104) * H - 130 * t + 64;
-          glow(
-            x,
-            y,
-            19 + 28 * rnd(j),
-            f.back ? "#ffda91" : "#a5ffec",
-            rnd(61 + j) * a * 0.65,
-          );
-          sparkle(x, y, (3 + 12 * rnd(j)) * a, a);
-        }
-        break;
-      }
-      case "sheet":
-      case "return": {
-        full(old);
-        full(
-          next,
-          ease((t - 0.13) * 1.47),
-          0,
-          (mode === "sheet" ? 40 : -28) * (1 - out(t)),
-        );
-        alpha(0.27 * a * a, /* 填充亮色遮罩。参数：无。返回：无。 */ () => fill("#fff1c2"));
-        break;
-      }
-      default:
-        full(old);
-        full(next, p);
     }
     c.restore();
   }
-  return { draw };
+  return {
+    reveal: (c, style, mode, t, center, leaves, variant = 0) => draw(c, mode, t, style, center, leaves, variant),
+    celebrate: (c, mode, t, variant = 0) => draw(c, mode, t, null, null, null, variant),
+  };
 })();
-if (typeof module !== "undefined") module.exports = TailFX;
+
+
+// ui/transitionArt.js
+// 每组的第一套保留在 fx.js。另两套用不同轮廓和运动路径，返回时共用反向进度。
+// 画布边缘直接取自裁切多边形，避免手机比例变化时镶边和画面错位。
+function drawTransitionVariant(c, mode, variant, t, center, style, art) {
+  const { W, H, cl, ease, out, rnd, fill, grad, alpha, line, glow, sparkle, floaters,
+    ring, paw, seal, clip, stroke, trim, deco } = art;
+  const { sin, cos, PI, max, min } = Math;
+  const tau = 2 * PI, p = ease(t), a = sin(PI * t);
+  const gold = "#ffcf62", pine = "#196352", cream = "#fff4c7", rust = "#b44026";
+  c.lineJoin = "round";
+  c.lineCap = "round";
+  const sample = (n, fn) => Array.from({ length: n + 1 }, (_, i) => fn(i / n, i));
+  const polar = (x, y, r, angle) => [x + r * cos(angle), y + r * sin(angle)];
+  const radius = (x, y) => Math.hypot(max(x, W - x), max(y, H - y));
+  function solid(points, color) {
+    c.beginPath();
+    for (const [x, y] of points) c.lineTo(x, y);
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
+  }
+  function stitched(path, ink, width = 26) {
+    stroke(path, "#46251857", width + 13);
+    stroke(path, "#743c21", width + 6);
+    stroke(path, gold, width + 3);
+    stroke(path, ink, width - 5);
+    c.setLineDash([7, 7]);
+    stroke(path, cream, 2);
+    c.setLineDash([]);
+  }
+  function flower(x, y, size, angle) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.fillStyle = "#fffae4";
+    for (let i = 0; i < 5; i++) {
+      c.rotate(tau / 5);
+      c.beginPath();
+      c.ellipse(0, size * .54, size * .33, size * .58, 0, 0, tau);
+      c.fill();
+    }
+    c.fillStyle = "#ffb326";
+    c.beginPath();
+    c.arc(0, 0, size * .39, 0, tau);
+    c.fill();
+    c.restore();
+  }
+  function garland(path) {
+    stroke(path, "#51301554", 24);
+    stroke(path, "#428048", 17);
+    stroke(path, "#bedd62", 9);
+    path.forEach(([x, y], i) => {
+      if (i % 4 === 1 || !deco) flower(x, y, (11 + 8 * rnd(i)) * a, i + 4 * t);
+      else deco(x, y, i % 3 ? 0 : 2, i * 2.74 + t * 3.3, 42 + rnd(i) * 37, min(1, 2 * a));
+    });
+  }
+  // 两侧展开的布幕、山径、对开书页都以中轴作镜像，裁切点始终从上到下排列。
+  function part(offset, paint) {
+    const edge = sign => sample(32, u => [W / 2 + sign * max(0, offset(u)), H * u]);
+    const left = edge(-1), right = edge(1);
+    clip([...left, ...right.slice().reverse()]);
+    paint(left, -1);
+    paint(right, 1);
+  }
+  // 起伏的边缘从上或从下扫过全屏。
+  function sweep(height, bottom = false) {
+    const path = sample(36, u => [W * u, height(u)]);
+    const base = bottom ? H : 0;
+    clip([[0, base], ...path, [W, base]]);
+    return path;
+  }
+
+  switch (mode) {
+    case "breeze": {
+      if (variant === 1) {
+        // 垂藤从树冠落下，花朵随藤蔓摆动。
+        const y = -162 + 1284 * p;
+        const edge = sweep(u => y + 90 * sin(PI * u) + 27 * sin(4 * PI * u + t * 3));
+        garland(edge);
+        for (let i = 2; i < 36; i += 5) {
+          const [x, top] = edge[i];
+          const length = 45 + rnd(i) * 43, dx = 19 * sin(i + t * 6);
+          stroke([[x, top], [x + .4 * dx, top + length * .67], [x + dx, top + length]], "#517538", 3);
+          flower(x + dx, top + length, 14 * a, t * 3);
+        }
+      } else {
+        // 旋开的花冠，外围有一圈先行的金粉。
+        const edge = sample(48, u => polar(270, 470, p * (688 + 86 * cos(u * tau * 6)), u * tau + 1.15 * t));
+        clip(edge);
+        garland(edge);
+        edge.forEach(([x, y], i) => {
+          if (i % 3 === 0) sparkle(x + 30 * sin(i), y + 34 * cos(i), 12 * a);
+        });
+      }
+      break;
+    }
+    case "meadow": {
+      if (variant === 1) {
+        // 三重草坡，近景小草比远景走得快。
+        const bank = sample(40, u => [W + 146 - (W + 292) * p + 85 * sin(u * 11 - t * 3), H * u]);
+        clip([[W, 0], ...bank, [W, H]]);
+        stroke(bank, "#e2fa96ac", 61);
+        stroke(bank, "#80b448", 30);
+        garland(bank);
+      } else {
+        // 小径从脚下延伸到地平线。
+        part(u => (W / 2 + 80) * p + (u - .5) * 283 * a, path => garland(path));
+        for (let i = 0; i < 6; i++) {
+          const u = cl(t * 1.8 - i * .16);
+          alpha(sin(PI * u), () => paw(270 + (i % 2 ? 29 : -29), 854 - i * 133,
+            1.18 - .09 * i, i % 2 ? .18 : -.18, cream));
+        }
+      }
+      break;
+    }
+    case "trail": {
+      if (variant === 1) {
+        // 左右木轴摊开路线，虚线随爪印逐段延伸。
+        part(() => 319 * p, path => {
+          stroke(path, "#65381f", 31);
+          stroke(path, "#bd7942", 26);
+          stroke(path, "#f0c887", 14);
+          stroke(path, "#fff4cc", 4);
+          for (const index of [4, 28]) seal(...path[index], 19, pine);
+        });
+        const route = sample(26, u => [270 + 91 * sin(u * 10 + .6), 852 - u * 730]);
+        alpha(a, () => {
+          c.setLineDash([8, 10]);
+          stroke(route.slice(0, 2 + Math.floor(t * 26)), "#864628", 4);
+          c.setLineDash([]);
+          for (let i = 0; i < t * 26; i += 5) {
+            paw(...route[i], .9, .64 * cos(i / 2.6), cream);
+            paw(...route[i], .74, .64 * cos(i / 2.6), pine);
+          }
+        });
+      } else {
+        // 手风琴式折叠地图，邻近的折面相互错开。
+        const zig = sample(6, (u, i) => [u * W, -95 + p * (H + 190) + (i % 2 ? 74 : -74) * a]);
+        clip([[0, 0], ...zig, [W, 0]]);
+        stitched(zig, "#eac885", 38);
+        for (let i = 1; i < 6; i++) {
+          const [x, y] = zig[i];
+          alpha(.36 * a, () => {
+            fill(grad(c.createLinearGradient(x - 26, 0, x + 26, 0), [
+              [0, "#51352200"], [.48, "#643619a6"], [.5, "#fff6ce"], [1, "#fff6ce00"],
+            ]), x - 26, 0, 52, max(0, y - 15));
+          });
+          if (i % 2) seal(x, y, 24, pine);
+        }
+      }
+      break;
+    }
+    case "compass":
+    case "chime": {
+      const [x, y] = center, r = (radius(x, y) + 36) * (.25 * t + .75 * p);
+      if (mode === "compass" && variant === 1) {
+        const edge = sample(16, (u, i) => polar(x, y, r * (i % 2 ? 1 : i % 4 ? 1.36 : 1.67), tau * u + .5 * (p - 1)));
+        clip(edge);
+        trim(edge, "#93d2ac");
+        for (let i = 0; i < 16; i += 2) {
+          const [xx, yy] = edge[i];
+          line(xx, yy, x + .72 * (xx - x), y + .72 * (yy - y), pine, 4);
+          sparkle(xx, yy, 14 * a);
+        }
+      } else if (mode === "compass") {
+        const octagon = sample(8, u => polar(x, y, r * 1.09, tau * u - PI * .375 * p));
+        clip(octagon);
+        stitched(octagon, pine, 22);
+        alpha(a, () => {
+          const angle = -PI * 1.15 + p * PI;
+          for (const sign of [-1, 1]) {
+            const tip = polar(x, y, min(109, r * .76) * sign, angle);
+            solid([polar(x, y, 13, angle + PI / 2), tip, polar(x, y, 13, angle - PI / 2)],
+              sign > 0 ? rust : cream);
+          }
+          seal(x, y, 18, pine);
+        });
+      } else if (variant === 1) {
+        // 铃口的波纹与中心同源，按下的位置就是第一圈圆心。
+        const wave = sample(72, u => polar(x, y, r * (1.075 + .063 * sin(12 * u * tau - 6 * t)), u * tau));
+        clip(wave);
+        trim(wave, gold);
+        ring(x, y, .71 * r, 4, cream, a);
+        wave.forEach(([xx, yy], i) => { if (i % 6 === 2) sparkle(xx, yy, a * 15); });
+      } else {
+        const band = sign => sample(32, u => [
+          W * u, y + sign * p * (max(y, H - y) + 55) + a * 36 * sin(u * tau * 1.5 - 7 * t),
+        ]);
+        const upper = band(-1), lower = band(1);
+        clip([...upper, ...lower.slice().reverse()]);
+        for (const path of [upper, lower]) {
+          trim(path, gold);
+          path.forEach(([xx, yy], i) => {
+            if (i % 4 === 0) sparkle(xx, yy, a * 16);
+          });
+        }
+        ring(x, y, r * .52, 5, cream, a);
+      }
+      break;
+    }
+    case "gift": {
+      if (variant === 1) {
+        const star = sample(10, (u, i) => polar(270, 465, p * (i % 2 ? 630 : 1100), u * tau + p * 1.4));
+        clip(star);
+        stroke(star, "#d87ed799", 48);
+        trim(star, gold);
+        floaters(29, "#fff7d1");
+      } else {
+        // 礼盒丝带从交点向四角解开。
+        const w = 314 * p, h = 533 * p;
+        const l = 270 - w, r = 270 + w, top = 480 - h, bottom = 480 + h;
+        clip([[l, 0], [r, 0], [r, top], [W, top], [W, bottom], [r, bottom],
+          [r, H], [l, H], [l, bottom], [0, bottom], [0, top], [l, top]]);
+        for (const x of [l, r]) for (const y of [top, bottom]) {
+          stitched([[x, y < 480 ? 0 : H], [x, y], [x < 270 ? 0 : W, y]], "#b13760");
+          sparkle(x, y, a * 25);
+        }
+        alpha(a, () => seal(270, 480, 44, "#8d3963"));
+      }
+      break;
+    }
+    case "page": {
+      if (variant === 1) {
+        // 从右下角翻起，斜边压着一条带金扣的书签。
+        const d = W + H + 140 - p * (W + H + 280);
+        const path = [[d, 0], [d - H, H]];
+        clip([[W, 0], ...path, [W, H]]);
+        stroke(path, "#58290757", 117 * a + 1);
+        stroke(path, "#a96b37", 93 * a + 1);
+        stroke(path, "#f9d297", 88 * a + 1);
+        stroke(path, "#fff2ce", 68 * a + 1);
+        stroke(path, "#e5ac68", 2);
+        const x = d * W / (W + H), y = d - x;
+        solid([[x - 14, y], [x + 14, y], [x + 14, y + 94], [x, y + 78], [x - 14, y + 94]], rust);
+        seal(x, y, 22, pine);
+      } else {
+        part(u => 361 * p - 48 * a * sin(PI * u), (path, sign) => {
+          stroke(path, "#55260255", 60);
+          stroke(path, "#a76733", 35);
+          stroke(path, "#fff1c2", 30);
+          stroke(path.map(([x, y]) => [x + sign * 9, y]), "#d19d56", 3);
+          paw(...path[16], .56, sign * .24, "#ae6932");
+        });
+      }
+      break;
+    }
+    case "doors": {
+      if (variant === 1) {
+        const y = H + 145 - p * (H + 240);
+        const arch = sweep(u => y - 102 * sin(PI * u), true);
+        stroke(arch, "#5e3925", 50);
+        stroke(arch, "#99522f", 43);
+        trim(arch, gold);
+        for (let i = 2; i < 36; i += 4) {
+          const [x, yy] = arch[i];
+          line(x, yy - 19, x, yy + 17, "#683821", 4);
+          sparkle(x, yy + 19, 11 * a);
+        }
+        seal(...arch[18], 32, "#9f4733");
+      } else {
+        // 钥匙孔的圆顶与下方梯形在细颈相接。
+        const r = 764 * p, cx = 270, cy = 403;
+        const edge = sample(42, u => polar(cx, cy, r, PI * (.65 + u * 1.7)));
+        const path = [[cx - r * .93, cy + r * 2.15], ...edge, [cx + r * .93, cy + r * 2.15]];
+        clip(path);
+        stroke([...path, path[0]], "#47231d9c", 36);
+        trim([...path, path[0]], "#fec155");
+        for (const pt of [edge[0], edge[21], edge[42]]) sparkle(...pt, 21 * a);
+      }
+      break;
+    }
+    case "charge": {
+      if (variant === 1) {
+        const y = H + 259 - p * (H + 412);
+        const path = [[0, y], [270, y - 164], [W, y]];
+        clip([[0, H], ...path, [W, H]]);
+        stitched(path, "#9f251f", 93);
+        stroke(path.map(([x, yy]) => [x, yy + 82]), gold, 7);
+        seal(270, y - 128, 53, pine);
+        for (let i = 0; i < 15; i++) {
+          const x = W * rnd(i + 55);
+          const yy = y + 20 + 170 * rnd(i);
+          line(x, yy, x, yy + a * 136, "#ffedb9b0", 3 + 3 * rnd(i));
+        }
+      } else {
+        // 两把短剑交错格挡，刃口与两条打开的战旗同步。
+        const edge = sign => [0, H].map(y => [270 + (480 - y) * .41 + sign * 545 * p, y]);
+        const left = edge(-1), right = edge(1);
+        clip([...left, ...right.slice().reverse()]);
+        for (const points of [left, right]) stitched(points, rust, 39);
+        for (const sign of [-1, 1]) {
+          c.save();
+          c.translate(270 + sign * 445 * (.5 - p), 480);
+          c.rotate(sign * (.54 + .53 * p));
+          c.globalAlpha = min(1, a * 2);
+          const blade = [[-12, 63], [-11, -82], [0, -120], [11, -82], [12, 63]];
+          solid(blade, "#faffff");
+          solid([[0, -117], [11, -82], [12, 63], [0, 63]], "#a6c7d1");
+          stroke(blade, "#64341f", 4);
+          line(0, 60, 0, 107, "#623121", 16);
+          line(-29, 64, 29, 64, "#7d401c", 17);
+          line(-29, 64, 29, 64, gold, 10);
+          c.restore();
+        }
+        sparkle(270, 480, 39 * a ** 8);
+      }
+      break;
+    }
+    case "reel": {
+      if (variant === 1) {
+        const y = H + 80 - (H + 160) * p;
+        sweep(() => y, true);
+        fill("#133c46", 0, y - 47, W, 94);
+        for (const yy of [y - 37, y + 37]) {
+          c.setLineDash([12, 8]);
+          c.lineDashOffset = 80 * t;
+          line(0, yy, W, yy, cream, 4);
+          c.setLineDash([]);
+        }
+        for (let i = -1; i < 8; i++) {
+          const x = i * 96 - (p * 288 % 96);
+          fill("#33716d", x, y - 24, 89, 48);
+          paw(x + 44, y + 4, .85, -PI / 2, gold);
+        }
+      } else {
+        const r = 591 * p;
+        style.clipPath = `ellipse(${r / 5.4}% ${r / 9.6}% at 50% 50%)`;
+        ring(270, 480, r, 33, pine, 1);
+        for (let i = 0; i < 48; i++) {
+          const angle = i * tau / 48 - PI * p;
+          line(...polar(270, 480, r, angle), ...polar(270, 480, r + (i % 4 ? 5 : 12), angle), cream, 3);
+        }
+        const angle = -tau * t;
+        const arc = sample(36, u => polar(270, 480, 75, angle - 4.6 * u));
+        alpha(a, () => {
+          stroke(arc, "#16515c", 17);
+          stroke(arc, gold, 10);
+          const tip = angle - 4.6;
+          solid([polar(270, 480, 49, tip), polar(270, 480, 102, tip), polar(270, 480, 84, tip - .5)], gold);
+        });
+      }
+      break;
+    }
+    case "awning": {
+      if (variant === 1) {
+        part(u => 370 * p + 92 * a * sin(PI * u), (path, sign) => {
+          stroke(path, "#873b21", 89);
+          for (let i = 0; i < 8; i++) {
+            c.lineCap = "butt";
+            stroke(path.slice(i * 4, i * 4 + 5), i % 2 ? "#ffe5ae" : "#d55336", 84);
+          }
+          const hem = path.map(([x, y]) => [x - sign * 36, y]);
+          trim(hem, gold);
+          seal(...path[16], 32, pine);
+        });
+      } else {
+        const edge = [];
+        for (let i = 0; i < 6; i++) {
+          const x = i * 90, v = ease(1.33 * t - i * .066), y = -94 + (H + 188) * v;
+          const flag = [[x, y - 36], [x + 45, y], [x + 90, y - 36]];
+          edge.push(...flag);
+          solid([[x, y - 136], [x + 90, y - 136], ...flag.slice().reverse()], i % 2 ? pine : rust);
+          trim(flag, gold);
+          paw(x + 45, y - 50, .85, 0, cream);
+          sparkle(x + 45, y + 9, 11 * a);
+        }
+        clip([[0, 0], ...edge, [W, 0]]);
+      }
+      break;
+    }
+    case "sunrise":
+    case "dusk": {
+      const day = mode === "sunrise";
+      if (variant === 1) {
+        const y = day ? H + 148 - p * (H + 296) : -145 + p * (H + 290);
+        const x = day ? 270 : 140 + 260 * p;
+        const clouds = sweep(u => y + (day ? 1 : -1) * (27 * cos(10 * PI * u) - 44 * sin(PI * u)), day);
+        stroke(clouds, day ? "#fff6c4aa" : "#3b365686", 65);
+        stroke(clouds, day ? "#ffcc61" : "#a9acd8", 9);
+        glow(x, y, 154, day ? "#ffcb5a" : "#c2b9ff", a);
+        if (day) {
+          for (let i = 0; i < 20; i++) {
+            const ang = tau * i / 20 + t * .6;
+            line(...polar(x, y, 51, ang), ...polar(x, y, 77 + i % 2 * 21, ang), cream, 6);
+          }
+          seal(x, y, 43, "#c87522");
+        } else {
+          c.beginPath();
+          c.arc(x, y, 42, .35 * PI, 1.65 * PI);
+          c.quadraticCurveTo(x - 44, y, x + 19, y + 37);
+          c.fillStyle = cream;
+          c.fill();
+          floaters(12);
+        }
+      } else if (day) {
+        const wreath = sample(64, u => polar(270, 183, (p ** .78) * (902 + 49 * cos(u * 8 * tau)), u * tau));
+        clip(wreath);
+        stroke(wreath, "#ffd96b96", 35);
+        stroke(wreath, cream, 6);
+        wreath.forEach(([x, y], i) => {
+          if (i % 2 === 0) sparkle(x, y, (i % 4 ? 9 : 18) * a);
+        });
+      } else {
+        // 暮色水面和缓缓升起的灯火。
+        style.opacity = String(ease(t * 1.29));
+        alpha(.38 * a, () => fill("#243e68"));
+        for (let i = 0; i < 10; i++) {
+          const x = W * rnd(i + 9), y = H * rnd(i + 21) - t * 180 + 95;
+          glow(x, y, 63, "#ffcc80", a * .9);
+          alpha(a, () => {
+            fill(gold, x - 7, y - 10, 14, 19);
+            fill(cream, x - 4, y - 6, 8, 14);
+            for (let j = 0; j < 3; j++) {
+              const w = (13 + j * 11) * a;
+              line(x - w, y + 16 + j * 8, x + w, y + 16 + j * 8, "#ffeead94", 2);
+            }
+          });
+        }
+      }
+      break;
+    }
+    case "prize": {
+      if (variant === 1) {
+        // 三排窗格从中间亮起，保持连线和角色位置不变。
+        const right = [];
+        for (let i = 0; i < 3; i++) {
+          const x = -30 + (W + 60) * ease(1.3 * t - (i === 1 ? 0 : .3));
+          const edge = [[x, i * 320], [x, (i + 1) * 320]];
+          right.push(...edge);
+          stroke(edge, "#ffcf7380", 50);
+          stroke(edge, cream, 5);
+          for (let j = 0; j < 5; j++) sparkle(x, i * 320 + j * 67 + 26, 15 * a);
+        }
+        clip([[0, 0], ...right, [0, H]]);
+      } else {
+        const y = -175 + (H + 260) * p;
+        const envelope = [[0, y], [270, y + 122], [W, y]];
+        clip([[0, 0], ...envelope, [W, 0]]);
+        stitched(envelope, "#fee4ab", 39);
+        seal(270, y + 122, 35, rust);
+        floaters(16, cream, 525, 382);
+      }
+      break;
+    }
+    case "focus": {
+      if (variant === 1) {
+        const r = 777 * (.35 * out(t) + .65 * p);
+        style.clipPath = `ellipse(${r / 5.4}% ${r / 9.6}% at 72% 36%)`;
+        ring(389, 346, r, 31, "#fff0ac", .56 * a);
+        ring(389, 346, r * .8, 4, gold, a);
+        sparkle(389, 346, a * 24);
+      } else {
+        const w = 455 * p, d = 154 * a;
+        const path = [[389 - w, 0], [389 + w, 0], [389 + w + d, H], [389 - w - d, H]];
+        clip(path);
+        stroke([path[0], path[3]], "#fff2ae94", 28);
+        stroke([path[1], path[2]], "#fff2ae94", 28);
+        floaters(14);
+      }
+      break;
+    }
+    case "fireworks":
+    case "victory": {
+      const boss = mode === "fireworks";
+      if (variant === 1) {
+        // 首领战放三簇彗星，普通胜利只在两侧喷出金星。
+        const origins = boss ? [[136, 280], [398, 330], [270, 188]] : [[0, 415], [W, 415]];
+        origins.forEach(([x, y], n) => {
+          const u = cl((t - (boss ? n * .225 : .05)) / (boss ? .54 : .86));
+          if (u === 0 || u === 1) return;
+          const ink = [gold, "#9affee", "#ffc2dc"][n];
+          for (let j = 0; j < 19; j++) {
+            const angle = boss ? tau * j / 19 : -PI * (.14 + n * .52 + rnd(j) * .33);
+            const reach = (boss ? 238 : 530) * (.57 + .43 * rnd(j + 4));
+            const at = v => [
+              x + reach * cos(angle) * out(v),
+              y + reach * sin(angle) * out(v) + (boss ? 177 : 409) * v * v,
+            ];
+            const tip = at(u);
+            alpha(.62 * sin(PI * u), () => line(...at(max(0, u - .075)), ...tip, ink, 3));
+            sparkle(...tip, 12 * sin(PI * u), 1, ink);
+          }
+        });
+      } else if (boss) {
+        // 两圈彩色花火沿螺线错开，在战报两侧散开。
+        for (let j = 0; j < 76; j++) {
+          const u = cl(t * 1.65 - j * .0085);
+          if (!u || u === 1) continue;
+          const angle = u * 2.8 + j * .37 + PI * (j % 2);
+          const [x, y] = polar(270, 212 + 389 * u * u, (175 + rnd(j) * 168) * out(u), angle);
+          if (j % 4 === 0) flower(x, y, 13 * sin(PI * u), angle * 2);
+          else sparkle(x, y, 12 * sin(PI * u), 1, j % 2 ? "#affff0" : "#ffc6ea");
+        }
+      } else {
+        for (let i = 0; i < 32; i++) {
+          const u = cl(t * 1.54 - rnd(i + 8) * .54);
+          const x = (i % 2 ? W - 49 : 49) + 51 * sin(6 * u + i);
+          const y = 916 - u * (628 + rnd(i) * 328);
+          if (i % 3) sparkle(x, y, 14 * sin(PI * u));
+          else alpha(.85 * sin(PI * u), () => paw(x, y, .65, .33 * sin(i + t * 4), gold));
+        }
+      }
+      break;
+    }
+  }
+}
 
 
 // ui/route.js
-// 根据来源页面、目标页面和方向选择转场效果、时长和音效。
-const Flow = (/* 创建页面转场规则。参数：无。返回：转场接口。 */ () => {
-  const book = new Set([
-    "vBook",
-    "story",
-    "items",
-    "monsters",
-    "talents",
-    "skills",
-    "balance",
-    "motion",
-    "eq0",
-    "eq1",
-    "eq2",
-    "eq3",
-    "rHero",
-    "wHero",
-  ]);
-  const jobs = new Set(["shield", "j1", "j2", "j3", "j4", "j5", "j6", "j7"]);
-  const inns = new Set(["vHub", "vLate", "vMoon"]);
-  /** 组装转场参数。参数：type（类型）、ms（毫秒数）、sound（音效）、label（说明）、back（是否反向）、vol（音量）。返回：转场配置。 */
-  const cp = (type, ms, sound, label, back = false, vol = 1) => ({
-    type,
-    ms,
-    sound,
-    label,
-    back,
-    vol,
-  });
-  /** 按页面组合选择动画。参数：a（来源页）、b（目标页）、dir（方向）。返回：转场配置。 */
-  function route(a, b, dir = 0) {
-    if (!a || a === b) return cp("quiet", 0, "", "");
-    if (a === "vReady" && b === "vBattle")
-      return cp("strike", 360, "hit", "枪尖撞盾");
-    if (a === "vReplay" && b === "report")
-      return cp("return", 320, "back", "回到战报", true);
-    if (b === "vReplay") return cp("rewind", 535, "rewind", "倒带回放");
-    if (b === "report") return cp("quiet", 0, "", "战报");
-    if (b === "vLoss") return cp("twilight", 560, "rest", "余晖渐落", true);
-    if (b === "vReady") return cp("banner", 640, "march", "战旗掠过");
-    if (a === "vIntro" && b === "vWink")
-      return cp("shutters", 550, "latches", "木窗依次打开");
-    if (a === "vWink" && b === "vWindows")
-      return cp("peek", 440, "pop", "伙伴探头");
-    if (b === "vSpecial") return cp("chime", 740, "special", "首领赠礼");
-    if (a === "vSpecial" && b === "vWink")
-      return cp("shutters", 550, "latches", "特殊揭窗");
-    if (b === "vIntro") return cp("chime", 620, "summon", "铃声扩散");
-    if (b === "vScene") return cp("portal", 710, "portal", "推门现身");
-    if (b === "vResult") return cp("result", 460, "", "奖励展开");
-    if (b === "vBell") return cp("chime", 420, "string", "门铃三响");
-    if (b === "vCover" || (a === "vCover" && inns.has(b)))
-      return cp("leaves", 680, "breeze", "林间风起", b === "vCover");
-    if (b === "vShop" || (a === "vShop" && inns.has(b)))
-      return cp(
-        "awning",
-        b === "vShop" ? 450 : 320,
-        b === "vShop" ? "coins" : "cloth",
-        b === "vShop" ? "摊篷落下" : "摊篷收起",
-        b !== "vShop",
-      );
-    if (b === "vBounty" || (a === "vBounty" && inns.has(b)))
-      return cp(
-        "scroll",
-        b === "vBounty" ? 445 : 308,
-        b === "vBounty" ? "poster" : "close",
-        "悬赏卷轴",
-        b !== "vBounty",
-      );
-    if (b === "vMap" || (a === "vMap" && inns.has(b)))
-      return cp(
-        "route",
-        b === "vMap" ? 500 : 355,
-        b === "vMap" ? "walk" : "close",
-        "队伍开拔",
-        b !== "vMap",
-      );
-    if (b === "vBook" && !book.has(a))
-      return cp("page", 480, "book", "翻开纪念册");
-    if (inns.has(b) && book.has(a))
-      return cp("page", 360, "close", "合上纪念册", true);
-    if (b === "rHero" || b === "j2") return cp("cut", 440, "knife", "双匕掠影");
-    if (b === "wHero") return cp("cut", 515, "steel", "长剑落肩", true);
-    if (jobs.has(b)) return cp("sun", 435, "job", "一转徽光");
-    if (book.has(b))
-      return cp(
-        "page",
-        book.has(a) ? 330 : 365,
-        dir < 0 || b === "vBook" ? "unleaf" : "leaf",
-        "轻翻书页",
-        dir < 0 || b === "vBook",
-      );
-    if (b === "vSettings") return cp("sheet", 255, "tab", "纸签展开");
-    if (b === "vMoon" || (a === "vMoon" && inns.has(b)))
-      return cp("twilight", 600, "moon", "星火换景", b !== "vMoon");
-    if (a === "vSettings") return cp("return", 240, "back", "收起设置", true);
-    if (b === "vSkillDetail" || b === "vFuse2")
-      return cp("sheet", 280, "tab", b === "vFuse2" ? "徽记相合" : "展开档案");
-    if (b === "vCamp")
-      return jobs.has(a)
-        ? cp("sun", 375, "job", "金光归队")
-        : cp("meadow", 380, "meadow", "草叶拂过");
-    if (inns.has(b))
-      return a === "report" || a === "vLoss" || a === "vEvent"
-        ? cp("leaves", 520, "home", "林风归途", true)
-        : cp("return", 295, "back", "回到旅店", true);
-    if (b === "vEvent") return cp("meadow", 395, "meadow", "旅途奇遇", true);
-    return cp(
-      "quiet",
-      245,
-      dir < 0 ? "back" : "tab",
-      "柔和换页",
-      dir < 0,
-      0.78,
-    );
+// 同一张插画上的重绘不翻页。摇铃演出、回放和选关各自有独立的画面标识。
+const pages = {
+  cover: "vCover", home: "vHub", map: "vMap", path: "vPath",
+  inn: "vBell", roll: "vResult", camp: "vCamp", book: "vBook",
+  shop: "vShop", event: "vEvent", battle: "vBattle",
+  win: "report", fail: "vLoss", end: "vEnd",
+};
+const Flow = (() => {
+  function route(from, to) {
+    const cut = (type, ms, sound = "", back = false) => ({ type, ms, sound, back });
+    if (!from || from === to) return cut("still", 0);
+    if (to === "vReplay" || from === "vReplay")
+      return to === "vReplay" ? cut("reel", 395, "rewind") : cut("reel", 260, "back", true);
+    if (to === "vBattle") return cut("charge", 540, "march");
+    if (to === "report") return cut("sunrise", 390);
+    if (to === "vLoss") return cut("dusk", 460);
+    if (to === "vSpecial") return cut("gift", 435, "special");
+    if (to === "vIntro") return cut("focus", from === "vBell" ? 170 : 255);
+    if (to === "vWink") return cut("chime", 340, "latches");
+    if (to === "vResult") return cut("prize", 320);
+    if (to === "vEnd") return cut("page", 440, "book");
+    if (to === "vCover") return cut("breeze", 360, "breeze", true);
+    if (to === "vBook") return cut("page", 370, "book");
+    if (from === "vBook") return cut("page", 270, "close", true);
+    if (to === "vBell") return cut("chime", 360, "string");
+    if (from === "vBell") return cut("chime", 265, "back", true);
+    if (to === "vShop") return cut("awning", 350, "coins");
+    if (from === "vShop") return cut("awning", 260, "cloth", true);
+    if (to === "vEvent") return cut("doors", 405, "portal");
+    if (from === "vEvent") return cut("doors", 290, "meadow", true);
+    if (from === "vMap" && to === "vPath") return cut("compass", 385, "walk");
+    if (from === "vPath" && to === "vMap") return cut("compass", 275, "back", true);
+    if (to === "vCamp") return cut("meadow", 330, "meadow");
+    if (from === "vCamp") return cut("meadow", 255, "back", true);
+    if (to === "vMap") return cut("trail", 390, "walk");
+    if (to === "vPath" || from === "vMap") return cut("trail", 295, "back", true);
+    if (from === "vCover") return cut("breeze", 510, "breeze");
+    if (to === "vHub") return cut("breeze", 365, "home", true);
+    return cut("focus", 235, "tab");
   }
   return { route };
 })();
@@ -1586,7 +1733,7 @@ const Mixer = (/* 创建音频管理器。参数：无。返回：音频接口�
 })();
 // An action may close a sheet, commit a result and switch pages in one click.
 // Choose just one cue. Background loops and later combat events are independent.
-let clickCue = null;
+let clickCue = null, returning = false;
 /** 播放或暂存点击音效。参数：id（音效编号）。返回：直接播放时的Promise，否则为undefined。 */
 function sound(id) {
   if (!clickCue) return Mixer.play(id);
@@ -1640,9 +1787,11 @@ function withClickSound(element, action) {
         : effect
           ? { id: effect, rank: 1.5 }
           : { id: "tap", rank: 0 };
+  returning = /^(返回|取消|合上)/.test(label);
   try {
     action();
   } finally {
+    returning = false;
     const id = clickCue.id;
     clickCue = null;
     if (id) Mixer.play(id);
@@ -1687,8 +1836,8 @@ const mob = (k, h, m = g?.map || 1, variant = false) =>
 const backArt = (key) =>
   `<img class="backArt" alt="" draggable="false" src="art/${key}.webp">`;
 /** 结合用户和系统偏好判断动态效果。参数：无。返回：是否减少动画。 */
-const reduce = () =>
-  db.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+const reduce = () => db.reduced || motionPreference.matches;
 /** 生成地图环境粒子。参数：n（地图编号）。返回：HTML 字符串。 */
 function air(n = g?.map || 1) {
   return `<div aria-hidden="true" class="air weather${n}">${seq(16)
@@ -1699,52 +1848,7 @@ function air(n = g?.map || 1) {
     )
     .join("")}</div>`;
 }
-let lastPage,
-  transitionId = 0;
-const pages = {
-  cover: "vCover",
-  home: "vHub",
-  inn: "vBell",
-  map: "vMap",
-  path: "vMap",
-  book: "vBook",
-  camp: "vCamp",
-  shop: "vShop",
-  event: "vEvent",
-  battle: "vReady",
-  win: "report",
-  fail: "vLoss",
-  end: "vResult",
-  summon: "vIntro",
-  peek: "vWink",
-  walk: "vScene",
-  roll: "vResult",
-};
-const blank = document.createElement("canvas"),
-  leaves = picture("leaves");
-/** 启动页面转场。参数：to（目标页）、force（强制转场选项）。返回：无。 */
-function transition(to, force) {
-  let canvas = $("#transition"),
-    c = canvas.getContext("2d"),
-    id = ++transitionId;
-  const f = force || Flow.route(lastPage, to);
-  lastPage = to;
-  c.clearRect(0, 0, 540, 960);
-  if (f.sound) sound(f.sound);
-  if (!f.ms || reduce()) return;
-  const start = performance.now();
-  /** 绘制当前转场帧。参数：now（时间戳）。返回：无。 */
-  const frame = (now) => {
-    if (id !== transitionId) return;
-    c.clearRect(0, 0, 540, 960);
-    let p = Math.min(1, (now - start) / f.ms);
-    if (p < 1) {
-      TailFX.draw(c, blank, blank, f, p, leaves.naturalWidth ? leaves : null);
-      requestAnimationFrame(frame);
-    }
-  };
-  requestAnimationFrame(frame);
-}
+const leaves = picture("leaves");
 let returnToCamp = false;
 /** 匹配页面配乐。参数：screen（页面标识）。返回：音轨编号。 */
 function musicFor(screen) {
@@ -1769,8 +1873,11 @@ function paint(screen, celebrating = false) {
     $("#toast").className = "";
     $("#toast").textContent = "";
   }
+  const finale = celebrating && mode === "win";
+  const chief = finale && isBoss(g.clear);
+  const to = mode === "battle" && replaying ? "vReplay" : pages[mode];
+  Transition.scene(to, finale ? (chief ? "fireworks" : "victory") : "");
   view.inert = false;
-  layer.innerHTML = "";
   actions = [];
   touch = null;
   view.className = mode;
@@ -1802,24 +1909,6 @@ function paint(screen, celebrating = false) {
   if (mode === "inn") BellStage.rest();
   if (mode === "path") bindRoad();
   if (mode === "map") $(".maplist").scrollTop = mapScrollPosition;
-  if (prev !== mode && !reduce())
-    view.animate(
-      [
-        { opacity: 0.52, transform: "scale(1.025)" },
-        { opacity: 1, transform: "none" },
-      ],
-      { duration: 260, easing: "ease-out" },
-    );
-  const finale = celebrating && mode === "win";
-  const chief = finale && isBoss(g.clear);
-  const effect = finale
-    ? {
-        type: chief ? "fireworks" : "victory",
-        ms: chief ? 4550 : 2350,
-        sound: "",
-      }
-    : null;
-  transition(mode === "battle" && replaying ? "vReplay" : pages[mode], effect);
   Mixer.music(finale ? (chief ? "bossWin" : "victory") : musicFor(mode));
   if (mode === "inn") Mixer.preload(["summon", "special", "latches", "pop"]);
   if (mode === "battle") startArena();
@@ -1885,6 +1974,286 @@ function positioned(html, fn, label, x, y, w, h, cls = "", extra = "") {
 function dismiss(fn = hub) {
   return btn("‹", fn, "goBack", "返回");
 }
+
+
+// ui/transitions.js
+// 每种动效独立洗牌。往返算一次抽取，单程归途也会轮换，刷新页面后重新抽。
+function transitionPicker(random = Math.random) {
+  const decks = new Map(), outbound = new Map();
+  return (type, from, to, back = false) => {
+    const previous = outbound.get(type);
+    if (back && previous && previous.from === to && previous.to === from) {
+      outbound.delete(type);
+      return previous.variant;
+    }
+    if (!decks.has(type)) decks.set(type, shuffledPicker([0, 1, 2], random));
+    const variant = decks.get(type)();
+    if (from && to && !back) outbound.set(type, { from, to, variant });
+    return variant;
+  };
+}
+const nextTransition = transitionPicker();
+
+// 画面和弹层各自只保留一个离场副本。逻辑、动作表和存档仍同步切换，不等待动效。
+const Transition = (() => {
+  const canvas = $("#transition");
+  const context = canvas.getContext("2d");
+  const motion = new Set();
+  let current, sceneFrame, past, oldPanel;
+  const centers = new Map();
+  const soft = "cubic-bezier(.2,.74,.28,1)";
+  const spring = "cubic-bezier(.18,.86,.28,1.15)";
+
+  function play(node, frames, duration, easing = soft, delay = 0) {
+    if (!node?.animate || reduce()) return;
+    const animation = node.animate(frames, { duration, easing, delay, fill: "backwards" });
+    if (!animation) return;
+    motion.add(animation);
+    animation.onfinish = animation.oncancel = () => motion.delete(animation);
+    return animation;
+  }
+
+  // 保留实际的画布、滚动位置和立绘。离场层排在活动节点之后，不参与导航或点击。
+  function archive(host, name) {
+    const box = document.createElement("div");
+    box.className = name;
+    box.inert = true;
+    box.setAttribute("aria-hidden", "true");
+    host.append(box);
+    return box;
+  }
+  function transfer(from, to) {
+    while (from.firstChild) {
+      if (to.moveBefore) to.moveBefore(from.firstChild, null);
+      else to.append(from.firstChild);
+    }
+  }
+  function finishPage() {
+    past?.remove();
+    past = null;
+    view.style.clipPath = "";
+    view.style.opacity = "";
+  }
+  function stopScene() {
+    cancelAnimationFrame(sceneFrame);
+    finishPage();
+    canvas.style.opacity = "";
+    context?.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  function stopPanel() {
+    oldPanel?.remove();
+    oldPanel = null;
+  }
+  function stop() {
+    stopScene();
+    stopPanel();
+    for (const item of motion) item.cancel();
+    motion.clear();
+  }
+
+  // 从点中的地图或铃铛位置展开。返回地图时沿原锚点收拢。
+  function anchor(f) {
+    const middle = [270, 427];
+    if (f.back) return centers.get(f.type) || middle;
+    const source = f.type === "compass" ? view.querySelectorAll(".mapbtn")[trialMap - 1]
+      : f.type === "chime" ? view.querySelector(".bellTarget") : null;
+    if (!source) {
+      centers.delete(f.type);
+      return middle;
+    }
+    const r = source.getBoundingClientRect(), area = view.getBoundingClientRect();
+    if (!area.width || !area.height) return middle;
+    const x = (r.left + r.width / 2 - area.left) * 540 / area.width;
+    const y = (r.top + r.height / 2 - area.top) * 960 / area.height;
+    const center = [x, y];
+    centers.set(f.type, center);
+    return center;
+  }
+  function accent(type) {
+    const lift = { translate: ["0 18px", "0 0"], opacity: [0, 1] };
+    if (type === "prize") play(view.querySelector(".peekBanner"), lift, 265, spring, 55);
+    if (type === "sunrise" || type === "dusk") {
+      play(view.querySelector(".ledger"), lift, 245, soft, 120);
+      if (type === "sunrise")
+        play(view.querySelector(".scoreHeading"), { scale: [1.25, .96, 1], opacity: [0, 1, 1] }, 255, soft, 90);
+    }
+  }
+
+  function scene(to, celebration = "", actorReveal = false) {
+    const from = current;
+    current = to;
+    const lodge = from === to && to === "vHub" ? view.querySelector(".innPainting")?.dataset?.lodge : null;
+    const movingInn = lodge != null && +lodge !== (g?.lodge ?? db.lodge);
+    const f = movingInn ? { type: "breeze", ms: 335 } : Flow.route(from, to);
+    if (f.sound) sound(f.sound);
+    if (!f.ms) return panel("");
+    // 领奖后自动摇铃，两次同步绘制只需一次入场。
+    if (from === "vBell" && to === "vIntro" && past && !layer.firstChild) return;
+    stop();
+    if (actorReveal || reduce() || !view.firstChild || !context) {
+      layer.innerHTML = "";
+      return;
+    }
+
+    // 在第一帧前确定整段样式。跳过演出、同页重绘和减少动态均不消耗候选。
+    const variant = nextTransition(f.type, from, to, f.back);
+    const finale = celebration ? nextTransition(celebration) : 0;
+    const center = anchor(f);
+    past = archive(game, "pastPage" + (f.back ? " returning" : ""));
+    const page = archive(past, view.className);
+    page.id = "pastView";
+    transfer(view, page);
+    transfer(layer, past);
+    const mask = f.back ? past : view;
+    if (!f.back) view.style.opacity = "0";
+    const duration = celebration === "fireworks" ? 3080 : celebration ? 1660 : f.ms;
+    let start;
+    function frame(now) {
+      if (reduce() || document.hidden) return stopScene();
+      if (start == null) {
+        start = now;
+        if (["compass", "chime", "doors", "breeze", "meadow"].includes(f.type)) {
+          const zoom = f.type === "compass" ? 1.12 : 1.045;
+          play(f.back ? view : page, {
+            scale: f.back ? [zoom, 1] : [1, zoom],
+            transformOrigin: Array(2).fill(`${center[0] / 5.4}% ${center[1] / 9.6}%`),
+          }, f.ms);
+        }
+        accent(f.type);
+      }
+      const elapsed = now - start;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      // 木轴、金扣等从画面中间出现的边饰短暂淡入淡出。胜利礼花沿用自己的时长。
+      canvas.style.opacity = elapsed < duration
+        ? String(Math.min(1, elapsed / 48, (duration - elapsed) / 56)) : "";
+      if (elapsed < f.ms) {
+        const t = elapsed / f.ms;
+        TailFX.reveal(context, mask.style, f.type, f.back ? 1 - t : t, center, leaves, variant);
+      } else if (past) finishPage();
+      // 礼花只覆盖新战报，不延长旧战场的生命周期。
+      if (celebration && elapsed < duration)
+        TailFX.celebrate(context, celebration, elapsed / duration, finale);
+      if (elapsed < duration) sceneFrame = requestAnimationFrame(frame);
+    }
+    sceneFrame = requestAnimationFrame(frame);
+  }
+
+  // 弹层用自己的候选组。把本次入场关键帧留给关闭操作，无需从按钮文字推断样式。
+  const entryFrames = new WeakMap();
+  function panelEntry(node, old, sign) {
+    const book = node.matches(".catalog,.storyReader");
+    const type = book ? "booklet" : node.matches(".bountyFolio") ? "bounty"
+      : node.matches(".jobFolio,.profileFolio,.fusionPreview") ? "portrait"
+      : old || node.matches(".folio") ? "sheet" : "popup";
+    const v = nextTransition(type);
+    const turn = keyframes => ({ transform: [keyframes, "none"] });
+    const open = inset => ({ clipPath: [inset, "inset(0 0 0 0)"] });
+    let frames, ms, easing = soft;
+    if (book) {
+      ms = old ? 235 : 315;
+      frames = [
+        turn(`perspective(760px) rotateY(${sign * -24}deg) translateX(${sign * 8}%)`),
+        turn(`translateY(8%) rotate(${sign * 5}deg) scale(.94)`),
+        open(sign > 0 ? "inset(0 98% 0 0)" : "inset(0 0 0 98%)"),
+      ][v];
+      frames.transformOrigin = Array(2).fill(sign < 0 ? "95% 50%" : "5% 50%");
+    } else if (type === "bounty") {
+      ms = 305;
+      frames = [open("inset(0 0 100%)"), open("inset(50% 0 50%)"),
+        turn("translateY(-15%) scale(.91) rotate(-4deg)")][v];
+      if (v === 2) easing = spring;
+    } else if (type === "portrait") {
+      ms = 240;
+      frames = [turn("scale(1.06)"), turn(`translateX(${sign * 12}%)`), open("inset(8% 0 92%)")][v];
+      const figure = node.querySelector(".jobScene,.fusPal");
+      play(figure, [
+        { translate: [`${sign * 14}% 3%`, "0 0"], opacity: [0, 1] },
+        { scale: [.77, 1], rotate: [`${sign * -7}deg`, "0deg"] },
+        { translate: ["0 16%", "0 0"], opacity: [.2, 1] },
+      ][v], 285, spring);
+    } else if (type === "sheet") {
+      ms = 210;
+      frames = [turn(`translateX(${sign * 15}%) scale(.98)`), turn(`translateY(${sign * 10}%)`),
+        turn(`perspective(720px) rotateY(${sign * -18}deg) scale(.95)`)][v];
+    } else {
+      ms = 230;
+      easing = spring;
+      frames = [turn("translateY(6%) scale(.91)"), turn("rotate(-5deg) scale(.84)"),
+        turn("perspective(640px) rotateX(-21deg) translateY(-5%)")][v];
+    }
+    entryFrames.set(node, frames);
+    play(node, frames, ms, easing);
+  }
+
+  // 弹层之间按导航方向切换。合上最后一层时反向播放它的入场动作。
+  function panel(html, cue = "") {
+    if (!html && !layer.innerHTML) return;
+    stopPanel();
+    const old = layer.firstElementChild;
+    const sheet = old?.firstElementChild;
+    if (old && !reduce() && old.animate) {
+      oldPanel = archive(game, "pastPanel");
+      transfer(layer, oldPanel);
+    }
+    layer.innerHTML = html;
+    const veil = layer.firstElementChild;
+    if (reduce() || (!veil && !oldPanel)) return;
+    const next = veil?.firstElementChild;
+    const book = ".catalog,.storyReader";
+    const back = returning || cue === "unleaf";
+    const sign = back ? -1 : 1;
+    const same = next && sheet && next.className === sheet.className &&
+      next.getAttribute("aria-label") === sheet.getAttribute("aria-label");
+    if (same && !next.matches(book)) {
+      // 同一表单内的拖放、选择和刷新不重播入场。仅替换的内容轻移。
+      stopPanel();
+      const content = next.querySelector(".jobScene,.reviewSheet .sheetbody,.formationCards,.grid4");
+      if (entryFrames.has(sheet)) entryFrames.set(next, entryFrames.get(sheet));
+      if (content) shift(content, sign);
+      return;
+    }
+    if (oldPanel) {
+      const departing = oldPanel;
+      // 职业页和技能页共用墨迹滤镜，交叠期间只保留一份同名定义。
+      for (const filter of departing.querySelectorAll("#jobPaint, #jobRough"))
+        if (next?.querySelector("#" + filter.id)) filter.remove();
+      const away = sheet.matches(book)
+        ? `perspective(650px) rotateY(${sign * 16}deg) translateX(${-sign * 9}%)`
+        : next ? `translateX(${-sign * 9}%) scale(.97)` : "translateY(4%) scale(.94)";
+      const ms = next ? 160 : 175;
+      const entry = entryFrames.get(sheet);
+      if (entry && !next) {
+        const reverse = Object.fromEntries(Object.entries(entry).map(([k, values]) => [k, values.slice().reverse()]));
+        play(sheet, reverse, ms, "ease-in");
+      } else play(sheet, { transform: ["none", away] }, ms);
+      const fade = play(departing, { opacity: [1, 0] }, ms, "ease-in");
+      if (fade) fade.addEventListener("finish", () => {
+        if (oldPanel === departing) stopPanel();
+      });
+      else stopPanel();
+    }
+    if (!next) return;
+    play(veil, { opacity: [0, 1] }, old ? 135 : 155);
+    panelEntry(next, old, sign);
+  }
+  function shift(node, direction = 1) {
+    if (!node?.animate || reduce()) return;
+    const variation = nextTransition("tab");
+    play(node, [
+      { translate: [`${direction * 12}px 0`, "0 0"], opacity: [.52, 1] },
+      { translate: [`0 ${direction * 9}px`, "0 0"], opacity: [.46, 1] },
+      { scale: [.965, 1], opacity: [.42, 1] },
+    ][variation], 160);
+  }
+  return { scene, panel, shift, stop };
+})();
+
+function syncMotion() {
+  game.classList.toggle("still", !!reduce());
+  if (reduce()) Transition.stop();
+  else if (mode === "home") mountInn();
+}
+motionPreference.addEventListener?.("change", syncMotion);
 
 
 // ui/outlines.js
@@ -2223,6 +2592,7 @@ function campBench(wait, summon) {
     return btn(svg("back"), next < 0 || next > last ? null : () => {
       campPage = next;
       paint();
+      Transition.shift(view.querySelector("#blanket"), step);
     }, step < 0 ? "benchPrev" : "benchNext", step < 0 ? "上一页备战伙伴" : "下一页备战伙伴");
   };
   return `<div class="benchHead">
@@ -2436,8 +2806,6 @@ function detail(p, back = close) {
     nameClass = Array.from(p.name).length > 7 ? "editName longName" : "editName",
     picture = portrait(p),
     refresh = () => detail(p, back);
-  if (!layer.innerHTML && ["p10", "p11"].includes(picture))
-    transition(picture === "p10" ? "rHero" : "wHero");
   const resting = p === g.innGuest;
   const next = resting ? "旅店留座中" : canUp(p)
     ? btn("选择一转", () => promote(p, false, refresh), "paint promoteNow")
@@ -2706,16 +3074,6 @@ function jobPage(p, id, rank, { confirm, refresh, back = null, choose }) {
 
 /** 一转选择路线。合成后直接转职时沿用合成前的撤销快照。 */
 function promote(p, fromFusion = false, back = close, id) {
-  if (!layer.innerHTML)
-    transition(
-      p.base === "W0" && p.s === 3
-        ? "wHero"
-        : p.base === "S0"
-          ? "j2"
-          : p.base === "W0"
-            ? "shield"
-            : "j1",
-    );
   id = id || initialRoute[p.s + p.base[0]] || pathOptions(p)[0];
   const choose = key => promote(p, fromFusion, back, key);
   jobPage(p, id, 1, {
@@ -4660,7 +5018,6 @@ function bounty(code, back) {
       tip +
       "</div>" +
       formation(kind);
-  transition("vBounty");
   modal(
     "悬赏 · " + foe.name + " · " + Omen[code],
     page +
@@ -4679,10 +5036,7 @@ function bounty(code, back) {
         "去整备",
       ) + sceneOutline("M105 735Q106 700 154 700H288Q334 700 335 735Q334 771 293 772H145Q105 770 105 735Z"),
     /* 恢复上页。参数：无。返回：无。 */
-    () => {
-      lastPage = pages[mode];
-      back();
-    },
+    back,
     "folio bountyFolio",
   );
 }
@@ -4734,10 +5088,7 @@ function settingSwitch(key, title) {
     () => {
       db[key] = !enabled();
       layer.querySelector("." + key + "Row").setAttribute("aria-checked", String(enabled()));
-      if (key === "reduced") {
-        game.classList.toggle("still", !!reduce());
-        if (mode === "home" && !reduce()) mountInn();
-      }
+      if (key === "reduced") syncMotion();
       save();
     },
     "settingRow " + key + "Row", title, `role="switch" aria-checked="${enabled()}"`,
@@ -4769,6 +5120,7 @@ function menu() {
       if (mode === "home") {
         view.querySelector(".innPainting").innerHTML = innArtwork(lodge, fair, night);
         mountInn();
+        Transition.shift(view.querySelector(".innPainting"), night ? 1 : -1);
         Mixer.music(musicFor(mode));
       }
       save();
@@ -5737,11 +6089,15 @@ function skillDetail(k, lv, back, t = 1) {
     </section>
     ${pools ? `<div class="skillPools">${pools}</div>` : ""}`;
   }
+  let shown = t;
   function preview(rank) {
     layer.querySelectorAll(".skillRanks button").forEach((button, i) =>
       button.setAttribute("aria-pressed", String(i + 1 === rank)));
     layer.querySelector(".skillFacts").innerHTML = facts(rank);
-    layer.querySelector(".skillNotes").innerHTML = notes(rank);
+    const page = layer.querySelector(".skillNotes");
+    page.innerHTML = notes(rank);
+    if (shown !== rank) Transition.shift(page, Math.sign(rank - shown));
+    shown = rank;
   }
   const ranks = s.texts ? jobs.map((name, i) => {
     const label = stages[i] + ["", " · 30 级", " · 50 级"][i];
@@ -6700,6 +7056,7 @@ const BellStage = (() => {
   }
 
   function play(style, speed, current, reveal) {
+    style = { ...style, curtain: nextTransition("portal") };
     view.innerHTML = scene(style);
     const canvas = $(".bellActor");
     const ctx = canvas?.getContext("2d");
@@ -6709,6 +7066,7 @@ const BellStage = (() => {
     const start = performance.now();
     function frame(now) {
       if (!current() || !canvas.isConnected) return;
+      if (reduce()) return opened ? canvas.remove() : reveal();
       if (document.hidden || !ready()) {
         // 首次加载失败也要揭晓本次已经保存的结果。
         if (!document.hidden && now - start > 1800) return reveal();
@@ -7254,9 +7612,29 @@ const BellStage = (() => {
   }
   // 圆形声波、爪印、菱光、五角星和自上而下的彩带。
 
-  function portal(i, u) {
+  function portal(i, u, curtain) {
     const q = smooth(u);
     c.beginPath();
+    // 给每位摇铃伙伴另配花瓣和斜拉帷幕，只替换揭晓轮廓，保留各自的开窗次序。
+    if (curtain === 1) {
+      for (let n = 0; n < 88; n++) {
+        const theta = n * TAU / 88;
+        const r = q * (715 + 110 * cos((5 + i) * theta));
+        c.lineTo(270 + r * cos(theta + q), 480 + r * sin(theta + q));
+      }
+      c.closePath();
+      return;
+    }
+    if (curtain === 2) {
+      const slope = (i % 2 ? -1 : 1) * (85 + i * 17);
+      const width = q * 444;
+      c.moveTo(270 + slope - width, -4);
+      c.lineTo(270 + slope + width, -4);
+      c.lineTo(270 - slope + width, 964);
+      c.lineTo(270 - slope - width, 964);
+      c.closePath();
+      return;
+    }
     if (i === 0) {
       c.arc(407, 397, 770 * q, 0, TAU);
     }
@@ -7342,20 +7720,28 @@ const BellStage = (() => {
     if (u > 0) {
       if (u < 1) {
         c.save();
-        portal(i, u);
+        portal(i, u, sel.curtain);
         c.globalCompositeOperation = "destination-out";
         c.fillStyle = "#000";
         c.fill();
         c.restore();
         c.save();
-        portal(i, u);
-        c.shadowBlur = 18;
-        c.shadowColor = '#ffab21';
-        c.strokeStyle = i === 3 ? '#ebbaff' : '#ffdf65';
-        c.lineWidth = 14;
+        portal(i, u, sel.curtain);
+        // 沿不同伙伴的揭窗轮廓绣一条金边，针脚随铃声向前跑。
+        c.lineJoin = "round";
+        c.strokeStyle = i === 3 ? "#603f87" : "#995023";
+        c.lineWidth = 21;
         c.stroke();
-        c.lineWidth = 6;
-        c.strokeStyle = '#ffffdd';
+        c.strokeStyle = i === 3 ? "#e0acff" : "#ffc557";
+        c.lineWidth = 17;
+        c.stroke();
+        c.lineWidth = 8;
+        c.strokeStyle = "#fff4bb";
+        c.stroke();
+        c.setLineDash([9, 12]);
+        c.lineDashOffset = -u * 112;
+        c.lineWidth = 4;
+        c.strokeStyle = "#fff";
         c.stroke();
         c.restore();
       }
@@ -7521,9 +7907,7 @@ function ring(bonus = false) {
   memorize();
   save();
   anim = 1;
-  view.className = "sequence";
   view.inert = false;
-  layer.innerHTML = "";
   const style = reduce() ? null : nextBellMotion;
   if (style) nextBellMotion = pickBellMotion();
   const speed = style ? 1 : 0.025;
@@ -7545,7 +7929,9 @@ function ring(bonus = false) {
       gate = setTimeout(openWindows, 220);
       return;
     }
-    transition("vWink", { ms: 0, sound: "latches" });
+    // 正常演出由伙伴画布自身揭窗。画布不可用时仍有独立的铃光揭幕。
+    Transition.scene("vWink", "", !!canvas);
+    view.className = "sequence";
     const beats = windowBeats(speed, Math.random, canvas ? style : null);
     view.innerHTML =
       backArt("windows") +
@@ -7569,12 +7955,14 @@ function ring(bonus = false) {
   function shake() {
     if (!current()) return;
     if (!style) return openWindows();
-    transition("vIntro", { ms: 0 });
+    Transition.scene("vIntro");
+    view.className = "sequence";
     BellStage.play(style, speed, current, openWindows);
   }
   if (special) {
+    Transition.scene("vSpecial");
+    view.className = "sequence";
     view.innerHTML = specialTitle();
-    transition("vSpecial");
     gate = setTimeout(shake, style ? 1610 : 950);
   } else shake();
 }
@@ -11592,6 +11980,7 @@ function startArena() {
   const plan = BattleCamera.scout(b, stop, !!activeClip);
   const opened = performance.now();
   let last = opened, lastSave = b.t, frozen = false, settled = false, cheers;
+  let staged = false;
   let reel, timeline, elapsed = 0, tick = b.t, speed, style, cueIndex = 0;
 
   // 副本只提供取景和时机。正式战斗及重放仍由原来的 step 逐步推进。
@@ -11631,8 +12020,16 @@ function startArena() {
       if (!reel) return again();
     }
     if (!timeline) {
-      if ((!calm && now < opened + 600) ||
-          (now < opened + 1900 && renderer.assets.some(i => !i.complete))) return again();
+      if (now < opened + 1900 && renderer.assets.some(i => !i.complete)) return again();
+      // 战旗掠过时先画就位的队伍，不启动模拟、音效或镜头时钟。
+      if (!calm && now < opened + 600) {
+        if (!staged) {
+          const rate = activeClip?.speed ?? db.speed;
+          renderer.paint(tick, BattleCamera.frameLens(reel, tick, 0, rate, false), rate);
+          staged = true;
+        }
+        return again();
+      }
       delta = 0;
       if (isBoss(g.stage) && !b.t) sound("boss");
     }
@@ -11752,7 +12149,7 @@ function openStory(book, back = close, arrival = false) {
     action, cls, "", "disabled",
   );
   const heading = !storage ? "请保存故事长图" : arrival ? "新故事已入册" : "旅程故事书";
-  layer.innerHTML = `<div class="storyVeil"><section role="dialog" aria-modal="true" aria-label="旅程故事书" class="storyReader">
+  Transition.panel(`<div class="storyVeil"><section role="dialog" aria-modal="true" aria-label="旅程故事书" class="storyReader">
     <header>${svg("flag")}<h2>${heading}</h2><span>${esc(book.date)}</span></header>
     <div class="storyScroll" tabindex="0" aria-label="上下滑动阅读故事">
       <article>${esc(text)}</article>
@@ -11760,7 +12157,7 @@ function openStory(book, back = close, arrival = false) {
     </div>
     <footer>${tool(saveIcon, "保存长图", savePage, "saveStory")}${tool(shareIcon, "分享", sharePage, "shareStory")}
       ${btn(arrival ? "继续召唤" : "合上故事书", back, "closeStory")}</footer>
-  </section></div>`;
+  </section></div>`);
   const reader = $(".storyReader");
   const scroller = reader.querySelector(".storyScroll");
   scroller.focus?.({ preventScroll: true });
@@ -12830,6 +13227,7 @@ game.addEventListener("click", /* 分派点击动作。参数：e。返回：无
 });
 document.addEventListener("visibilitychange", /* 隐藏时暂停存档。参数：无。返回：无。 */ () => {
   if (document.hidden) {
+    Transition.stop();
     if (mode === "battle" && !pause) pauseArena();
     save();
   }

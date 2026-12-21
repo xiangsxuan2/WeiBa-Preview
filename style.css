@@ -76,7 +76,7 @@ body {
     );
   }
 }
-#view,
+:is(#view, #pastView),
 #layer,
 .veil,
 .poster {
@@ -85,13 +85,25 @@ body {
   width: 100%;
   height: 100%;
 }
-#view {
+:is(#view, #pastView) {
   overflow: hidden;
   font-size: clamp(14px, 4cqw, 20px);
   background-position: center;
   background-size: 100% 100%;
-  animation: enter 0.2s ease-out;
 }
+/* 退场画面保留原有布局。正向裁出新页，返回时将旧页沿同一路径收回。 */
+#view { z-index: 1; }
+.pastPage, .pastPanel {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.pastPage.returning { z-index: 2; }
+.pastPanel { z-index: 79; }
+#pastView { z-index: 0; }
 #layer:empty {
   display: none;
 }
@@ -420,7 +432,6 @@ b {
   justify-content: center;
   backdrop-filter: blur(3px);
   padding: 2.5% 0;
-  animation: enter 0.15s ease-out;
 }
 .sheet,
 .paper,
@@ -447,7 +458,6 @@ b {
   flex-direction: column;
   max-height: 95%;
   width: 92%;
-  animation: slide 0.18s ease-out;
 }
 .sheet:before {
   position: absolute;
@@ -819,24 +829,6 @@ b {
     translate: 0 -1.5cqw;
   }
 }
-@keyframes enter {
-  from {
-    opacity: 0.3;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes slide {
-  from {
-    opacity: 0.5;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 @keyframes swing {
   0%,
   40%,
@@ -883,7 +875,7 @@ b {
     height: 100dvh;
     overflow-y: auto;
   }
-  #view {
+  :is(#view, #pastView) {
     height: max(100dvh, 580px);
     width: min(100vw, 340px);
     left: 50%;

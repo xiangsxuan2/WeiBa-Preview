@@ -121,7 +121,7 @@
   display: block;
 }
 #game .folio .backArt,
-#view.event .backArt {
+:is(#view, #pastView).event .backArt {
   animation: none;
   margin: 0;
   max-width: none;
@@ -988,8 +988,8 @@
   }
 }
 /* Anchor the lettering and tap targets to the same non-zooming artwork. */
-#view.home .backArt,
-#view.shop .backArt {
+:is(#view, #pastView).home .backArt,
+:is(#view, #pastView).shop .backArt {
   animation: none;
   object-fit: fill;
 }

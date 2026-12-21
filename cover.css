@@ -1,6 +1,6 @@
 /* 原画与透明按钮位置固定，动画只作用于装饰和环境。 */
-#view.cover .backArt,
-#view.cover .sceneOutline { animation: none; }
+:is(#view, #pastView).cover .backArt,
+:is(#view, #pastView).cover .sceneOutline { animation: none; }
 #game .cover button.coverTouch { scale: 1; }
 .coverMotion, .coverMotion > canvas, .coverMotion span canvas {
   position: absolute;
@@ -33,11 +33,11 @@
 .coverMotion .ringLines canvas { animation: chimeMarks 2.9s ease-out infinite; }
 .coverMotion .startBell canvas { animation: swingChime 3.5s -.45s ease-in-out infinite reverse; }
 .coverMotion .startPaint canvas,
-#view.cover .titleButton span {
+:is(#view, #pastView).cover .titleButton span {
   display: block;
   animation: invitePlayer 3.5s ease-in-out infinite;
 }
-#view.cover .titleButton span { pointer-events: none; }
+:is(#view, #pastView).cover .titleButton span { pointer-events: none; }
 .coverVersion { animation: coverVersionGlow 4s ease-in-out infinite; }
 .coverMotion .audioWave canvas {
   animation: soundRipple 1.85s ease-in-out infinite;

@@ -35,7 +35,7 @@
 .scoreAction {
   font-size: 8.7cqw;
 }
-#view.book .backArt,
+:is(#view, #pastView).book .backArt,
 .win .backArt {
   animation: none;
 }
@@ -85,7 +85,7 @@
 .bookTab:nth-of-type(even) span {
   transform: rotate(1deg);
 }
-#view .bookTab:active {
+:is(#view, #pastView) .bookTab:active {
   background: transparent;
   filter: brightness(0.8);
 }
@@ -111,14 +111,7 @@
   background: url(art/paper.webp) center / 100% 100%;
   box-shadow: none;
   border: 0;
-  animation: turnLeaf 0.23s ease-out;
   transform-origin: 8% 50%;
-}
-@keyframes turnLeaf {
-  from {
-    opacity: 0.5;
-    transform: perspective(140cqw) rotateY(-12deg);
-  }
 }
 .catalog::before,
 .catalog header .arc::before,
@@ -556,7 +549,7 @@
   padding-inline: 1.8cqw;
   font-size: 4.2cqw;
 }
-#view.path:not(:has([data-stage="1"][aria-pressed="true"])) .newJourney {
+:is(#view, #pastView).path:not(:has([data-stage="1"][aria-pressed="true"])) .newJourney {
   display: none;
 }
 .waypoint {
