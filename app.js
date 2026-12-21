@@ -14,11 +14,12 @@ const $ = (q) => document.querySelector(q),
 function albumProgress(saved) {
   return { jobs: [], monsters: [], talents: [], items: [], formations: [], buffs: [], debuffs: [], ...saved };
 }
-/** 创建空白进度，重置时只沿用设备设置。 */
+/** 创建空白进度，可沿用指定的设备设置。 */
 function freshSave(settings = {}) {
   const data = {
     lodge: 0,
     records: {},
+    progress: {},
     found: albumProgress(),
     volume: true,
     fast: false,
@@ -73,7 +74,6 @@ let g = db.g,
   clock = 0,
   runId = 0,
   optGuide = false,
-  draftSeed = "",
   actions = [],
   keep = 0,
   bagPick = null;
@@ -86,8 +86,7 @@ const esc = (v) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 const cache = {};
-let lab = false,
-  replaying = false,
+let replaying = false,
   trialMap = 1,
   trialStage = 1;
 /** 只覆盖本游戏的存档。写入失败时保留原有数据。 */
@@ -101,7 +100,7 @@ function writeSave(data) {
 }
 /** 临时队伍不覆盖完整旅程，单关胜利的通关记录仍随 db 保存。 */
 function save() {
-  if (!lab && !g?.singleStage) db.g = g;
+  if (!g?.singleStage) db.g = g;
   const saved = writeSave(db);
   if (!saved && storage) note("此浏览器无法存档，请保持页面开启");
   storage = saved;
@@ -211,11 +210,11 @@ function topGold() {
 }
 /** 登记已发现条目。参数：group（分类）、id（编号）。返回：无。 */
 function found(group, id) {
-  if (!lab && !db.found[group].includes(id)) db.found[group].push(id);
+  if (!db.found[group].includes(id)) db.found[group].push(id);
 }
 // 在战斗步结束后记录双方真正出现的状态。跳帧、倍速和图标轮播不影响收集。
 function discoverBattle(state) {
-  if (lab || replaying) return;
+  if (replaying) return;
   for (const form of [state.formation, state.enemyFormation])
     if (form) found("formations", form.id);
   for (const unit of state.units)
@@ -224,7 +223,6 @@ function discoverBattle(state) {
 }
 /** 记录伙伴及其解锁内容。参数：p（伙伴）。返回：无。 */
 function discover(p) {
-  if (lab) return;
   found("jobs", p.base);
   found("talents", p.tal);
   if (p.path) {
@@ -244,7 +242,7 @@ function discover(p) {
 }
 /** 同步队伍和道具到图鉴。参数：无。返回：无。 */
 function memorize() {
-  if (g && !lab && !g.singleStage) {
+  if (g && !g.singleStage) {
     g.team.forEach(discover);
     if (g.innGuest) discover(g.innGuest);
     g.items.forEach(/* 登记道具。参数：id。返回：无。 */ (id) => found("items", id));
@@ -1953,7 +1951,7 @@ function innOutline(part, lodge, fair) {
 // 管理操作快照与撤销，检查领奖条件并发放奖励。
 /** 展示召唤概率。参数：sp（是否特殊）、current（是否按当前状态）。返回：无。 */
 function odds(sp = false, current = true) {
-  const lodge = g?.lodge ?? (lab ? chosenLodge : db.lodge);
+  const lodge = g?.lodge ?? db.lodge;
   let w = weights(current && g ? g : { items: [], lodge }, sp, !g?.free);
   modal(
     INNS[lodge],
@@ -2040,15 +2038,13 @@ function explain(r, back = close) {
     back,
   );
 }
-// Do not let a trial impression unlock campaign rewards.
 /** 汇总奖励状态。参数：无。返回：奖励状态对象。 */
 function rewardState() {
-  const obj = lab ? g : db;
-  if (!obj.shortProtection) {
-    if (obj.until > Date.now()) obj.until = Math.max(0, obj.until - 30000);
-    obj.shortProtection = true;
+  if (!db.shortProtection) {
+    if (db.until > Date.now()) db.until = Math.max(0, db.until - 30000);
+    db.shortProtection = true;
   }
-  return obj;
+  return db;
 }
 /** 生成领奖按钮。参数：kind（奖励类型）、title（按钮标题）。返回：HTML 字符串。 */
 function rewardBtn(kind, title) {
@@ -2094,30 +2090,31 @@ function eligible(k) {
   return k === "lucky"
     ? g.lucky && ["inn", "roll"].includes(mode) && !nextRoll(g)
     : k === "retry"
-      ? mode === "fail" && g.retries < 2
+      ? mode === "fail" && !g.singleStage && !finalEndless() && g.retries < 2
       : mode === "end" && !g.ending.doubled;
+}
+/** 战败不改变战前队伍。最后一境的无尽重试不消耗普通旅程的重试次数。 */
+function retryBattle() {
+  if (mode !== "fail" || g.singleStage) return;
+  if (!finalEndless()) g.retries++;
+  g.testFail = false;
+  g.battle = g.replay = g.retreat = null;
+  g.lucky = false;
+  g.undo = null;
+  b = null;
+  visit("camp");
+  note("战前队伍已恢复，可重新布阵");
 }
 /** 再次校验并发放奖励。参数：k（奖励类型）。返回：无。 */
 function give(k) {
   if (!eligible(k)) return;
   close();
   if (k === "lucky") return ring(true);
-  if (k === "retry") {
-    g.retries++;
-    g.phase = "camp";
-    g.testFail = false;
-    g.battle = null;
-    g.lucky = false;
-    g.undo = null;
-    b = null;
-    paint();
-    note("战前队伍已恢复，可重新布阵");
-    return;
-  }
+  if (k === "retry") return retryBattle();
   g.ending.doubled = true;
-  if (!lab) db.leaves += g.ending.base;
-  let record = db.journal.find(/* 查找本次旅程。参数：r。返回：是否匹配。 */ (r) => r.uid === g.uid);
-  if (record && !lab) record.doubled = true;
+  db.leaves += g.ending.base;
+  const record = db.journal.find((r) => r.uid === (g.ending.uid || g.uid));
+  if (record) record.doubled = true;
   paint();
   note("纪念叶已到账");
 }
@@ -2304,7 +2301,7 @@ function teamList() {
 function bag() {
   modal(
     "旅行行囊 · " + g.items.length + " / 8",
-    `<p>${gold(g.gold)}　金币　${g.retries} / 2 次重试已使用</p>` +
+    `<p>${gold(g.gold)}　金币　${finalEndless() ? "无尽模式 · 可无限重试" : g.retries + " / 2 次重试已使用"}</p>` +
       (g.items.length
         ? g.items.map(/* 生成道具说明。参数：n。返回：HTML 字符串。 */ (n) => itemInfo(n)).join("")
         : "<p>行囊还是空的。旅店门口的奇遇和旅行商人能找到道具。</p>") +
@@ -3255,7 +3252,7 @@ function selectItem(id, done, back = close) {
       g.undo = null;
       if (!done(replace, ss[0])) return note("无法放进行囊，请重新选择");
       if (id === 93) g.room = ss;
-      sound(lab && mode !== "shop" ? "pickup" : "coin");
+      sound("coin");
       commit("收下了" + ITEM[id].name);
     }
     if (id === 113 || id === 93)
@@ -3956,6 +3953,27 @@ const uid = () =>
 const seedValue = () => crypto.getRandomValues(new Uint32Array(1))[0];
 /** 组合地图与关卡信息。参数：无。返回：位置标题。 */
 const locationTitle = () => world(g).name + " · " + g.stage + " 关";
+/** 最后一境通关后，正式队伍会一直留在无尽模式，直到玩家确认重置。 */
+function finalEndless() {
+  return g?.map === WORLDS.length - 1 && g.stage > 30 && !g.singleStage && !g.ending;
+}
+// 开局召唤尚未使用时，可以先选地图和旅店，不必结束一支空队伍。
+function awaitingFirstRoll() {
+  return g && !g.ending && !g.team.length && nextRoll(g) === "first";
+}
+/** 新旅程只沿用出发地图和旅店，队伍、留座、道具和召唤均按开局初始化。 */
+function startJourney(map, lodge) {
+  if (g) db.progress[g.map] = 0;
+  db.progress[map] = 0;
+  db.lodge = chosenLodge = lodge;
+  trialMap = map;
+  trialStage = 1;
+  mapScrollPosition = 0;
+  b = null;
+  replaying = false;
+  g = baseGame(seedValue(), false, map, lodge);
+  g.uid = uid();
+}
 /** 生成封面。参数：无。返回：HTML 字符串。 */
 function cover() {
   return (
@@ -3965,14 +3983,21 @@ function cover() {
       "<span>开始冒险</span>",
       /* 恢复旅程或进入大厅。参数：无。返回：无。 */
       () => {
+        // 旧版返回旅店时会清空 g，只剩最近一局的结算记录。
+        const last = db.journal[0];
+        if (!g && last?.base != null && WORLDS[last.map] && db.progress[last.map] == null) {
+          db.progress[last.map] = 0;
+          startJourney(restartMap(last), db.lodge);
+        }
         if (g?.readStory && g.story) return readAtInn();
+        if (g?.atSummit && ["home", "camp"].includes(g.phase) && !nextRoll(g)) return afterSummons();
         if (
           g &&
           (["win", "battle", "fail", "end"].includes(g.phase) ||
             (g.phase === "roll" && !nextRoll(g)))
         )
           paint();
-        else if (g && nextRoll(g)) remindSummons();
+        else if (g && nextRoll(g) && !awaitingFirstRoll()) remindSummons();
         else hub();
       },
       "开始冒险",
@@ -4008,14 +4033,6 @@ function cover() {
     '<span class="coverVersion">v0.35</span>'
   );
 }
-// Enter the hotel first, before committing to a test destination or team.
-/** 打开自由测试大厅。参数：无。返回：无。 */
-function testLobby() {
-  if (!lab) chosenLodge = g?.lodge ?? db.lodge;
-  lab = true;
-  g = null;
-  paint("home");
-}
 /** 提示未用召唤机会。参数：无。返回：是否拦截操作。 */
 function remindSummons() {
   if (!g || !nextRoll(g)) return false;
@@ -4025,7 +4042,7 @@ function remindSummons() {
 /** 地图和选关共用当前旅程模式。 */
 function openMaps() {
   mapScrollPosition = 0;
-  if (!lab || g) chosenLodge = g?.lodge ?? db.lodge;
+  chosenLodge = g?.lodge ?? db.lodge;
   paint("map");
 }
 // 路牌和书封沿用风铃旅店原画的字。裁边避开树叶、铆钉和爪印，色彩矩阵分别提取深色墨迹与金色浮雕。
@@ -4070,7 +4087,7 @@ function innLettering(lodge, fair, night) {
 }
 /** 生成旅店主页。参数：无。返回：HTML 字符串。 */
 function home() {
-  let lodge = g?.lodge ?? (lab ? chosenLodge : db.lodge),
+  let lodge = g?.lodge ?? db.lodge,
     chief = g && bossCode(g),
     fair = chief && g.pending === "shop",
     marks = fair
@@ -4091,16 +4108,10 @@ function home() {
     ) + innOutline(part, lodge, fair);
   /** 打开旅店选择。参数：无。返回：无。 */
   let place = () =>
-    lodgePicker(lab, lodge, /* 选定旅店。参数：i。返回：无。 */ (i) => {
-      if (lab) {
-        chosenLodge = i;
-        if (g) {
-          g.lodge = i;
-          g.undo = null;
-        }
-        sound("meadow");
-        paint("home");
-        return;
+    lodgePicker(lodge, /* 选定旅店。参数：i。返回：无。 */ (i) => {
+      if (awaitingFirstRoll()) {
+        db.lodge = g.lodge = i;
+        return paint("home");
       }
       if (g && remindSummons()) return;
       if (g) {
@@ -4114,7 +4125,7 @@ function home() {
     });
   /** 处理场景空白处操作。参数：无。返回：无。 */
   let blank = () => {
-    if (!remindSummons()) openMaps();
+    if (awaitingFirstRoll() || !remindSummons()) openMaps();
   };
   return (
     `<div class="innPainting" data-lodge="${lodge}" data-market="${fair ? 1 : 0}">` +
@@ -4155,11 +4166,11 @@ function home() {
     ) +
     innOutline("bench", lodge, fair) +
     benchButtons(lodge, fair) +
-    `<div class="hubTop ${!lodge && !fair ? "windTop" : ""}">${arc(svg("back"), lab ? leaveTrial :
+    `<div class="hubTop ${!lodge && !fair ? "windTop" : ""}">${arc(svg("back"),
       /* 返回封面。参数：无。返回：无。 */
-      () => paint("cover"), lab ? "退出测试" : "返回标题")}${g ? btn("第" + g.stage + "关",
+      () => paint("cover"), "返回标题")}${g ? btn((finalEndless() ? "无尽 · " : "") + "第" + g.stage + "关",
         /* 查看情报。参数：无。返回：无。 */
-        () => intel(), "crumb intelLink", locationTitle() + " · 查看敌情") + btn(gold(g.gold), bag, "crumb purse", "查看行囊") : ""}${!lab || g ? btn(lab ? "演练工具" : "自由测试", lab ? trialTools : testLobby, "crumb test") : ""}${arc(lodge || fair ? svg("menu") : "", menu, "菜单")}</div>` +
+        () => intel(), "crumb intelLink", locationTitle() + " · 查看敌情") + btn(gold(g.gold), bag, "crumb purse", "查看行囊") : ""}${arc(lodge || fair ? svg("menu") : "", menu, "菜单")}</div>` +
     (!lodge && !fair
       ? sceneOutline("M415 17L418 10L422 11L427 6H432L434 10L440 10L443 17L440 21L441 26L436 29L432 28L430 33L423 31L422 27L417 27L418 22Z")
       : "") +
@@ -4216,8 +4227,8 @@ function openBell() {
     });
   visit("inn");
 }
-/** 显示旅店列表。参数：all（是否显示全部）、chosen（当前选择）、done（确认回调）、back（返回回调）。返回：无。 */
-function lodgePicker(all, chosen, done, back = close) {
+/** 显示旅店列表。参数：chosen（当前选择）、done（确认回调）、back（返回回调）。返回：无。 */
+function lodgePicker(chosen, done, back = close) {
   let conditions = [
     "常驻",
     "第一境第 10 关",
@@ -4230,7 +4241,7 @@ function lodgePicker(all, chosen, done, back = close) {
     "选择出发旅店",
     stack(
       INNS.map(/* 生成旅店选项。参数：n、i。返回：HTML 字符串。 */ (n, i) => {
-        let ok = all || unlockedInn(db, i);
+        const ok = unlockedInn(db, i);
         return btn(
           art("inn" + i, "17cqw") +
             `<div>${chosen === i ? "✓ " : ""}${n}<small>${!ok ? "解锁 · " + conditions[i] : i ? INN_GROUP[i].map(
@@ -4251,7 +4262,6 @@ function lodgePicker(all, chosen, done, back = close) {
 }
 /** 直接取旅店门口的手绘路牌。沿纵向校平字的基线，保持竖画直立。 */
 function mapTitle() {
-  if (lab) return '<h2 class="crumb">自由测试</h2>';
   const art = db.night ? "windInnNight" : "windInn";
   return `<h2><svg class="departureSign" viewBox="289 244 159 82" preserveAspectRatio="none" role="img">
     <title>出发去冒险</title>
@@ -4268,25 +4278,28 @@ function maps() {
     `<div class="toprow">${btn(svg("back"), hub, "goBack", "返回")}${mapTitle()}</div>` +
     `<article class="page pageMap">${line(
       lite(INNS[chosenLodge] + " ›", /* 打开旅店选择。参数：无。返回：无。 */ () =>
-        lodgePicker(lab, chosenLodge, /* 更新所选旅店。参数：i。返回：无。 */ (i) => {
+        lodgePicker(chosenLodge, /* 更新所选旅店。参数：i。返回：无。 */ (i) => {
           chosenLodge = i;
+          if (awaitingFirstRoll()) db.lodge = g.lodge = i;
           paint("map");
         }),
       ),
-      lite(lab ? "切回旅程" : "自由测试", lab ? leaveTrial : testLobby),
     )}
- ${lab ? "<small>任选一关演练，退出后恢复旅程。</small>" : g ? btn("继续 · " + locationTitle(), resumeJourney) : "<small>通过上一关后解锁下一关，已通关的小关可再次挑战。</small>"}
+ ${g ? btn((awaitingFirstRoll() ? "开局召唤 · " : finalEndless() ? "无尽 · " : "继续 · ") + locationTitle(), resumeJourney) : "<small>通过上一关后解锁下一关，已通关的小关可再次挑战。</small>"}
  <div class="maplist">${WORLDS.slice(1)
    .map(/* 生成地图入口。参数：m、i。返回：HTML 字符串。 */ (m, i) => {
      const open = mapUnlocked(i + 1);
+     const progress = open
+       ? stageProgress(i + 1) + " / 30 关"
+       : pendingUnlock(i + 1) ? "结束无尽后解锁" : "通关上一境解锁";
      return btn(
-       `<span>${i + 1}　${m.name}<small>${open ? (lab ? "任选关卡" : (db.records[i + 1] || 0) + " / 30 关") : "通关上一境解锁"}</small></span>` +
+       `<span>${i + 1}　${m.name}<small>${progress}</small></span>` +
          mob("B3", "13cqw", i + 1),
        open
          ? /* 选定地图。参数：无。返回：无。 */ () => {
              trialMap = i + 1;
              mapScrollPosition = $(".maplist").scrollTop;
-             trialStage = lab ? 1 : journeyStage();
+             trialStage = journeyStage();
              paint("path");
            }
          : null,
@@ -4298,61 +4311,26 @@ function maps() {
    .join("")}</div></article>`
   );
 }
-/** 设置演练随机种子。参数：无。返回：无。 */
-function setTestSeed() {
-  modal(
-    "固定测试编号",
-    '<p>输入 1 到 4294967295 的整数，清空则随机。相同地图、旅店与队伍类型可复现同一场遭遇。</p><input id="rename" type="text" inputmode="numeric" maxlength="10" value="' +
-      draftSeed +
-      '">' +
-      btn("确定", /* 读取种子输入。参数：无。返回：无。 */ () => {
-        let v = $("#rename").value.trim();
-        if (v && (!/^\d+$/.test(v) || +v < 1 || +v > 4294967295))
-          return note("请输入有效测试编号");
-        draftSeed = v;
-        trialSetup();
-      }),
-    trialSetup,
-  );
-}
-/** 按当前模式启动旅程，正式旅程覆盖存档前需确认。 */
-function launch(legend = false, confirmed = false) {
+/** 启动新旅程，覆盖当前存档前需确认。 */
+function launch(confirmed = false) {
   if (routeKind(trialStage) === "locked") return note("请先通过上一关");
-  if (!lab && chosenLodge && !unlockedInn(db, chosenLodge))
+  if (!unlockedInn(db, chosenLodge))
     return note("该旅店尚未解锁");
-  if (!lab && db.g && !confirmed)
+  if (awaitingFirstRoll() && trialMap === g.map && chosenLodge === g.lodge) return openBell();
+  if (db.g && !awaitingFirstRoll() && !confirmed && !finalEndless())
     return ask(
       "开始新旅程",
-      "当前队伍将告别本次旅程，纪念册与解锁进度保留。",
+      "本次旅程将结束，队伍和关卡进度将重置。已解锁的地图、旅店和纪念册会保留。",
       "重新出发",
       /* 确认启动旅程。参数：无。返回：无。 */
-      () => launch(false, true),
+      () => launch(true),
     );
-  if (lab)
-    g = trialGame(
-      trialMap,
-      trialStage,
-      chosenLodge,
-      +draftSeed || seedValue(),
-      legend,
-    );
-  else {
-    db.lodge = chosenLodge;
-    g = baseGame(seedValue(), false, trialMap, chosenLodge);
-    g.phase = "inn";
-  }
-  // Enter a boss trial at the same pre-battle fair as a normal journey.
-  if (lab && isBoss(g.stage)) {
-    g.pending = "shop";
-    g.refresh = 0;
-    shopRoll(g);
-  }
-  g.uid = uid();
-  paint();
+  if (g?.clear >= 30) return settle(true, { map: trialMap, lodge: chosenLodge });
+  startJourney(trialMap, chosenLodge);
+  visit("inn");
 }
-/** 恢复正式旅程的队伍、旅店和地图，丢弃演练现场。 */
+/** 从单关挑战返回标题前恢复旅程。 */
 function restoreJourney() {
-  lab = false;
   g = db.g;
   chosenLodge = g?.lodge ?? db.lodge;
   trialMap = g?.map ?? 1;
@@ -4361,11 +4339,22 @@ function restoreJourney() {
   replaying = false;
   b = null;
 }
-/** 退出演练并恢复旅程。参数：无。返回：无。 */
-function leaveTrial() {
-  restoreJourney();
-  if (g && ["battle", "win", "fail", "end"].includes(g.phase)) paint();
-  else paint("home"); // 只切换画面，保留正式旅程原有阶段。
+/** 最后一境的无尽重置和从选关页另开旅程使用同一个确认框。 */
+function endJourneyButton() {
+  if (!g || g.singleStage || awaitingFirstRoll()) return "";
+  if (finalEndless()) return lite("手动重置旅程", () => settle(true, { back: moreMenu }));
+  return lite("结束本次旅程", () =>
+    ask(
+      "收拾行囊",
+      (pendingUnlock(g.map + 1) && WORLDS[g.map + 1]
+        ? "结束无尽后解锁" + WORLDS[g.map + 1].name + "。"
+        : "本局记录将收入纪念册。") +
+        "队伍和关卡进度将重置，新旅程赠送一次开局召唤。",
+      "结束旅程",
+      () => settle(false),
+      moreMenu,
+    ),
+  );
 }
 /** 冒险设置右上角的更多操作。 */
 function moreMenu() {
@@ -4390,29 +4379,10 @@ function moreMenu() {
           lite("召唤概率", /* 查看概率。参数：无。返回：无。 */ () => odds()),
           lite("纪念册", /* 打开图鉴。参数：无。返回：无。 */ () => paint("book")),
         ) +
-        (lab
-          ? line(
-              btn(
-                g ? "演练工具" : "选择关卡",
-                g ? trialTools : openMaps,
-              ),
-              lite("退出测试", leaveTrial),
-            ) + resetProgressButton(moreMenu)
-          : g && !g.singleStage
-            ? lite("结束本次旅程", /* 确认收队。参数：无。返回：无。 */ () =>
-                ask(
-                  "收拾行囊",
-                  "记录当前经历，结束本局。",
-                  "结束旅程",
-                  /* 结束旅程。参数：无。返回：无。 */
-                  () => settle(false),
-                  moreMenu,
-                ),
-              )
-            : "") +
+        endJourneyButton() +
         line(
           lite("回标题", /* 退出当前模式。参数：无。返回：无。 */ () => {
-            if (lab || g?.singleStage) restoreJourney();
+            if (g?.singleStage) restoreJourney();
             paint("cover");
           }),
           btn("继续", close),
@@ -4428,7 +4398,9 @@ function moreMenu() {
 function howTo() {
   modal(
     "旅人手札",
-    "<p>点路牌选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续，最后一次轻触进入整备。首领关在第三次普通召唤后再送一次特殊召唤。没有连线也能继续。</p><p>点长椅上动物的脸和它们打招呼，点座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按拖动随机天赋和主动或被动技能到上排。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>主动送回旅店才有金币，备战区清空后出发。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。自由测试使用独立队伍。只有确认「重置进度」才会清空正式存档。</p>" +
+    "<p>点路牌选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续，最后一次轻触回到旅店门口。首领关在第三次普通召唤后再送一次特殊召唤。没有连线也能继续。</p><p>点长椅上动物的脸和它们打招呼，点座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按拖动随机天赋和主动或被动技能到上排。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>主动送回旅店才有金币，备战区清空后出发。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
+      "<p>结束旅程会重置队伍和关卡，赠送一次三人开局召唤。打赢第 30 关首领后，可以带原队伍继续无尽，等结束旅程时再解锁下一张地图。</p>" +
+      "<p>最后一张地图通关后自动进入无尽模式。战败或撤退后可在原关卡反复挑战。想从头开始，在「菜单 → 更多」中选择「手动重置旅程」。</p>" +
       "<p>在整备页把备战伙伴拖到「旅店留座」就能让它休息。留座免费，不占上阵位置，也不参加战斗。本次旅程中，点备战席右上角的留座头像即可接回伙伴。接回后还能再留座。</p>" +
       "<p>整备时点「阵型」。至少上阵 5 人后，按动物和基础职业搭配，点亮色阵型即可启用。卡皮巴拉也算一人。只可选一种，扩编后仍可用低人数阵型。换人后不再满足条件会自动解除。</p>" +
       btn("知道了", close),
@@ -4642,7 +4614,7 @@ function innArtwork(lodge, fair, night, preview = false) {
 /** 打开绘本设置页。所有操作都只更新偏好，关闭时回到原来的页面。 */
 function menu() {
   actions.length = keep;
-  const lodge = g?.lodge ?? (lab ? chosenLodge : db.lodge);
+  const lodge = g?.lodge ?? db.lodge;
   const fair = g && bossCode(g) && g.pending === "shop";
   const master = () => layer.querySelector(".soundMaster").setAttribute("aria-pressed", String(db.volume));
   const volume = (music, title) => {
@@ -4727,7 +4699,7 @@ function menu() {
 
 
 // ui/path.js
-// 绘制关卡路线，处理定位、选关和演练设置。
+// 绘制关卡路线，处理定位和选关。
 // The meadow panorama is the original five-stop illustration. All other points
 // are measured on each world's own 440 × 3504 road painting, bottom to top.
 const firstMeadow = [
@@ -4738,20 +4710,27 @@ const firstMeadow = [
   [681, 428],
 ];
 
-/** 各境分别按历史记录开放，首通上一境才可进入下一境。 */
+// 旧档只有历史最高关卡。收队后从零计算本局进度，永久解锁仍看 records。
+function stageProgress(map) {
+  return db.progress[map] ?? db.records[map] ?? 0;
+}
+/** 首通后等整局结算再开放下一境。单关临时队伍也要看原旅程。 */
+function pendingUnlock(map) {
+  const run = db.g;
+  return run?.map === map - 1 && run.firstClear && run.clear >= 30 && !run.ending;
+}
 function mapUnlocked(map) {
-  return lab || map === 1 || db.records[map - 1] >= 30;
+  return !!WORLDS[map] && (map === 1 || (db.records[map - 1] >= 30 && !pendingUnlock(map)));
 }
 /** 默认定位到下一关，通关全境后停在第 30 关。 */
 function journeyStage() {
-  return Math.min(30, (db.records[trialMap] || 0) + 1);
+  return Math.min(30, stageProgress(trialMap) + 1);
 }
 /** 判断关卡入口类型。参数：n（关卡号）。返回：入口类型标识。 */
 function routeKind(n) {
   if (!Number.isInteger(n) || n < 1 || n > 30 || !mapUnlocked(trialMap)) return "locked";
-  if (lab) return "test";
   if (n > journeyStage()) return "locked";
-  if (!g && n === 1) return "new";
+  if (n === 1 && (!g || awaitingFirstRoll())) return "new";
   return g?.map === trialMap && g.stage === n ? "continue" : "single";
 }
 /** 生成关卡说明。参数：n（关卡号）。返回：标签文本。 */
@@ -4771,7 +4750,7 @@ function launchLabel(n) {
 function stageButton(n, [x, y], inset = false) {
   const boss = isBoss(n),
     locked = routeKind(n) === "locked",
-    done = (db.records[trialMap] || 0) >= n;
+    done = stageProgress(trialMap) >= n;
   const left = (100 * x) / (inset ? 941 : 440),
     top = (100 * y) / (inset ? 1672 : 3504);
   const classes = [
@@ -4828,7 +4807,7 @@ function routePage() {
       /* 定位当前关卡。参数：无。返回：无。 */
       () => locateStage(trialStage, true), "selectedStage", "定位已选关卡", 'aria-live="polite"')}
     ${btn(launchLabel(trialStage), startStage, "startStage")}
-    ${!lab && g ? btn("新旅程", () => launch(), "newJourney crumb", "开始新旅程") : ""}
+    ${g && !awaitingFirstRoll() ? btn("新旅程", () => launch(), "newJourney crumb", "开始新旅程") : ""}
   </div>`;
 }
 /** 选中关卡。参数：n（关卡号）。返回：无。 */
@@ -4929,7 +4908,6 @@ function bindRoad() {
 function startStage() {
   const how = routeKind(trialStage);
   if (how === "locked") return note("请先通过上一关");
-  if (how === "test") return trialSetup();
   if (how === "new") return launch();
   if (g && (["battle", "win", "fail", "end"].includes(g.phase) || nextRoll(g)))
     return resumeJourney();
@@ -4976,29 +4954,6 @@ function leaveChallenge() {
   b = null;
   replaying = false;
   paint("path");
-}
-/** 打开演练设置。参数：无。返回：无。 */
-function trialSetup() {
-  if (!lab) return;
-  const n = trialStage,
-    m = WORLDS[trialMap];
-  actions.length = keep;
-  const boss =
-    n % 10 === 0
-      ? enemyCard(trialMap, "B" + n / 10)
-      : isBoss(n)
-        ? "<p>小首领与两位随从</p>"
-        : "";
-  modal(
-    "自由测试",
-    `<h3>${m.name} · ${stageLabel(n)}</h3>${boss}
-    <p>${INNS[chosenLodge]} · 演练使用独立队伍，不会改变旅程进度。</p>` +
-      stack(
-        lite("编号 · " + (draftSeed || "随机"), setTestSeed) +
-          btn("适级队伍", () => launch()) +
-          lite("满编三转", () => launch(true)),
-      ),
-  );
 }
 
 
@@ -5963,7 +5918,6 @@ function partnerPage(s, back) {
 const motifs = ["晨露", "秋叶", "萤火", "星雪"];
 /** 打开纪念册装饰选择。参数：无。返回：无。 */
 function decorate() {
-  if (lab) return note("请退出自由测试后再收藏装饰");
   modal(
     "纪念册装饰",
     `<p>已收集 ${leaf(db.leaves)}　装饰只改变纪念册飘落的花叶。</p>` +
@@ -6004,229 +5958,6 @@ function decorate() {
           })
           .join(""),
       ),
-  );
-}
-
-
-// ui/lab.js
-// 提供演练中的伙伴招募、选择和调整工具。
-/** 只有自由测试可发起重置，确认后退出演练，避免撤销快照恢复旧图鉴。 */
-function resetProgressButton(back) {
-  return btn("重置进度", () => {
-    if (!lab) return;
-    ask(
-      "重置正式进度？",
-      "将退出测试，永久清空此浏览器中的正式旅程、通关与解锁记录、图鉴、纪念册、纪念叶和装饰。声音、速度等设置会保留。此操作无法撤销。",
-      "确认重置",
-      () => {
-        if (!lab) return;
-        const fresh = freshSave(db);
-        if (!writeSave(fresh)) return note("无法写入存档，进度未重置");
-        db = fresh;
-        leaveTrial();
-        note("进度已重置，设置已保留");
-      },
-      back,
-    );
-  }, "light warn");
-}
-/** 显示演练工具面板。参数：无。返回：无。 */
-function trialTools() {
-  if (!lab) return;
-  modal(
-    "演练工具",
-    stack(
-      "<small>只有确认重置才会清空正式进度。</small>" +
-        line(
-          btn("切换关卡", openMaps),
-          lite("退出测试", leaveTrial),
-        ) +
-        line(
-          lite("添加道具", /* 打开道具列表。参数：无。返回：无。 */ () =>
-            selectLab(
-              "道具",
-              seq(120).map(/* 读取道具编号。参数：i。返回：从1开始的道具序号。 */ (i) => i + 1),
-              itemInfo,
-              /* 选择测试道具。参数：n。返回：无。 */
-              (n) => selectItem(n, /* 获取测试道具。参数：rep、s。返回：是否获得。 */ (rep, s) => acquire(g, n, rep, s)),
-            ),
-          ),
-          lite("添加伙伴", /* 打开招募。参数：无。返回：无。 */ () => trialRecruit()),
-        ) +
-        line(
-          lite("指定奇遇", /* 打开奇遇列表。参数：无。返回：无。 */ () =>
-            selectLab(
-              "奇遇",
-              seq(10),
-              /* 读取奇遇说明。参数：n（编号）。返回：说明文本。 */
-              (n) => world(g).events[n][0],
-              /* 设置奇遇。参数：n。返回：无。 */
-              (n) => {
-                g.events = [];
-                prepareEvent(g);
-                g.event = n;
-                g.events = [n];
-                visit("event");
-              },
-            ),
-          ),
-          lite("旅行商人", /* 增加金币。参数：无。返回：无。 */ () => {
-            g.gold += 100;
-            g.refresh = 0;
-            g.pending = "shop";
-            shopRoll(g);
-            visit("shop");
-          }),
-        ) +
-        line(
-          lite("三次摇铃", /* 调整召唤队列。参数：无。返回：无。 */ () => {
-            g.round = [];
-            g.left = 3;
-            g.wins = 0;
-            g.spHit = false;
-            g.firstRare = false;
-            g.lucky = false;
-            g.free = false;
-            g.special = false;
-            visit("inn");
-          }),
-          lite("特殊召唤", /* 调整召唤队列。参数：无。返回：无。 */ () => {
-            g.round = [];
-            g.lucky = g.free = g.spHit = false;
-            g.special = true;
-            g.left = 0;
-            visit("inn");
-          }),
-        ) +
-        resetProgressButton(trialTools) +
-        "<h4>调整职业、技能、等级或天赋</h4>" +
-        roster(g.team, trialHero),
-    ),
-  );
-}
-/** 打开演练选项列表。参数：name（标题）、arr（候选数组）、describe（描述函数）、pickOne（选择回调）、back（返回回调）。返回：无。 */
-function selectLab(name, arr, describe, pickOne, back = trialTools) {
-  modal(
-    name,
-    stack(
-      arr.map(
-        /* 生成候选按钮。参数：k。返回：HTML 字符串。 */
-        (k) => btn(describe(k),
-          /* 提交选择。参数：无。返回：无。 */
-          () => pickOne(k), "option")).join(""),
-    ),
-    back,
-  );
-}
-/** 打开演练招募面板。参数：无。返回：无。 */
-function trialRecruit() {
-  let jobs = POOL.flatMap(
-    /* 展开条目。参数：v、s。返回：物种职业列表。 */
-    (v, s) => [...v].map(
-      /* 生成伙伴配置。参数：k。返回：物种与职业对象。 */
-      (k) => ({ s, base: k + "0" })));
-  selectLab(
-    "添加伙伴",
-    jobs,
-    /* 生成伙伴头像。参数：p。返回：HTML 字符串。 */
-    (p) => hero(p, "13cqw") + SPEC[p.s] + " · " + SK[p.base].job,
-    /* 创建伙伴。参数：p。返回：无。 */
-    (p) => {
-      makeHero(g, p.s, 4, 10, p.base, "演练招募");
-      g.undo = null;
-      visit("camp");
-    },
-  );
-}
-/** 编辑演练伙伴。参数：p（伙伴）。返回：无。 */
-function trialHero(p) {
-  /** 应用伙伴修改并更新显示。参数：fn（修改回调）。返回：无。 */
-  const apply = (fn) => {
-    if (lab) {
-      g.undo = null;
-      fn();
-      visit("camp");
-    }
-  };
-  modal(
-    esc(p.name) + " · " + role(p),
-    stack(
-      line(
-        ...[1, 10, 30, 50, 100].map(/* 生成等级按钮。参数：l。返回：HTML 字符串。 */ (l) =>
-          btn(
-            "Lv." + l,
-            /* 应用等级。参数：无。返回：无。 */
-            () =>
-              apply(/* 修改等级。参数：无。返回：无。 */ () => {
-                p.lv = l;
-                if (l < 10) {
-                  p.path = null;
-                  p.skills = [{ id: p.base, lv: 1 }];
-                }
-              }),
-            "mini",
-          ),
-        ),
-      ) +
-        line(
-          ...pathOptions(p).map(/* 生成路线按钮。参数：k。返回：HTML 字符串。 */ (k) =>
-            lite(SK[k].job, /* 应用路线。参数：无。返回：无。 */ () =>
-              apply(/* 重设职业。参数：无。返回：无。 */ () => {
-                p.path = null;
-                p.lv = Math.max(10, p.lv);
-                p.skills = [{ id: p.base, lv: 1 }];
-                advance(p, k);
-              }),
-            ),
-          ),
-        ) +
-        line(
-          lite("加技能", /* 选择技能。参数：无。返回：无。 */ () =>
-            selectLab(
-              "学习技能",
-              Object.keys(SK).flatMap(/* 展开条目。参数：k。返回：主被动编号。 */ (k) =>
-                SK[k].passive ? [k, k + "p"] : [k],
-              ),
-              /* 生成技能图标。参数：k。返回：HTML 字符串。 */
-              (k) =>
-                skillArt(k, "12cqw") +
-                (SK[k].type.startsWith("主动") ? "主动 · " : "被动 · ") +
-                SK[k].name,
-              /* 应用技能。参数：k。返回：无。 */
-              (k) =>
-                apply(/* 调整品质和技能。参数：无。返回：无。 */ () => {
-                  p.q = 4;
-                  if (k === passiveId(p)) {
-                    p.passiveLv = 5;
-                    return;
-                  }
-                  let s = p.skills.find(/* 查找同名技能。参数：x。返回：是否匹配。 */ (x) => x.id === k);
-                  if (s) s.lv = 5;
-                  else {
-                    if (p.skills.length === 5) p.skills.pop();
-                    p.skills.push({ id: k, lv: 5 });
-                  }
-                }),
-            ),
-          ),
-          lite("清空继承",
-            /* 应用技能调整。参数：无。返回：无。 */
-            () => apply(
-              /* 修改技能栏。参数：无。返回：赋入值。 */
-              () => (p.skills.length = 1))),
-        ) +
-        lite("选择天赋", /* 选择天赋。参数：无。返回：无。 */ () =>
-          selectLab(
-            "天赋",
-            seq(103).map(/* 读取天赋编号。参数：i。返回：从1开始的天赋序号。 */ (i) => i + 1),
-            /* 读取天赋说明。参数：n（编号）。返回：说明文本。 */
-            (n) => TAL[n].name + " · " + TAL[n].desc,
-            /* 应用天赋。参数：n。返回：无。 */
-            (n) => apply(/* 写入天赋。参数：无。返回：赋入值。 */ () => (p.tal = n)),
-          ),
-        ),
-    ),
-    trialTools,
   );
 }
 
@@ -6841,7 +6572,7 @@ function inn() {
     ) +
     `<div class="rollBar"><h3>${title}</h3>${r ? btn("摇铃召唤",
       /* 执行召唤。参数：无。返回：无。 */
-      () => ring()) : g.lucky ? rewardBtn("lucky", "保底召唤") : btn("进入整备", afterSummons)}${line(
+      () => ring()) : g.lucky ? rewardBtn("lucky", "保底召唤") : btn("回到旅店", afterSummons)}${line(
       lite("召唤概率", /* 查看对应概率。参数：无。返回：无。 */ () => odds(r === "boss")),
       lite(
         g.board ? "上次结果" : "回到旅店",
@@ -7109,8 +6840,8 @@ function drawResult() {
           ? "下一次召唤 · 余 " + g.left + " 次"
           : g.farewell
             ? "旅途留念"
-            : "进入整备";
-  /** 动画结束后继续召唤或进入整备。参数：无。返回：无。 */
+            : "回到旅店";
+  /** 动画结束后继续召唤或回到旅店。参数：无。返回：无。 */
   function advanceBoard() {
     if (mode !== "roll" || g.board !== r || anim) return;
     if (again) ring();
@@ -7136,7 +6867,7 @@ function drawResult() {
           )
           .join("　")
     : g.lucky
-      ? "整备时可选保底召唤"
+      ? "回到旅店后仍可保底召唤"
       : "风铃轻响，等下一位伙伴";
   return (
     backArt("windows") +
@@ -10635,16 +10366,13 @@ function endFight(cheers) {
   if (b.result === "win") {
     if (win(g, b.units)) {
       celebrate = true;
-      if (!lab) {
-        if (g.stage === 30) g.firstClear = !(db.records[g.map] >= 30);
-        // 单关没有整局结算，首次通关全境时直接记入首通奖励。
-        if (g.singleStage && g.firstClear) db.leaves += 4;
-        db.records[g.map] = Math.max(
-          db.records[g.map] || 0,
-          Math.min(g.stage, 30),
-        );
-        db.best = Math.max(db.best, g.stage);
-      }
+      if (g.stage === 30) g.firstClear = !(db.records[g.map] >= 30);
+      // 单关没有整局结算，首次通关全境时直接记入首通奖励。
+      if (g.singleStage && g.firstClear) db.leaves += 4;
+      const cleared = Math.min(g.stage, 30);
+      db.progress[g.map] = Math.max(stageProgress(g.map), cleared);
+      db.records[g.map] = Math.max(db.records[g.map] || 0, cleared);
+      db.best = Math.max(db.best, g.stage);
       memorize();
     }
   } else {
@@ -10725,6 +10453,7 @@ function pauseArena() {
                   "确认撤退",
                   g.singleStage
                     ? "撤退将结束本次单关挑战，不会影响原旅程和通关记录。"
+                    : finalEndless() ? "撤退后保留队伍和无尽进度，可以重新整备，再战本关。"
                     : "撤退后可以选择重新整备或结束旅程。",
                   "撤退",
                   /* 确认战败。参数：无。返回：无。 */
@@ -10889,7 +10618,7 @@ function startArena() {
 function storyText(book) {
   return [
     "《" + book.title + "》",
-    "尾巴冒险团 · " + WORLDS[book.map].name + (book.trial ? " · 演练" : "") + "　" + book.date,
+    "尾巴冒险团 · " + WORLDS[book.map].name + "　" + book.date,
     book.introduction,
     "终战合照 · " + book.team.map((p) => p.name).join("、"),
     ...book.passages.map((p) => p.text),
@@ -10946,7 +10675,7 @@ function openStory(book, back = close, arrival = false) {
     `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span>${label}</span>`,
     action, cls, "", "disabled",
   );
-  const heading = book.trial ? "旅程故事书 · 演练" : !storage ? "请保存故事长图" : arrival ? "新故事已入册" : "旅程故事书";
+  const heading = !storage ? "请保存故事长图" : arrival ? "新故事已入册" : "旅程故事书";
   layer.innerHTML = `<div class="storyVeil"><section role="dialog" aria-modal="true" aria-label="旅程故事书" class="storyReader">
     <header>${svg("flag")}<h2>${heading}</h2><span>${esc(book.date)}</span></header>
     <div class="storyScroll" tabindex="0" aria-label="上下滑动阅读故事">
@@ -11136,7 +10865,7 @@ async function illustrateStory(canvas, book) {
     spark(x, y, r, "#ffbe37");
   }
   rect(249, 40, 462, 66, 32, ink, "#f4cb77", 4);
-  write("尾巴冒险团  ·  " + (book.trial ? "演练手记" : "旅程故事书"), 480, 74, 35, "#ffedbe", 410);
+  write("尾巴冒险团  ·  旅程故事书", 480, 74, 35, "#ffedbe", 410);
   c.save();
   c.shadowColor = "#57381888";
   c.shadowOffsetY = 5;
@@ -11179,7 +10908,7 @@ async function illustrateStory(canvas, book) {
     const n = i + 1, marker = n === 1 || isBoss(n);
     const r = marker ? 25 : 8;
     oval(x, y, r + 4, r + 4, paper);
-    oval(x, y, r, r, n < book.first && book.trial ? "#826e58" : n === 30 ? rust : ink);
+    oval(x, y, r, r, n === 30 ? rust : ink);
     if (marker) write(String(n), x, y, 32, "white", 44);
   });
   c.restore();
@@ -11233,7 +10962,7 @@ async function illustrateStory(canvas, book) {
   rect(-66, -66, 132, 132, 66, null, "#be5a38", 2);
   oval(0, -12, 25, 16, "#be5a38");
   for (const x of [-30,-10,10,30]) oval(x, -42 + Math.abs(x) * .42, 7, 10, "#be5a38");
-  write(book.trial ? "演练" : "通关", 0, 30, 35, "#be5a38", 98);
+  write("通关", 0, 30, 35, "#be5a38", 98);
   c.restore();
   rect(20, 20, 920, H - 40, 22, null, "#ac733ca6", 3);
 }
@@ -11342,9 +11071,13 @@ function summary() {
     })
     .join("");
   const gift = ok && !g.singleStage && isBoss(g.clear);
+  const retry = !ok && finalEndless();
   const claim = g.singleStage ? "返回选关" : ok && g.stage === 30 && a.result === "win"
-    ? "回旅店看故事" : gift ? "获得特殊召唤" : ok ? "获得召唤机会x3" : "结束旅程";
-  const end = g.singleStage ? leaveChallenge : ok ? finishLevel : () => settle(false);
+    ? "回旅店看故事" : gift ? "获得特殊召唤" : ok ? "获得召唤机会x3" : retry ? "重新整备" : "结束旅程";
+  const end = g.singleStage ? leaveChallenge : ok ? finishLevel : retry ? retryBattle : () => settle(false);
+  const retryInfo = retry
+    ? "<small>无尽模式 · 保留队伍，可在本关继续挑战</small>"
+    : !ok && !g.singleStage && g.retries < 2 ? rewardBtn("retry", "重新整备 · " + (2 - g.retries) + " 次") : "";
   const result = !ok
     ? g.retreat != null ? "已撤退" : a.t >= a.limit ? "时间到了" : "暂时失利"
     : !g.singleStage
@@ -11359,7 +11092,7 @@ function summary() {
       : `<h2 class="loss">${result}</h2>`) +
     `<div class="ledger"><div class="meta">${locationTitle()}　${momentTime(a.t)}</div>
  ${ok ? `<div class="winnings">${result}</div>` : ""}${reviewEntry(a)}
- <div class="levelRow ${team.length > 6 ? (team.length === 9 ? "many nine" : "many") : ""}">${members}</div>${charts(team)}${!ok && !g.singleStage && g.retries < 2 ? rewardBtn("retry", "重新整备 · " + (2 - g.retries) + " 次") : ""}</div>` +
+ <div class="levelRow ${team.length > 6 ? (team.length === 9 ? "many nine" : "many") : ""}">${members}</div>${charts(team)}${retryInfo}</div>` +
     positioned("回放", replay, "回放", 22, 93, 33, 10, "scoreAction") +
     positioned(
       gift ? '<span class="prism">' + claim + "</span>" : claim,
@@ -11390,7 +11123,7 @@ function finishLevel() {
       g.story.date = new Date().toLocaleDateString("zh-CN");
       g.readStory = true;
       delete g.chronicle;
-      if (!lab) archiveJourney();
+      archiveJourney();
     }
   }
   toNext(g);
@@ -11415,17 +11148,23 @@ function continueSummons() {
 /** 处理召唤后的成长与旅程分支。参数：无。返回：无。 */
 function afterSummons() {
   if (!g || nextRoll(g)) return;
-  if (g.farewell) return settle(true);
-  // 进入整备时一并保存已读状态，保底召唤或重新进店不会重复提示。
+  const enterEndless = g.atSummit && finalEndless();
+  if (enterEndless) g.atSummit = false;
+  if (g.farewell && !finalEndless()) return settle(true);
+  // 回到旅店时一并保存已读状态，保底召唤或再次摇铃不会重复提示。
   const slotAdded = g.last?.slotAdded;
   if (slotAdded) delete g.last.slotAdded;
-  visit("camp");
-  if (slotAdded) note("可编入队员最大数量增加1");
+  visit("home");
+  if (enterEndless) note("已进入无尽模式 · 第 31 关");
+  else if (slotAdded) note("可编入队员最大数量增加1");
   if (g.atSummit) {
+    const next = WORLDS[g.map + 1];
+    const destination = g.firstClear ? `解锁「${next.name}」` : `回到「${next.name}」`;
     return modal(
       "抵达终点",
-      `<p>${world(g).name} 已通关。本轮伙伴已加入，可带队继续无尽或结束旅程。</p>` +
-        "<p>进入无尽后，每名敌人额外获得 2 项永久增益。精英、小首领和大首领将分别拥有 3、4、5 项。</p>" +
+      `<p>「${world(g).name}」已通关！</p>` +
+        "<p>继续无尽会保留队伍，从第 31 关出发。每名敌人额外获得 2 项永久增益。</p>" +
+        `<p>结束旅程后${destination}，重置队伍，从第 1 关重新出发，赠送一次开局召唤。</p>` +
         stack(
           btn("继续无尽", /* 处理峰顶选择。参数：无。返回：无。 */ () => {
             g.atSummit = false;
@@ -11433,10 +11172,7 @@ function afterSummons() {
             close();
             showGrowth();
           }) +
-            lite("结束旅程", /* 处理峰顶选择。参数：无。返回：无。 */ () => {
-              g.atSummit = false;
-              settle(true);
-            }),
+            lite("结束旅程", () => settle(true)),
         ),
       null,
     );
@@ -11466,7 +11202,7 @@ function showGrowth() {
           (tier(p) === 3 ? skillOf(p).last : skillOf(p).next) +
           "</small></div></div>",
       )
-      .join("") + btn("继续整备", close),
+      .join("") + btn("回到旅店", close),
   );
 }
 // 第三十关先入册，即使从无尽直接开启新旅程也不丢书。正式收队时更新同一条足迹。
@@ -11488,45 +11224,72 @@ function archiveJourney(base) {
   };
   db.journal = [record, ...db.journal.filter((r) => r.uid !== g.uid)].slice(0, 30);
 }
-/** 保存旅程记录并切换结局。参数：ok（是否成功）。返回：无。 */
-function settle(ok) {
+/** 通关后默认进入下一境。中途收队或手动重置最后一境时，从本境重开。 */
+function restartMap(run) {
+  return run.clear >= 30 && WORLDS[run.map + 1] ? run.map + 1 : run.map;
+}
+/** 最后一境的无尽存档在确认重置之前不发放结算奖励，也不替换队伍。 */
+function settle(ok, { map = restartMap(g), lodge = g.lodge, back = close } = {}) {
   if (g.ending) return paint("end");
-  let base = 2 + Math.floor(g.clear / 5) + (g.firstClear ? 4 : 0) + g.leaf;
-  g.ending = { base, doubled: false, ok: ok || g.clear >= 30 };
-  g.phase = "end";
-  g.undo = null;
-  g.battle = null;
-  g.replay = null;
-  g.farewell = false;
-  if (!lab) {
-    db.leaves += base;
-    memorize();
-    archiveJourney(base);
+  if (g.singleStage || awaitingFirstRoll()) return;
+  if (finalEndless()) {
+    const run = g;
+    return ask(
+      "重置无尽旅程",
+      `当前已到达「${world(g).name}」第 ${g.stage} 关。确认后将重置队伍和进度，从「${WORLDS[map].name}」第 1 关重新出发，赠送一次开局召唤。本局战绩会保留在纪念册中。`,
+      "确认重置",
+      () => {
+        if (g === run) finishJourney(ok, map, lodge);
+      },
+      back,
+    );
   }
-  sound(g.ending.ok ? "clear" : "rest");
-  paint();
+  finishJourney(ok, map, lodge);
+}
+/** 结算页通过旅程编号读取旧队伍，新旅程从保存时就只带一次开局召唤。 */
+function finishJourney(ok, map, lodge) {
+  const complete = g.clear >= 30;
+  const base = 2 + Math.floor(g.clear / 5) + (g.firstClear ? 4 : 0) + g.leaf;
+  if (complete) db.records[g.map] = 30;
+  db.leaves += base;
+  memorize();
+  archiveJourney(base);
+  const result = {
+    uid: g.uid, base, doubled: false, ok: ok || complete,
+    unlocked: complete && g.firstClear && WORLDS[g.map + 1] ? g.map + 1 : null,
+  };
+  startJourney(map, lodge);
+  g.ending = result;
+  sound(result.ok ? "clear" : "rest");
+  visit("end");
+}
+/** 旧存档的结算页仍把已结束的旅程放在 g 中。 */
+function endingRecord() {
+  return g.ending.uid ? db.journal.find((r) => r.uid === g.ending.uid) : g;
 }
 /** 生成旅程结局页。参数：无。返回：HTML 字符串。 */
 function ending() {
-  let r = g.ending;
+  const r = g.ending, run = endingRecord();
+  const team = field(run);
+  const map = r.uid ? g.map : restartMap(run);
+  const unlock = r.unlocked ? `已解锁「${WORLDS[r.unlocked].name}」` : "本局足迹已收入纪念册";
   return (
-    backArt("map" + g.map) +
-    air() +
-    `<article class="page endPage"><h2>${r.ok ? "凯旋归来" : "旅途留念"}</h2><p>${world(g).name} · 走过 ${g.clear} 关</p><div class="parade">${field(
-      g,
-    )
-      .map(/* 生成伙伴头像。参数：p。返回：HTML 字符串。 */ (p) => hero(p, "16cqw"))
+    backArt("map" + run.map) +
+    air(run.map) +
+    `<article class="page endPage"><h2>${r.ok ? "凯旋归来" : "旅途留念"}</h2><p>${world(run).name} · 走过 ${run.clear} 关</p><div class="parade">${team
+      .map((p) => hero(p, team.length > 4 ? "14cqw" : "16cqw"))
       .join("")}</div>
- <p>击败 ${g.kills}　纪念叶 ${leaf(r.base * (r.doubled ? 2 : 1))}</p>${lab ? "<p>演练结束，旅程进度保持不变。</p>" : "<p>故事已收入纪念册。</p>"}
+ <p>击败 ${run.kills}　纪念叶 ${leaf(r.base * (r.doubled ? 2 : 1))}</p>
+ <p>${unlock}<small>${WORLDS[map].name} · 第 1 关 · 开局召唤 ×1</small></p>
  ${stack(
    (!r.doubled ? rewardBtn("double", "双倍纪念叶") : "") +
-     (g.story ? lite("翻开故事书", () => openStory(g.story)) : "") +
-     lite("本局足迹", /* 查看历史记录。参数：无。返回：无。 */ () => historyView(g)) +
-     btn(lab ? "退出测试" : "返回旅店", /* 离开结局页。参数：无。返回：无。 */ () => {
-       if (lab) return leaveTrial();
-       g = null;
-       b = null;
-       hub();
+     (run.story ? lite("翻开故事书", () => openStory(run.story)) : "") +
+     lite("本局足迹", () => historyView(run)) +
+     btn("返回旅店", () => {
+       if (g.ending !== r) return;
+       if (!r.uid) startJourney(map, run.lodge);
+       delete g.ending;
+       visit("home");
      }),
  )}</article>`
   );

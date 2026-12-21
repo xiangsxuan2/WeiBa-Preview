@@ -181,9 +181,6 @@ button:disabled {
 .crumb {
   min-height: 10cqw;
 }
-.test {
-  color: #8a3713;
-}
 .bellTarget.glint {
   font-size: 4.6cqw;
   background: none;
@@ -426,6 +423,9 @@ button:disabled {
   top: 50%;
   translate: 0 -50%;
   padding: 7cqw 5cqw;
+}
+.endPage {
+  padding-block: 5cqw;
 }
 .eventPaper h2 {
   font-size: 6cqw;

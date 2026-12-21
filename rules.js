@@ -421,7 +421,6 @@ function toNext(g) {
 /** 重新抽取商店货物。参数：g（旅程）。返回：无。 */
 function shopRoll(g) {
   const stock = [];
-  // Free trials can visit before clearing the first stage.
   const segment = Math.floor((index30(Math.max(1, g.clear)) - 1) / 10);
   const table = [
     [65, 29, 5, 1],
@@ -1022,7 +1021,7 @@ function makeStory(g) {
   const introduction = first === 1
     ? `旅程始于${world(g).name}。从${INNS[lodge]}出发时，第一场战斗的名单上写着${notes.departure.join("、")}。`
     : `在${world(g).name}，我们打赢了最后一战。回到${INNS[lodge]}，翻开从第 ${first} 关开始的手记。`;
-  return { title, introduction, map, lodge, first, kills, team, passages, scenes, trial: !!g.lab };
+  return { title, introduction, map, lodge, first, kills, team, passages, scenes };
 }
 
 
@@ -1370,7 +1369,7 @@ function firstBoard(g) {
 }
 /** 按优先级检查待用召唤。参数：g（旅程）。返回：下一次召唤类型或空值。 */
 function nextRoll(g) {
-  return g.clear === 0 && !g.lab && g.left
+  return g.clear === 0 && g.left
     ? "first"
     : g.left
       ? "normal"
@@ -1439,8 +1438,7 @@ function roll(g, bonus = false) {
   if (special) {
     g.special = false;
     g.spHit = !!got.length;
-    // An isolated lab draw never creates an ad entitlement. The item draw
-    // after three misses stays available even if the chief draw succeeded.
+    // 三次普通召唤和首领赠礼都落空才有保底，道具补召单独计算。
     g.lucky =
       !g.wins &&
       !g.spHit &&
@@ -1741,22 +1739,15 @@ function triggerEvent(g, right, heroId, itemId, replace) {
 
 
 // core/trial.js
-// 单关挑战和自由测试共用适级队伍，演练工具与额外金币仅供自由测试使用。
-function trialGame(map, n, lodge, seed, legend = false) {
-  const g = stageParty(map, n, lodge, seed, legend, "演练集结");
-  g.lab = true;
-  g.until = 0;
-  g.gold = 100;
-  return g;
-}
-function stageParty(map, n, lodge, seed, legend = false, source = "单关集结") {
+// 没有进行中的旅程时，为已解锁的单关挑战生成适级队伍。
+function stageParty(map, n, lodge, seed) {
   let g = baseGame(seed, false, map, lodge);
   g.stage = n;
   g.clear = n - 1;
   g.phase = "camp";
   g.max = Math.min(8, 3 + Math.floor(g.clear / 5));
   g.left = 0;
-  let lv = legend ? 60 : Math.max(1, 1 + Math.floor(g.clear * 2.35));
+  const lv = Math.max(1, 1 + Math.floor(g.clear * 2.35));
   let builds = [
     [0, "W2"],
     [2, "R1"],
@@ -1768,7 +1759,6 @@ function stageParty(map, n, lodge, seed, legend = false, source = "单关集结"
     [2, "R2"],
     [7, "K1"],
   ];
-  if (legend) g.max = 8;
   let points = [
     [0.48, 0.24],
     [0.2, 0.73],
@@ -1785,17 +1775,16 @@ function stageParty(map, n, lodge, seed, legend = false, source = "单关集结"
       p = makeHero(
         g,
         s,
-        legend ? 4 : Math.min(3, Math.floor(n / 8)),
+        Math.min(3, Math.floor(n / 8)),
         lv,
         k[0] + "0",
-        source,
+        "单关集结",
       );
     p.on = true;
     [p.x, p.y] = points[i];
     if (lv >= 10) advance(p, k);
-    p.skills[0].lv = legend ? 5 : Math.min(4, 1 + Math.floor(g.clear / 10));
+    p.skills[0].lv = Math.min(4, 1 + Math.floor(g.clear / 10));
   }
-  if (!legend)
-    g.items = [55, 56, 57, 58, 59, 60].slice(0, Math.floor(g.clear / 5));
+  g.items = [55, 56, 57, 58, 59, 60].slice(0, Math.floor(g.clear / 5));
   return g;
 }

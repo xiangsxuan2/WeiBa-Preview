@@ -28,17 +28,6 @@
 #game .roll .rollBar > .paint {
   font-size: 5.2cqw;
 }
-#game .testLobby {
-  flex-direction: column;
-  gap: 1.2cqw;
-}
-.testLobby small {
-  border-radius: 1.5em;
-  background: #fff7d9ee;
-  color: #633510;
-  padding: 0.15em 1em;
-  box-shadow: 0 2px 5px #653c1580;
-}
 #game .eventDoor {
   flex-direction: column;
   gap: 0;
@@ -828,7 +817,7 @@
   font-size: 4.1cqw;
 }
 .hubTop .intelLink {
-  max-width: 23cqw;
+  max-width: 40cqw;
   overflow: hidden;
 }
 .home .innName,
