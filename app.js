@@ -1951,6 +1951,34 @@ function innOutline(part, lodge, fair) {
   return sceneOutline(innSigns[part]);
 }
 
+// 转职页的墨迹和选中框。纸框本身来自 story/job。
+const jobInk = `<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <filter id="jobPaint" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".22 .32" numOctaves="2" result="grain"/>
+      <feDisplacementMap in="SourceGraphic" in2="grain" scale="2.4" xChannelSelector="R" yChannelSelector="B" result="brush"/>
+      <feColorMatrix in="grain" values="0 0 0 0 0  0 .48 0 0 .09  0 .3 0 0 .07  0 -3 0 0 2.87"/>
+      <feComposite in2="brush" operator="in"/>
+    </filter>
+    <filter id="jobRough" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".24" numOctaves="2" result="grain"/>
+      <feDisplacementMap in="SourceGraphic" in2="grain" scale="5" xChannelSelector="R" yChannelSelector="B"/>
+    </filter>
+  </defs>
+</svg>`;
+
+const jobCheck = `<svg class="jobCheck" viewBox="0 0 160 160" preserveAspectRatio="none" aria-hidden="true">
+  <g fill="none" stroke="#ff9a00" stroke-linecap="round" stroke-linejoin="round">
+    <g filter="url(#jobRough)">
+      <path stroke-width="5.5" d="M40 5Q4 5 4 38L3 123Q2 157 38 156L127 157Q157 154 157 121L156 36Q157 7 124 5Q89 2 40 5Z"/>
+      <path stroke="#ffbd19" stroke-width="2.5" d="M118 1L34 2Q-1 6 1 46M8 30Q7 91 6 124Q9 154 38 152M19 155Q84 161 132 159Q160 156 160 119L159 42M155 71L153 33Q153 8 122 9"/>
+      <path stroke="#fff3a6" stroke-width="1.8" stroke-dasharray="2 7 4 14" d="M40 4L120 5Q157 5 158 37L157 126Q156 157 121 157H38Q2 157 3 119V38Q3 5 40 4Z"/>
+    </g>
+    <path stroke="white" stroke-width="15" d="M123 7L134 18L155 -9"/>
+    <path stroke-width="9" d="M123 7L134 18L155 -9" filter="url(#jobRough)"/>
+  </g>
+</svg>`;
+
 
 // ui/rewards.js
 // 管理操作快照与撤销，检查领奖条件并发放奖励。
@@ -2002,7 +2030,10 @@ function commit(msg) {
   }
   memorize();
   paint();
-  if (msg) note(msg);
+  // 合成和奇遇的提示等转职页关闭后再显示，避免遮住技能说明。
+  showGrowth(() => {
+    if (msg) note(msg);
+  });
 }
 /** 在快照保护下执行变更。参数：fn（修改回调）、msg（提示文本）。返回：无。 */
 function mutate(fn, msg) {
@@ -2339,7 +2370,7 @@ function detail(p, back = close) {
     transition(picture === "p10" ? "rHero" : "wHero");
   const resting = p === g.innGuest;
   const next = resting ? "旅店留座中" : canUp(p)
-    ? btn("选择一转", () => promote(p, null, refresh), "paint promoteNow")
+    ? btn("选择一转", () => promote(p, false, refresh), "paint promoteNow")
     : rank === 3 ? "已三转" : "下次转职 Lv." + [10, 30, 50][rank];
   const controls = resting
     ? lite("继续休息", back) + btn("接回备战", () => recallCompanion(p))
@@ -2536,39 +2567,76 @@ const initialRoute = {
   "6P": "P2",
   "7K": "K1",
 };
-/** 选择转职场景插图。参数：p（伙伴）、id（路线编号）、title（标题）。返回：HTML 字符串。 */
-function jobPainting(p, id, title) {
-  const key = p.s === 7 && id === "K1" ? "7K" : p.s + id;
-  if (key === "7K")
-    return (
-      '<img class="jobScene original" src="art/story/' +
-      key +
-      '.webp" alt="' +
-      title +
-      '">'
+/** 一转可预览路线，二、三转只标出同一路线的当前阶段。 */
+function jobCards(p, id, rank, choose) {
+  const cards = rank === 1
+    ? pathOptions(p).map(k => ({ key: k, name: SK[k].job, current: k === id }))
+    : [SK[id].job, SK[id].up, SK[id].final].map((name, i) => ({
+        key: i ? id + "-" + (i + 1) : id, name, current: i + 1 === rank,
+      }));
+  const contents = cards.map(({ key, name, current }) => {
+    const cls = "pathCard" + (current ? " chosen" : "");
+    const body = badge(key, "17cqw") +
+      `<span style="--letters:${name.length}">${name}</span>` +
+      (current ? jobCheck : "");
+    if (rank === 1)
+      return btn(body, () => choose(key), cls, name, `aria-pressed="${current}"`);
+    return `<div class="${cls}"${current ? ' aria-current="step"' : ""}>${body}</div>`;
+  });
+  return `<div class="pathCards${cards.length === 2 ? " twin" : ""}">${contents.join("")}</div>`;
+}
+
+/** 左栏被动，右栏主动。整栏点按可查看对应阶段的技能详情。 */
+function jobNote(p, id, rank, refresh) {
+  const equipped = skillList(p);
+  const columns = [id + "p", id].map(key => {
+    const skill = SK[key];
+    const passive = key.endsWith("p");
+    const type = passive ? "被动" : "主动";
+    const level = rank === 1 ? (passive ? 1 : p.skills[0].lv) : equipped.find(s => s.id === key)?.lv;
+    const note = !level ? " · 未携带" : level > 1 ? " · 1级效果" : "";
+    const description = type + (level ? " Lv." + level : "") + note + " · " + skill.texts[rank - 1];
+    return btn(
+      `<span class="jobSkillHead">
+        ${skillArt(key, "min(11.5cqw, 6.5cqh)")}
+        <span><em>${type}${note}</em><b style="--letters:${skill.name.length}">${skill.name}</b></span>
+       </span>
+       <span class="jobBrief">${skill.briefs[rank - 1]}</span>`,
+      () => skillDetail(key, level || 1, refresh, rank),
+      "jobEffect",
+      skill.name + " · 查看技能详情",
+      `aria-description="${esc(description)}"`,
     );
-  const head = "RH".includes(p.base[0])
-    ? '<div class="inkHeadline">' + title + "</div>"
-    : '<img class="jobTop" src="art/story/title-' +
-      p.base[0] +
-      '.webp" alt="' +
-      title +
-      '">';
-  return (
-    '<img class="jobScene' +
-    (newLooks.has(id) ? " newLook" : "") +
-    '" src="art/story/' +
-    key +
-    '.webp" alt="' +
-    SPEC[p.s] +
-    " · " +
-    SK[id].job +
-    '">' +
-    head
+  });
+  return `<div class="pathInfo">${columns.join("")}</div>`;
+}
+
+/** 三次转职共用同一张手绘底图、纸框和确认按钮。 */
+function jobPage(p, id, rank, { confirm, refresh, back = null, choose }) {
+  const title = SK[p.base].job + ["", "一转", "二转", "三转"][rank];
+  const key = p.s + id[0];
+  // 初始路线有带标题的整幅原画。其他路线和进阶页把对应立绘放回同一片草地。
+  const original = rank === 1 && initialRoute[key] === id;
+  const form = { ...p, path: id, lv: [0, 10, 30, 50][rank] };
+  const scene = original ? "story/" + key : portrait(form);
+  const painting = (original ? "" : backArt("story/profile")) + backArt("story/job") +
+    `<img class="jobScene${original ? " original" : ""}" src="${artUrl(scene)}" alt="${SPEC[p.s]} · ${role(form)}" draggable="false">` +
+    (original ? "" : jobHeading(p, rank, title));
+  modal(
+    title,
+    painting + jobInk +
+      (rank === 1 ? "" : `<span class="jobOwner" style="--letters:${[...p.name].length + 4}">${esc(p.name)} · Lv.${p.lv}</span>`) +
+      jobCards(p, id, rank, choose) + jobNote(p, id, rank, refresh) +
+      btn("", confirm, "artConfirm", "确认转职") +
+      sceneOutline("M50 738Q55 691 108 692H321L354 700Q375 679 376 710Q402 717 403 744L371 760Q359 778 319 779H102Q53 777 50 738Z"),
+    back,
+    "folio jobFolio" + (rank === 1 ? "" : " growthFolio"),
+    layer.innerHTML ? "tab" : rank === 1 ? "job" : "promote",
   );
 }
-/** 展示转职路线并处理确认。参数：p（伙伴）、done（完成回调）、back（返回回调）、id（选中路线）。返回：无。 */
-function promote(p, done, back = close, id) {
+
+/** 一转选择路线。合成后直接转职时沿用合成前的撤销快照。 */
+function promote(p, fromFusion = false, back = close, id) {
   if (!layer.innerHTML)
     transition(
       p.base === "W0" && p.s === 3
@@ -2579,75 +2647,95 @@ function promote(p, done, back = close, id) {
             ? "shield"
             : "j1",
     );
-  const options = pathOptions(p),
-    key = p.s + p.base[0],
-    preferred = initialRoute[key];
-  id = id || preferred || options[0];
-  const s = SK[id],
-    title = SK[p.base].job + "一转";
-  /** 更新转职选择页。参数：无。返回：无。 */
-  const refresh = () => promote(p, done, back, id);
-  const cards = options
-    .map(/* 生成职业徽章按钮。参数：k。返回：HTML 字符串。 */ (k) =>
-      btn(
-        badge(k, "16cqw") + "<span>" + SK[k].job + "</span>",
-        /* 预览路线。参数：无。返回：无。 */
-        () => promote(p, done, back, k),
-        "pathCard" + (id === k ? " chosen" : ""),
-        SK[k].job,
-        'aria-pressed="' + (k === id) + '"',
-      ),
-    )
-    .join("");
-  const info =
-    '<div class="pathInfo dualPreview">' +
-    [id, id + "p"]
-      .map(/* 生成技能按钮。参数：key、i。返回：HTML 字符串。 */ (key, i) =>
-        btn(
-          skillArt(key, "10cqw") +
-            "<b>" +
-            (i ? "被动" : "主动") +
-            " · " +
-            SK[key].name +
-            "</b>",
-          /* 查看技能详情。参数：无。返回：无。 */
-          () => skillDetail(key, i ? 1 : p.skills[0].lv, refresh, 1),
-          "previewHalf",
-          SK[key].name + " · 查看技能详情",
-        ),
-      )
-      .join("") +
-    "<span>" +
-    s.ai +
-    "</span></div>";
-  modal(
-    title,
-    backArt("story/job") +
-      jobPainting(p, id, title) +
-      '<div class="pathCards' +
-      (options.length === 2 ? " twin" : "") +
-      '">' +
-      cards +
-      "</div>" +
-      info +
-      btn(
-        "",
-        /* 完成转职。参数：无。返回：传入完成回调时返回其结果，否则无。 */
-        () => {
-          if (done) return done(id);
-          if (!canUp(p)) return;
-          snapshot();
-          advance(p, id);
-          sound("promote");
-          commit(p.name + " 成为" + s.job);
-        },
-        "artConfirm",
-        "确认转职",
-      ) + sceneOutline("M50 738Q55 691 108 692H321L354 700Q375 679 376 710Q402 717 403 744L371 760Q359 778 319 779H102Q53 777 50 738Z"),
-    back,
-    "folio jobFolio",
-    layer.innerHTML ? "tab" : "job",
-  );
+  id = id || initialRoute[p.s + p.base[0]] || pathOptions(p)[0];
+  const choose = key => promote(p, fromFusion, back, key);
+  jobPage(p, id, 1, {
+    choose, back, refresh: () => choose(id),
+    confirm() {
+      if (unit(g, p.id) !== p || !canUp(p)) return;
+      if (!fromFusion) snapshot();
+      if (!advance(p, id)) return;
+      queueGrowth(p, 1);
+      sound("promote");
+      commit(tier(p) === 1 ? p.name + " 成为" + SK[id].job : "");
+    },
+  });
+}
+
+/** 一转标题是手绘图。保留职业名和「转」，用原画「一」的笔画拼出二、三。 */
+function jobHeading(p, rank, title) {
+  const job = p.base[0];
+  // 弓箭手、牧师没有独立的一转标题图，分别借用五字和四字的版式。
+  const template = { R: "P", H: "M" }[job] || job;
+  const src = artUrl("story/title-" + template);
+
+  // 标题原画为 810 × 162。按「一」的左右边界裁切，避开相邻字和下划线。
+  const [left, right, height] = { P: [448, 532, 39], K: [465, 539, 33] }[template] || [417, 507, 39];
+  const width = right - left;
+  const stroke = (y, scale) =>
+    `<svg x="${left + width * (1 - scale) / 2}" y="${y}" width="${width * scale}" height="33"
+       viewBox="${left} 64 ${width} ${height}" preserveAspectRatio="none"><use href="#jobLettering"/></svg>`;
+  const numeral = rank === 1 ? stroke(66, 1)
+    : rank === 2 ? stroke(39, .76) + stroke(93, 1)
+      : stroke(23, .83) + stroke(59, .65) + stroke(95, 1);
+  // 没有手绘职业名时，用游戏内的毛笔字体加上纸纹。
+  const name = template === job
+    ? `<use href="#jobLettering" clip-path="url(#jobName)"/>`
+    : `<filter id="jobBrush" color-interpolation-filters="sRGB">
+         <feTurbulence type="fractalNoise" baseFrequency=".10 .15" numOctaves="2" result="grain"/>
+         <feDisplacementMap in="SourceGraphic" in2="grain" scale="6" xChannelSelector="R" yChannelSelector="B" result="edges"/>
+         <feColorMatrix in="grain" values="0 0 0 0 0  0 .54 0 0 .11  0 .4 0 0 .06  0 -4 0 0 3.48"/>
+         <feComposite in2="edges" operator="in"/>
+       </filter>
+       <text x="178" y="119" textLength="${left - 184}" lengthAdjust="spacingAndGlyphs" filter="url(#jobBrush)">${SK[p.base].job}</text>`;
+  return `<svg class="jobTop" viewBox="0 0 810 162" preserveAspectRatio="none" role="img" aria-label="${title}">
+    <defs>
+      <image id="jobLettering" href="${src}" width="810" height="162"/>
+      <clipPath id="jobName"><rect x="165" y="15" width="${left - 165}" height="147"/></clipPath>
+      <clipPath id="jobSuffix"><rect x="${right}" y="15" width="${653 - right}" height="147"/></clipPath>
+      <clipPath id="jobArrow"><rect width="110" height="110"/></clipPath>
+      <clipPath id="jobRays"><path d="M110 48H176V145H110Z M654 37H709V138H654Z"/></clipPath>
+      <filter id="jobGreen" color-interpolation-filters="sRGB">
+        <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -1.8 0 -1.6 1.9 0"/>
+        <feGaussianBlur stdDeviation=".85"/>
+      </filter>
+      <filter id="jobGold" color-interpolation-filters="sRGB">
+        <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 -3 2.45 0"/>
+      </filter>
+    </defs>
+    <use href="#jobLettering" clip-path="url(#jobRays)" filter="url(#jobGold)"/>
+    <g filter="url(#jobGreen)">
+      ${rank === 1 ? '<use href="#jobLettering" clip-path="url(#jobArrow)"/>' : ""}
+      ${name}${numeral}<use href="#jobLettering" clip-path="url(#jobSuffix)"/>
+    </g>
+  </svg>`;
+}
+
+/** 只记录新达成的阶段。一次合成跨过两个门槛时，二转和三转各展示一页。 */
+function queueGrowth(p, before) {
+  for (let rank = Math.max(2, before + 1); rank <= tier(p); rank++)
+    (g.growth ??= []).push({ id: p.id, rank });
+}
+
+/** 逐页确认后才移除记录。查看技能、读档均回到当前页，不再执行转职。 */
+function showGrowth(done) {
+  const entry = g.growth?.[0];
+  if (!entry) return done?.();
+  const p = unit(g, entry.id ?? entry); // 旧版战后成长记录只保存了伙伴编号。
+  function next() {
+    if (g?.growth?.[0] !== entry) return;
+    g.growth.shift();
+    if (!g.growth.length) delete g.growth;
+    save();
+    if (g.growth) return showGrowth(done);
+    close();
+    done?.();
+  }
+  if (!p || tier(p) < (entry.rank ?? 2)) return next();
+  $("#toast").className = "";
+  actions.length = keep;
+  const rank = entry.rank ?? tier(p);
+  jobPage(p, p.path, rank, { confirm: next, refresh: () => showGrowth(done) });
 }
 
 
@@ -3076,7 +3164,7 @@ function fusion(a, c, back = close) {
         unit(g, c.id) !== c
       )
         return;
-      const previous = g.undo;
+      const previous = g.undo, rank = tier(a);
       snapshot();
       if (!merge(g, a.id, c.id, draft)) {
         g.undo = previous;
@@ -3084,18 +3172,13 @@ function fusion(a, c, back = close) {
       }
       finished = true;
       const merged = unit(g, a.id);
+      queueGrowth(merged, rank);
       sound("merge");
       const success = "合成成功 · " + merged.name + " Lv." + merged.lv;
       commit(newTrait
         ? success + "\n双动物天赋 · " + animalTalents(merged).map((s) => RACIAL[s].name).join(" ＋ ")
         : canUp(merged) ? "" : success);
-      if (canUp(merged)) {
-        promote(merged, /* 检查合成后伙伴。参数：id。返回：无。 */ (id) => {
-          if (unit(g, a.id) !== merged || !advance(merged, id)) return;
-          sound("promote");
-          commit(merged.name + " 成为" + role(merged));
-        });
-      }
+      if (canUp(merged)) promote(merged, true);
     }
     modal(
       "合成预览",
@@ -3453,7 +3536,9 @@ function resolveOffer(right, o) {
   /** 处理奇遇赠礼目标。参数：p（伙伴）。返回：无。 */
   function pickGift(p) {
     if (!o.goods) {
+      const before = g.team.map(p => [p, tier(p)]);
       if (triggerEvent(g, right, p?.id)) {
+        for (const [member, rank] of before) queueGrowth(member, rank);
         g.undo = null;
         sound("reward");
         commit("奇遇已记入本局履历");
@@ -4003,6 +4088,10 @@ function cover() {
         }
         if (g?.readStory && g.story) return readAtInn();
         if (g?.atSummit && ["home", "camp"].includes(g.phase) && !nextRoll(g)) return afterSummons();
+        if (g?.growth?.length && ["camp", "home"].includes(g.phase) && !nextRoll(g)) {
+          paint();
+          return showGrowth();
+        }
         if (
           g &&
           (["win", "battle", "fail", "end"].includes(g.phase) ||
@@ -11570,11 +11659,8 @@ function summary() {
 /** 应用胜利进度并启动下一轮召唤。参数：无。返回：无。 */
 function finishLevel() {
   if (g.phase !== "win") return;
-  const upgrades = field(g).filter(
-    /* 筛选转职阶段提升者。参数：p。返回：是否匹配。 */
-    (p) => tier(p) > 1 && tier(p) > tier({ ...p, lv: g.last.levels[p.id] }),
-  );
-  if (upgrades.length) g.growth = upgrades.map(/* 读取伙伴编号。参数：p。返回：队员ID。 */ (p) => p.id);
+  for (const p of field(g))
+    queueGrowth(p, tier({ ...p, lv: g.last.levels[p.id] }));
   if (g.clear === 30 && !g.singleStage) {
     g.atSummit = true;
     if (g.battle?.result === "win") {
@@ -11609,6 +11695,7 @@ function continueSummons() {
 /** 处理召唤后的成长与旅程分支。参数：无。返回：无。 */
 function afterSummons() {
   if (!g || nextRoll(g)) return;
+  if (g.growth?.length) return showGrowth(afterSummons);
   const enterEndless = g.atSummit && finalEndless();
   if (enterEndless) g.atSummit = false;
   if (g.farewell && !finalEndless()) return settle(true);
@@ -11631,40 +11718,12 @@ function afterSummons() {
             g.atSummit = false;
             save();
             close();
-            showGrowth();
           }) +
             lite("结束旅程", () => settle(true)),
         ),
       null,
     );
   }
-  showGrowth();
-}
-/** 展示伙伴成长结果。参数：无。返回：无。 */
-function showGrowth() {
-  const ups = (g.growth || []).map(/* 读取伙伴记录。参数：id。返回：对应队员或undefined。 */ (id) => unit(g, id)).filter(Boolean);
-  if (!ups.length) return;
-  delete g.growth;
-  save();
-  sound("level");
-  modal(
-    "旅途成长",
-    ups
-      .map(
-        /* 生成成长条目。参数：p。返回：HTML字符串。 */
-        (p) =>
-          '<div class="pair">' +
-          hero(p, "19cqw") +
-          "<div>" +
-          sn(p) +
-          " · " +
-          role(p) +
-          "<small>" +
-          (tier(p) === 3 ? skillOf(p).last : skillOf(p).next) +
-          "</small></div></div>",
-      )
-      .join("") + btn("回到旅店", close),
-  );
 }
 // 第三十关先入册，即使从无尽直接开启新旅程也不丢书。正式收队时更新同一条足迹。
 function archiveJourney(base) {

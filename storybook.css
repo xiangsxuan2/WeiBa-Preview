@@ -163,21 +163,11 @@
   height: 11.25%;
   pointer-events: none;
 }
-.jobScene {
-  top: 10.6%;
-  height: 34.7%;
-  object-fit: cover;
-  object-position: 50% 32%;
-  mask-image: linear-gradient(#000 88%, transparent);
-}
 .jobScene.original {
   top: 0;
   height: 44.45%;
   object-fit: fill;
-  mask-image: linear-gradient(#000 96%, transparent);
-}
-.jobTop {
-  mask-image: linear-gradient(#000 92%, transparent);
+  mask-image: linear-gradient(#000 96.2%, transparent 98%);
 }
 .inkHeadline {
   display: grid;
@@ -204,7 +194,7 @@
   letter-spacing: 0.05em;
   rotate: -2deg;
 }
-.profileFolio .jobScene {
+.jobScene:not(.original) {
   top: 12.2%;
   height: 30.7%;
   padding: 0 6%;
@@ -212,6 +202,16 @@
   object-position: center bottom;
   mask-image: none;
   filter: drop-shadow(0 1.2cqw 0.55cqw #58341855);
+}
+.jobTop {
+  height: 10.5%;
+}
+.jobTop text {
+  font: 115px TailBrush, InnSign, serif;
+  fill: #006448;
+  stroke: #006448;
+  stroke-width: 5px;
+  stroke-linejoin: round;
 }
 .palIdentity,
 .palPanels,
@@ -501,6 +501,37 @@
   object-position: 50% 13%;
 }
 
+/* 三个阶段共用 810 × 1440 原画上的职业框、便签与按钮。 */
+#game .jobFolio {
+  font-family: TailBrush, InnSign, KaiTi, serif;
+}
+.jobFolio .backArt + .backArt {
+  mask-image: linear-gradient(transparent 43%, #000 45%);
+}
+.jobFolio .jobScene:not(.original) {
+  top: 10.8%;
+  height: 32.8%;
+  padding: 0 4%;
+}
+.jobOwner {
+  position: absolute;
+  bottom: 56.4%;
+  left: 4%;
+  font-size: min(4.3cqw, 45cqw / var(--letters));
+  line-height: 1.2;
+  color: #563310;
+  white-space: nowrap;
+  isolation: isolate;
+}
+.jobOwner:before {
+  content: "";
+  position: absolute;
+  inset: -8% -9%;
+  z-index: -1;
+  background: #fff8def0;
+  clip-path: polygon(3% 12%, 92% 1%, 98% 15%, 95% 28%, 100% 41%, 96% 66%, 99% 86%, 3% 100%, 6% 80%, 0 66%, 4% 43%, 1% 38%);
+  filter: url(#jobRough);
+}
 .pathCards {
   position: absolute;
   top: 45.15%;
@@ -508,87 +539,108 @@
   left: 4.75%;
   width: 90.5%;
   display: flex;
-  align-items: stretch;
   gap: 1.7%;
 }
 .pathCard {
   position: relative;
   flex: 1;
   min-width: 0;
+  display: flex;
   flex-direction: column;
-  line-height: 1;
+  align-items: center;
+  justify-content: center;
   gap: 0;
-  text-align: center;
+  line-height: 1.1;
   color: #015537;
-  font-size: 6.4cqw;
-  white-space: nowrap;
   border-radius: 21% 17% 19% 17%/23% 24% 19% 20%;
 }
 .pathCard img {
-  max-height: 63%;
+  max-height: 59%;
   max-width: 80%;
   filter: drop-shadow(0.2cqw 0.6cqw 0.35cqw #90551153);
 }
+.pathCard span,
+.pathInfo b {
+  white-space: nowrap;
+  font-weight: 400;
+  color: #005736;
+  filter: url(#jobPaint);
+  -webkit-text-stroke: 0.045em;
+}
 .pathCard span {
-  max-width: 100%;
-  font-size: 6.4cqw;
+  font-size: min(8cqw, 4.5cqh, 25cqw / var(--letters));
 }
-.pathCard.chosen {
-  color: #005337;
-  box-shadow:
-    inset 0 0 0.55cqw 0.55cqw #ffb010,
-    inset 0 0 2cqw 0.7cqw #ffc13e;
-  outline: 0.44cqw dashed #ffa000;
-  outline-offset: -0.52cqw;
-}
-.pathCard.chosen:after {
-  content: "";
+.jobCheck {
   position: absolute;
-  right: 0.6%;
-  top: -3%;
-  border: solid #e98900;
-  border-width: 0 1.35cqw 1.35cqw 0;
-  width: 2.3cqw;
-  height: 4.9cqw;
-  rotate: 39deg;
-  filter: drop-shadow(0 0 0.4cqw white);
+  inset: -1%;
+  width: 102%;
+  height: 102%;
+  overflow: visible;
+  pointer-events: none;
 }
+.growthFolio .chosen ~ .pathCard {
+  opacity: .58;
+}
+/* 吉祥物只有两条路线，取同一张原画的前两个纸框。 */
 .pathCards.twin {
   left: 0;
   width: 100%;
-  padding: 0 7%;
-  gap: 4%;
-  background: linear-gradient(95deg, #ffefc6, #fffaf1 45%, #fff3d7);
-}
-.twin .pathCard {
-  background: #fff9e9 url(art/paper.webp) center/cover;
-  box-shadow: 0 0.4cqw 1cqw #75410066;
-  border: 0.4cqw solid #ca965b;
-}
-.twin .chosen {
-  border: 0.7cqw solid orange;
+  padding: 0 4%;
+  gap: 2%;
+  background: url(art/story/job.webp) 6.67% 54.17% / 160% 600.6%;
 }
 .pathInfo {
   position: absolute;
   left: 5%;
-  top: 65.4%;
-  height: 17.7%;
+  top: 66.25%;
+  height: 16.75%;
   width: 90%;
-  flex-direction: column;
-  gap: 0.27em;
-  font-size: 5.7cqw;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 3.5cqw;
   color: #552d11;
+}
+.pathInfo::before {
+  content: "";
+  position: absolute;
+  inset: 5% auto 4% 50%;
+  border-left: .42cqw dashed #d7974d;
+  rotate: 1deg;
+  filter: url(#jobRough);
+  pointer-events: none;
+}
+.jobEffect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 52% 48%;
+  justify-items: center;
+  gap: 0;
+  padding: 0 1cqw;
+  color: inherit;
   line-height: 1.1;
+  border-radius: 2cqw;
 }
-.pathInfo b {
-  font-size: 8.15cqw;
-  color: #015738;
-  font-weight: 400;
+.jobSkillHead {
+  display: flex;
+  align-items: center;
+  gap: 1.8cqw;
+  white-space: nowrap;
 }
-.pathInfo i {
+.jobSkillHead em {
+  display: block;
+  font-size: min(4cqw, 2.4cqh);
   font-style: normal;
-  color: #e78803;
-  font-size: 1.07em;
+  color: #99501b;
+}
+.jobSkillHead b {
+  display: block;
+  font-size: min(7cqw, 4cqh, 26cqw / var(--letters));
+}
+.jobBrief {
+  font-size: min(4.9cqw, 2.9cqh);
+  text-wrap: balance;
+  line-height: 1.18;
+  -webkit-text-stroke: .028em;
 }
 .fusPal {
   position: absolute;
@@ -1719,41 +1771,6 @@
 .spellArt.jobRank3 {
   outline: 0.78cqw double #efaf24;
   filter: drop-shadow(0 0 0.7cqw #ffdb59);
-}
-.jobScene.newLook {
-  object-fit: contain;
-  object-position: center;
-  padding: 1.25cqw 0 3cqw;
-  background:
-    radial-gradient(ellipse, #fffdcd87, transparent 67%),
-    url(art/map1.webp) center 74% / cover;
-}
-#game .pathInfo.dualPreview {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 54% 45%;
-  align-content: center;
-  gap: 0;
-  font-size: 4.1cqw;
-  padding: 1cqw 1.7cqw;
-  line-height: 1.16;
-  text-align: center;
-}
-.dualPreview > span {
-  grid-column: 1/-1;
-  align-self: center;
-}
-.dualPreview .previewHalf {
-  border-radius: 1.7cqw;
-  padding: 0.8cqw 0.34cqw;
-  align-self: center;
-  background: #fff3d5cc;
-  gap: 1cqw;
-  margin: 0.65cqw;
-}
-.dualPreview .previewHalf b {
-  font-size: 4cqw;
-  letter-spacing: -0.15cqw;
 }
 #game .prism {
   color: transparent;
