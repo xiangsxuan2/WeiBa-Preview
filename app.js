@@ -2377,13 +2377,19 @@ function animalTalentRows(p) {
       <small>${racialText(s, p)}</small></div></div>`
   ).join("");
 }
+// 天赋的独特档用紫色，梦幻档与伙伴的梦幻色共用。
+function talentGrade(id) {
+  const q = TAL[id].q;
+  const color = q === "梦幻" ? 4 : talentTiers.indexOf(q);
+  return `<b class="q${color}">${q}</b>`;
+}
 /** 保留完整的天赋说明和旅程记录，长记录可独立滚动。 */
 function palJournal(p, back) {
   modal(
     "天赋与旅程",
     `<div class="profile">${hero(p, "18cqw")}<div>${sn(p)} · ${role(p)}<small>${SPEC[p.s]}　编号 ${p.id}</small></div></div>
      <h4>动物天赋</h4>${animalTalentRows(p)}
-     <h4>随机天赋</h4><p>${TAL[p.tal].name} · ${TAL[p.tal].desc}</p>
+     <h4>随机天赋 · ${talentGrade(p.tal)}</h4><p>${TAL[p.tal].name} · ${TAL[p.tal].desc}</p>${talentPoolDetails(p.tal)}
      <h4>旅程</h4>${p.log.map(announce).join("")}`,
     back,
   );
@@ -2850,7 +2856,7 @@ function fusion(a, c, back = close) {
         cell.img +
         "</div><p>" +
         cell.desc +
-        "</p>" +
+        "</p>" + talentPoolDetails(cell.tal) +
         btn("返回", again),
       again,
     );
@@ -2864,7 +2870,8 @@ function fusion(a, c, back = close) {
     /** 提取随机天赋信息。参数：who（伙伴）。返回：天赋展示数据。 */
     const random = (who) => ({
       title: TAL[who.tal].name,
-      desc: TAL[who.tal].desc,
+      tal: who.tal,
+      desc: talentGrade(who.tal) + "天赋 · " + TAL[who.tal].desc,
       img: art("t" + who.tal, "100%"),
     });
     const traits = [
@@ -5084,12 +5091,12 @@ const statusSigns = {
   marked: ["群猎", "eye", "其他狼伙伴追击时增伤"],
   airborne: ["击飞", "wing", "被摔到空中"],
   dusk: ["薄暮", "moon", "薄暮光环降低移速"],
-  iron: ["铁脊", "guard", "双防各增加30点"],
+  iron: ["护甲扣", "guard", "双防各增加35点"],
   combo: ["连击", "haste", "攻速提高"],
   immune: ["免疫", "ward", "免疫控制和异常"],
   chorus: ["赞歌", "note", "攻击和双防提高"],
   frenzy: ["狂热", "flame", "直接伤害提高25%"],
-  chase: ["追风", "wind", "攻速和移速各提高25%"],
+  chase: ["顺风", "wind", "攻速和移速各提高30%"],
   horn: ["号角", "note", "攻速提高15%"],
   bondEnd: ["分担", "link", "由伙伴分担直接伤害"],
   evade: ["闪避", "wing", "闪避率增加15个百分点"],
@@ -5108,15 +5115,17 @@ const statusSigns = {
   banner: ["护旗", "flag", "护甲增加15点"],
   lamp: ["长明", "flame", "受到的治疗提高25%"],
   bath: ["云浴", "drop", "受到的伤害降低10%"],
-  wall: ["坚壁", "ward", "受到的伤害降低8%"],
+  wall: ["护身", "ward", (q) => q ? `减伤增加${q}个百分点` : "减少受到的伤害"],
   retinue: ["众志成城", "guard", bossPassives.B2[1]],
   daybreak: ["破晓", "sun", bossPassives.B3[1]],
-  edge: ["长锋", "blade", "攻击提高9%"],
-  feather: ["轻羽", "wing", "攻速提高12%"],
-  stone: ["砾石", "guard", "护甲增加15点"],
-  spring: ["泉水", "plus", "受到的治疗提高18%"],
-  ember: ["火星", "star", "暴击率增加7个百分点"],
-  veil: ["薄雾", "moon", "暂时避开远程单体主动技"],
+  edge: ["磨爪", "blade", (q) => q ? `攻击提高${q}%` : "提高攻击"],
+  feather: ["轻羽", "wing", (q) => q ? `攻速提高${q}%` : "提高攻速"],
+  stone: ["岩衣", "guard", (q) => q ? `护甲和魔抗各增加${q}点` : "提高护甲和魔抗"],
+  spring: ["甘泉", "plus", (q) => q ? `受到的治疗提高${q}%` : "提高受到的治疗量"],
+  ember: ["火星", "star", (q) => q ? `暴击率增加${q}个百分点` : "提高暴击率"],
+  breeze: ["轻步", "wind", (q) => q ? `移速提高${q}%` : "提高移速"],
+  drum: ["鼓点", "note", (q) => q ? `攻速提高${q}%（${q / 4}/6层）` : TAL[112].desc],
+  veil: ["云团", "moon", TAL[96].desc],
   plank: ["铁木", "guard", "前3次直接受击减伤40%"],
   alarm: ["闹钟", "clock", "首次主动技能冷却缩短30%"],
 };
@@ -5134,7 +5143,7 @@ function activeSigns(b, u) {
   if (u.flank) keys.push("flank");
   if (u.marked > b.t && b.units.some((z) => alive(z) && z.id !== u.mark && bonus(z, 3)))
     keys.push("marked");
-  if (u.tal === 96 && b.t < 80 && live(b, false).length > 1) keys.push("veil");
+  if (u.tal === 96 && b.t < veilDuration) keys.push("veil");
   if (!u.enemy) {
     if (b.jobs.some((j) => j.kind === "prayer" && j.v === u.id)) keys.push("prayer");
     if (flags(b, 100) && u.dist < 3 && u.taken < 3) keys.push("plank");
@@ -5172,7 +5181,7 @@ function signIcon(key) {
   return `<svg class="signIcon" viewBox="-5 -5 34 35" aria-hidden="true"><path d="${signShape(key)}" fill="${signBackground(key)}"/>
     <path d="${statusPaths[icon]}" stroke="#fffbe1" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
-function signDescription(key, q, permanent = false) {
+function signDescription(key, q = 0, permanent = false) {
   const describe = statusSigns[key][2];
   return typeof describe === "function" ? describe(statusNumber(q), permanent) : describe;
 }
@@ -5184,17 +5193,22 @@ function poolStrength(id, lv, tier) {
   const d = SK[id.slice(0, 2)].tuning[Math.max(0, tier - 1)];
   return buff(lv) * (id === "H2p" ? d.p : id === "M3" ? d.effect : d.a);
 }
+function signPoolTable(pool, name, q) {
+  return `<details class="signPool">
+    <summary>随机${name} · ${pool.length} 种</summary>
+    <small>每个目标等概率抽取一项，同名取强，等强刷新。以下按当前强度列出效果。</small>
+    ${pool.map((k) => signRow(k, q)).join("")}
+    <small>暴击率上限 75%，闪避率上限 45%，减伤上限 65%。</small></details>`;
+}
+function talentPoolDetails(id) {
+  return id === 119 ? signPoolTable(giftPool, "增益", 20) : "";
+}
 /** 技能说明直接按当前转数和等级展示，不另维护各级数值表。 */
 function poolDetails(id, lv, tier) {
   if (!["K1", "K2", "H2p", "M3"].includes(id)) return "";
   const q = poolStrength(id, lv, tier);
-  const table = (pool, name) => `<details class="signPool">
-    <summary>随机${name} · ${pool.length} 种</summary>
-    <small>每个目标等概率抽取一项，同名取强，等强刷新。以下为当前转数和技能等级的数值。</small>
-    ${pool.map((k) => signRow(k, q)).join("")}
-    <small>暴击率上限 75%，闪避率上限 45%，减伤上限 65%。</small></details>`;
-  return (id === "K2" ? "" : table(giftPool, "增益")) +
-    (id === "K2" || id === "M3" ? table(hexPool, "减益") : "");
+  return (id === "K2" ? "" : signPoolTable(giftPool, "增益", q)) +
+    (id === "K2" || id === "M3" ? signPoolTable(hexPool, "减益", q) : "");
 }
 // 常规状态的数值沿用战场说明。补充典型来源，方便从图标追溯到技能、天赋和道具。
 const signSources = {
@@ -5205,9 +5219,10 @@ const signSources = {
   chill: "霜法师的被动「寒意」", poison: "毒刀的淬毒、敌方战技「毒雾」",
   burn: "焰术师的引燃、敌方战技「火油」", marked: "狼的动物天赋「群猎」",
   airborne: "摔跤手的远掷摔", dusk: "暮雾使的薄暮光环",
-  iron: "铁脊天赋首次抵挡控制后生效，持续 5 秒", combo: "连拳手的疾风三连",
+  iron: TAL[98].name + " · " + TAL[98].desc, combo: "连拳手的疾风三连",
   immune: "清泉阵净化成功后生效，持续 2 秒", chorus: "吟游者的英雄赞歌",
-  frenzy: "「之刃」系列天赋", chase: "追风天赋直接击败敌人后生效，持续 5 秒",
+  frenzy: [62, 65, 80, 89].map((id) => TAL[id].name).join("、"),
+  chase: TAL[100].name + " · " + TAL[100].desc,
   horn: "敌方战技「鼓舞」", stealth: "忍者的遁影", hidden: "潜伏兵种入场后绕至后排",
   shield: "圣骑士的守誓、壁垒阵、铁甲阵和山海阵",
   ambush: "忍者的遁影", flank: "忍者的侧翼疾行", prayer: "圣职者的春潮祷告",
@@ -5216,9 +5231,10 @@ const signSources = {
   banner: "敌方旗手周围 2 格内的友军", retinue: "第二位大首领的被动「众志成城」",
   daybreak: "第三位大首领的被动「破晓」",
   lamp: ITEM[102].name, bath: ITEM[112].name, plank: ITEM[100].name, alarm: ITEM[104].name,
-  veil: TAL[96].desc,
-  ...Object.fromEntries(["wall", "edge", "feather", "stone", "spring", "ember"].map((key, i) =>
-    [key, "「" + TAL[i + 1].name.slice(2) + "」系列天赋，触发时机取决于具体天赋"])),
+  veil: TAL[96].name, drum: TAL[112].name,
+  ...Object.fromEntries(["wall", "edge", "feather", "stone", "spring", "ember", "breeze"].map((key) =>
+    [key, Object.entries(talentBonuses).filter(([, entry]) => entry[1][key])
+      .map(([id]) => TAL[id].name).join("、") + "等天赋，数值随天赋变化。"])),
 };
 function signGuide(key) {
   const harmful = negativeSigns.has(key);
@@ -5241,7 +5257,8 @@ function signGuide(key) {
     <p class="soft">一转　·　状态持续 ${SK[skill].tuning[0].secs} 秒　·　强度 ${q}%</p>
     <p>${signDescription(key, q)}</p>
     <p class="guideNote">实际强度和时长由来源决定。同名效果保留较强的一项，强度相同时刷新持续时间。</p>
-    <h4>随机施加该状态的技能</h4><p>${sources.join("、")}</p>` + permanent + cleanse;
+    <h4>随机施加该状态的技能</h4><p>${sources.join("、")}</p>` +
+    (harmful ? "" : `<h4>随机天赋</h4><p>${TAL[119].name} · ${TAL[119].desc}</p>`) + permanent + cleanse;
 }
 
 /** 暂停时查看所有状态，包括画布上轮换显示的图标。 */
@@ -5257,7 +5274,7 @@ function statusReport(b) {
         const who = enemy ? mob(u.code, "8cqw", b.map, u.variant) : hero(u, "8cqw");
         return `<h4>${who} ${u.elite ? "精英 · " : ""}${esc(u.name)}</h4>` + traits + keys.map((k) => {
           const end = k === "shield" ? Math.max(...u.sh.map((s) => s.end)) :
-            k === "veil" ? 80 : k === "prayer" ? Math.max(...b.jobs.filter((j) =>
+            k === "veil" ? veilDuration : k === "prayer" ? Math.max(...b.jobs.filter((j) =>
               j.kind === "prayer" && j.v === u.id).map((j) => j.at)) : u[k];
           const time = end === PERMANENT ? "<em>永久</em>" :
             end > b.t && (timedSigns.includes(k) || ["shield", "prayer", "veil", "marked"].includes(k))
@@ -5267,7 +5284,9 @@ function statusReport(b) {
             k === "giftRewind" ? "记录生命 " + u.rewindHp :
             k === "giftComet" ? "已走 " + u.cometDistance.toFixed(1) + "/1.5 格" : "";
           const info = progress ? `<span class="signProgress">${progress}<br>${time}</span>` : time;
-          return signRow(k, (u[k + "By"] || 0) * 100, info, end === PERMANENT);
+          const value = k === "drum" ? Math.min(6, u.hits) * 4 :
+            talentBonuses[u.tal]?.[1][k] ?? (u[k + "By"] || 0) * 100;
+          return signRow(k, value, info, end === PERMANENT);
         }).join("");
       }).join("");
     return rows ? "<h3>" + (enemy ? "敌人" : "伙伴") + "</h3>" + rows : "";
@@ -5613,7 +5632,7 @@ const catalogIds = [
   WORLDS.slice(1).flatMap(/* 展开条目。参数：m、i。返回：地图怪物键列表。 */ (m, i) =>
     Object.keys(m.monsters).map(/* 生成怪物复合键。参数：k。返回：地图号与怪物编码的组合。 */ (k) => i + 1 + "/" + k),
   ),
-  seq(103).map(/* 读取天赋编号。参数：i。返回：从1开始的天赋序号。 */ (i) => i + 1),
+  talentPools.flat(),
   jobKeys,
   [...formationIndex.keys()],
   signIds.filter((key) => !negativeSigns.has(key)),
@@ -5624,6 +5643,10 @@ const catalogFilters = {
   3: {
     title: "按地图查看", labels: ["全部地图", ...WORLDS.slice(1).map((world) => world.name)],
     group: (id) => +id.split("/")[0],
+  },
+  4: {
+    title: "按天赋品质查看", labels: ["全部品质", ...talentTiers],
+    group: (id) => talentTiers.indexOf(TAL[id].q) + 1,
   },
   6: {
     title: "按人数查看", labels: ["全部人数", "5人阵", "6人阵", "7人阵", "8人阵"],
@@ -5711,7 +5734,9 @@ function catalogEntry(section, id) {
       /** 生成天赋插图。参数：h（高度）。返回：HTML 字符串。 */
       image = (h) => art("t" + id, h, talent.name);
       caption = talent.q;
-      description = "<h4>天赋效果</h4><p>" + talent.desc + "</p>";
+      const tier = talentTiers.indexOf(talent.q);
+      description = "<h4>天赋效果</h4><p>" + talent.desc + "</p>" + talentPoolDetails(id) +
+        `<p class="guideNote">所有动物都能抽到。新伙伴有${talentWeights[tier]}%的机会获得${talent.q}天赋，该档${talentPools[tier].length}项等概率。</p>`;
       break;
     }
     case 5: {
@@ -5805,8 +5830,8 @@ function catalog(section, index = 0, cue = "", group = 0) {
        ${
          section === 1
            ? "<small>" + caption + " · " + state + "</small>"
-           : section === 3 || section >= 5
-             ? "<small>" + caption + "</small>"
+           : section >= 3
+             ? "<small>" + (section === 4 ? talentGrade(id) : caption) + "</small>"
              : ""
        }
        ${known && section !== 1 ? '<i class="seal">' + svg("check") + "</i>" : ""}`,

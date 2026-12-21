@@ -478,6 +478,12 @@ const unit = (g, id) => g.team.find(/* 查找指定伙伴。参数：p。返回�
   /** 检查对应类型的上阵空位。参数：g（旅程）、p（伙伴）。返回：能否上阵。 */
   capable = (g, p) =>
     p.s === 7 ? !field(g).some(/* 检查卡皮巴拉。参数：a。返回：是否匹配。 */ (a) => a.s === 7) : regular(g).length < g.max;
+// 存档保留原编号。先按档位抽签，再从该档所有编号中等概率抽取，新增项无需连续排列。
+const talentTiers = ["普通", "稀有", "独特", "梦幻"];
+const talentWeights = [65, 27, 7, 1];
+const talentPools = talentTiers.map((tier) =>
+  TAL.flatMap((entry, id) => entry.q === tier ? [id] : []),
+);
 /** 生成伙伴及初始技能。参数：g（旅程）、s（物种）、q（品质）、lv（等级）、job（职业）、source（来源）。返回：伙伴对象。 */
 function makeHero(g, s, q = 0, lv = 1, job = "", source = "摇铃") {
   const taken = (name) => g.innGuest?.name === name || g.team.some((a) => a.name === name);
@@ -489,7 +495,7 @@ function makeHero(g, s, q = 0, lv = 1, job = "", source = "摇铃") {
     name += j;
   }
   let base = job || pick(g, POOL[s], "friend") + "0",
-    t = weighted(g, [65, 27, 7, 1], "friend");
+    t = weighted(g, talentWeights, "friend");
   let p = {
     s,
     id: ++g.no,
@@ -500,7 +506,7 @@ function makeHero(g, s, q = 0, lv = 1, job = "", source = "摇铃") {
     xp: 0,
     base,
     skills: [{ id: base, lv: 1 }],
-    tal: [1, 61, 91, 101][t] + randomInt(g, [60, 30, 10, 3][t], "friend"),
+    tal: pick(g, talentPools[t], "friend"),
     on: false,
     log: ["第" + g.stage + "关 · " + source + "加入"],
     dmg: 0,
