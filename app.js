@@ -4519,7 +4519,7 @@ function waveList(back) {
           /* 生成波次标题和敌人列表。参数：wave、i。返回：HTML字符串。 */
           (wave, i) =>
             `<h4>第 ${i + 1} 波</h4>` +
-            wave.map((k, slot) => enemyCard(g.map, k, enemyTrick(k, seed, i + 1, slot),
+            wave.map((k, slot) => enemyCard(g.map, k, enemyTrick(k, seed, i + 1, slot, wave),
               enemyOpening(g.stage, seed, i + 1, wave, slot)))
               .join(""),
         )
@@ -4537,6 +4537,7 @@ function enemyAbilities(map, code, trick) {
   return '<div class="foeMoves">' +
     (boss ? bossSkills(map, code).map((s) => row("招式", s)).join("") : "") +
     (passive ? row("被动", passive) : "") +
+    (signatureGift[code] ? row("专属", [statusSigns[signatureGift[code]][0], signatureRules[code]]) : "") +
     (!trick ? `<b>随机战技 · ${skills.length} 选 1</b>` : "") +
     skills.map((s) => row(trick ? "本场" : "战技", [s, TRICKS[s]])).join("") +
     "</div>";
@@ -4547,7 +4548,7 @@ function enemyCard(m, k, trick, opening) {
   const gifts = opening?.gifts || [];
   const details = gifts.length ? `<details class="signPool">
     <summary>永久增益 ×${gifts.length} · ${gifts.map((k) => statusSigns[k][0]).join("、")}</summary>
-    ${gifts.map((k) => signRow(k, ENEMY_GIFT_POWER * 100, "", true)).join("")}</details>` : "";
+    ${gifts.map((key) => signRow(key, ENEMY_GIFT_POWER * 100, "", true, k)).join("")}</details>` : "";
   const name = opening?.variant ? e.variant : e.name;
   return `<section class="foeCard"><div class="pair">${mob(k, "17cqw", m, opening?.variant)}<div><b>${opening?.elite ? "精英 · " : ""}${name}</b>
     <small>${role.aim} · ${role.tactic}</small></div></div>${details}<small>${e.desc}</small>
@@ -5163,7 +5164,8 @@ const statusPaths = {
 const statusNumber = (n) => +n.toFixed(2);
 const statusSigns = {
   giftCrane: ["纸鹤", "crane", (q) => "普攻命中后，为生命比例最低的友军送去自身攻击" + q + "%的护盾，持续2秒"],
-  giftMirror: ["镜匣", "mirror", (q, permanent) => "储存直接受击扣血量的" + q + "%，下次普攻命中时" +
+  giftMirror: ["镜匣", "mirror", (q, permanent, enemy) =>
+    (enemy ? "储存直接受击扣血量的" : "储存直接受击时扣血量与护盾实际抵挡伤害之和的") + q + "%，下次普攻命中时" +
     (permanent ? "追加法伤，最多为当前攻击力的" + statusNumber(ENEMY_MIRROR_CAP * 100) + "%，释放后清空" : "全部化为追加法伤")],
   giftRewind: ["回溯", "rewind", (q, permanent) => (permanent ? "每" + GIFT_CYCLE / 20 + "秒重新记录生命，结算时" : "记下当前生命，到期时") + "回复这段时间净损失生命的" + statusNumber(2*q) + "%"],
   giftReach: ["长臂", "reach", (q) => "普攻距离延长" + statusNumber(q/20) + "格，技能范围不变"],
@@ -5227,7 +5229,7 @@ const statusSigns = {
   roarGuard: ["战吼", "guard", (q) => q ? "护甲和魔抗各增加" + q + "点" : "嘲讽被抵抗时，自身双防提高4秒"],
   combo: ["连击", "haste", "攻速提高"],
   immune: ["免疫", "ward", "免疫控制和异常"],
-  chorus: ["赞歌", "note", "攻击和双防提高"],
+  chorus: ["赞歌", "note", "伤害和双防提高，治疗量与护盾量不变"],
   frenzy: ["狂热", "flame", "直接伤害提高25%"],
   chase: ["顺风", "wind", "攻速和移速各提高30%"],
   horn: ["号角", "note", "攻速提高15%"],
@@ -5240,7 +5242,7 @@ const statusSigns = {
   flank: ["侧翼", "wind", "沿侧翼快速接近后排"],
   prayer: ["祈祷", "heart", "每秒回复生命"],
   lucky: ["悠然", "heart", "受到的伤害降低"],
-  oath: ["守誓", "ward", "守誓光环降低承伤"],
+  oath: ["守誓", "ward", "护盾挡下直接攻击后立即反击，光环还会降低其他队友的承伤"],
   judgment: ["裁决", "blade", "裁决光环提高伤害"],
   focus: ["众矢", "guard", "被瞄准时双防提高"],
   sun: ["暖阳", "sun", "暖阳光环提高攻速"],
@@ -5314,13 +5316,32 @@ function signIcon(key) {
   return `<svg class="signIcon" viewBox="-5 -5 34 35" aria-hidden="true"><path d="${signShape(key)}" fill="${signBackground(key)}"/>
     <path d="${statusPaths[icon]}" stroke="#fffbe1" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
-function signDescription(key, q = 0, permanent = false) {
+function signDescription(key, q = 0, permanent = false, enemy = permanent) {
   const describe = statusSigns[key][2];
-  return typeof describe === "function" ? describe(statusNumber(q), permanent) : describe;
+  return typeof describe === "function" ? describe(statusNumber(q), permanent, enemy) : describe;
 }
-function signRow(key, q, duration = "", permanent = false) {
+const signatureRules = {
+  S1: "主动行走每1.5格发射星弹。错开站位，避免奔袭贯穿多人。",
+  S2: "巨盾吸收的直接伤害为镜匣蓄力。尽快击碎巨盾可清空蓄力。",
+  S3: "普攻命中后残影追击。后排需要护卫。",
+  S4: "同伴也能用实际治疗量发射星弹。打断治疗或施加枯萎。",
+  S5: "蒲公英优先传给召来的斥候。尽快清除随从。",
+  B1: "破阵冲锋还会沿途发射至多3颗星弹。前后排错开。",
+  B2: "仅有随从在场时发动合奏。先清随从可同时削弱减伤和追击。",
+  B3: "每5秒回复本周期净损失生命的30%。半血破晓后停止回溯。",
+};
+function signRow(key, q, duration = "", permanent = false, code = "") {
+  let description = signDescription(key, q, permanent, permanent || !!code);
+  if (signatureGift[code] === key && permanent) {
+    if (code === "S2") description = "巨盾吸收直接伤害的15%化为下次普攻追加法伤，最多为自身攻击的75%，巨盾消失时清空";
+    if (code === "B2") description = "施法后攻击最高的随从追击，造成其攻击30%的法伤，独自作战时无效";
+    if (code === "S5") description = "每5秒转赠一项15%随机增益，持续2秒，优先给召来的斥候，其次最近同伴，独自作战时给自己";
+    if (code === "B3") description = signatureRules.B3;
+  }
+  if (code === "E30" && key === "giftMirror" && !permanent)
+    description += "，每次最多为自身攻击的50%";
   return `<div class="signRow">${signIcon(key)}
-    <b style="color:${signTheme(key)[0]}">${statusSigns[key][0]}</b><span>${signDescription(key, q, permanent)}</span>${duration}</div>`;
+    <b style="color:${signTheme(key)[0]}">${statusSigns[key][0]}</b><span>${description}</span>${duration}</div>`;
 }
 function poolStrength(id, lv, tier) {
   const d = SK[id.slice(0, 2)].tuning[Math.max(0, tier - 1)];
@@ -5329,7 +5350,7 @@ function poolStrength(id, lv, tier) {
 function signPoolTable(pool, name, q) {
   return `<details class="signPool">
     <summary>随机${name} · ${pool.length} 种</summary>
-    <small>每个目标等概率抽取一项，同名取强，等强刷新。以下按当前强度列出效果。</small>
+    <small>候选与抽取方式见技能说明。同名取强，等强刷新。以下按当前强度列出效果。</small>
     ${pool.map((k) => signRow(k, q)).join("")}
     <small>暴击率上限 75%，闪避率上限 45%，减伤上限 65%。</small></details>`;
 }
@@ -5340,7 +5361,13 @@ function talentPoolDetails(id) {
 function poolDetails(id, lv, tier) {
   if (!["K1", "K2", "H2p", "M3"].includes(id)) return "";
   const q = poolStrength(id, lv, tier);
-  return (id === "K2" ? "" : signPoolTable(giftPool, "增益", q)) +
+  const tips = {
+    K1: "首份祝福　盾卫与圣骑士系抽镜匣、铁壁或坚韧，牧师和吉祥物系抽蓄能、纸鹤或合奏，法师系抽蓄能、合奏或穿透，其他伙伴抽迅击、会心或留影。",
+    K2: "密集时更容易抽到传导、磁心、焰种，远离同伴时更容易抽到孤岛。对治盾型敌人更容易抽到枯萎。",
+    M3: "全员满血时仅抽镜匣、留影、合奏、强攻或迅击。孤身且无援军的敌人不抽传导、磁心或丧钟。",
+  };
+  return (tips[id] ? "<small>" + tips[id] + "</small>" : "") +
+    (id === "K2" ? "" : signPoolTable(giftPool, "增益", q)) +
     (id === "K2" || id === "M3" ? signPoolTable(hexPool, "减益", q) : "");
 }
 // 常规状态的数值沿用战场说明。补充典型来源，方便从图标追溯到技能、天赋和道具。
@@ -5385,6 +5412,17 @@ function signGuide(key) {
   const skill = harmful ? "K2" : "K1";
   const q = poolStrength(skill, 1, 1);
   const sources = harmful ? [SK.K2.name, SK.M3.name] : [SK.K1.name, SK.H2.passive.name, SK.M3.name];
+  const fixed = {
+    giftRate: "回旋斩", giftMirror: "震地战吼、同心誓、镜卫、巨盾长", giftRewind: "同心誓、终幕首领",
+    giftDrain: "黑暗之剑、双斧手", giftPierce: "贯虹气功波", giftTwins: "春潮祷告、灯塔师",
+    giftBell: "双生圣盾", giftRelay: "英雄赞歌、围攻首领", giftSeed: "驯兽员",
+    giftGuard: "持盾兵", giftCrane: "机修师", giftComet: "奔袭者、冲锋首领",
+    giftTempo: "战鼓手", giftEcho: "号手、夜行客", giftRegen: "游医",
+    hexFlaw: "箭雨、破盾兵", hexHive: "疾风三连", hexLonely: "远掷摔",
+    hexLink: "逐星贯日、闪电剑、引雷师的雷印", hexBlunt: "冰风暴", hexBlind: "遁影",
+    hexWither: "三叶飞刀、毒瓶师", hexFuse: "火焰剑、流星雨、炮手", hexRate: "冰冻剑、霜术士",
+    hexLeash: "缚网手", hexRecoil: "提灯使",
+  }[key];
   const permanent = harmful ? "" :
     `<h4>敌方永久增益</h4><p>${signDescription(key, ENEMY_GIFT_POWER * 100, true)}</p>`;
   return `<h4>效果示例 · ${SK[skill].name} Lv.1</h4>
@@ -5392,6 +5430,7 @@ function signGuide(key) {
     <p>${signDescription(key, q)}</p>
     <p class="guideNote">实际强度和时长由来源决定。同名效果保留较强的一项，强度相同时刷新持续时间。</p>
     <h4>随机施加该状态的技能</h4><p>${sources.join("、")}</p>` +
+    (fixed ? "<h4>指定来源</h4><p>" + fixed + "</p>" : "") +
     (harmful ? "" : `<h4>随机天赋</h4><p>${TAL[119].name} · ${TAL[119].desc}</p>`) + permanent + cleanse;
 }
 
@@ -5411,6 +5450,8 @@ function statusReport(b) {
             k === "veil" ? veilDuration : k === "prayer" ? Math.max(...b.jobs.filter((j) =>
               j.kind === "prayer" && j.v === u.id).map((j) => j.at)) : u[k];
           const time = end === PERMANENT ? "<em>永久</em>" :
+            end === b.limit + 1 && k === "giftGuard" && u.code === "E02" ? "<em>有盾时</em>" :
+            end === b.limit + 1 && k === "giftDrain" && u.code === "E17" ? "<em>半血以下</em>" :
             end > b.t && (timedSigns.includes(k) || ["shield", "prayer", "veil", "marked"].includes(k))
             ? `<em>${(Math.ceil((end - b.t) / 2) / 10).toFixed(1)}秒</em>` : "";
           const progress = k === "giftMirror" ? "待释放 " + Math.floor(mirrorReleasePower(u)) :
@@ -5421,7 +5462,7 @@ function statusReport(b) {
           const value = k === "drum" ? Math.min(6, u.hits) * 4 :
             k === "roarGuard" ? u.roarGuardBy :
             talentBonuses[u.tal]?.[1][k] ?? (u[k + "By"] || 0) * 100;
-          return signRow(k, value, info, end === PERMANENT);
+          return signRow(k, value, info, end === PERMANENT, u.code);
         }).join("");
       }).join("");
     return rows ? "<h3>" + (enemy ? "敌人" : "伙伴") + "</h3>" + rows : "";
@@ -5722,7 +5763,7 @@ function skillDetail(k, lv, back, t = 1) {
       <div class="skillGrowth">
         ${ranks ? "" : "<h3>技能升级</h3>"}
         <p>效果以 Lv.1 为准，同名合并最高 5 级。</p>
-        <p>每级伤害、治疗和护盾量 +15%，增益强度 +8%。</p>
+        <p>每级伤害、治疗和护盾量 +15%，原有增益强度 +8%。指定附加状态的强度固定。</p>
         ${ranks ? "<p>二转、三转仅限本职，继承只取一转效果。</p>" : ""}
       </div>
     </div>` + btn("返回", back, "paint skillBack"),
@@ -12043,7 +12084,7 @@ function battleDetails(u, back = close) {
       row("有效护盾", u.shielding) +
       "</dl>" +
       (d
-        ? "<small>中毒、灼烧和蚀心计入持续伤害。镜匣、焰种等状态触发的伤害，以及易伤、「" + ITEM[106].name + "」和「" + ITEM[133].name + "」带来的额外伤害，计入异常伤害。承伤包含自身护盾抵挡量，有效护盾按实际抵挡量计给施盾者。</small>"
+        ? "<small>中毒、灼烧和蚀心计入持续伤害。守誓反击、镜匣、焰种等状态触发的伤害，以及易伤、「" + ITEM[106].name + "」和「" + ITEM[133].name + "」带来的额外伤害，计入异常伤害。承伤包含自身护盾抵挡量，有效护盾按实际抵挡量计给施盾者。</small>"
         : "<small>旧战报未记录伤害分类和有效护盾，合计仅含有效治疗。</small>"),
     back,
   );

@@ -286,7 +286,9 @@ function enemyVariant(seed, wave, lineup, slot, code = lineup[slot]) {
   return slot !== original;
 }
 // 按遭遇、波次、槽位派生战技。查看敌情不会消耗随机数，也不受上一波战斗耗时影响。
-function enemyTrick(code, seed, wave, slot) {
+function enemyTrick(code, seed, wave, slot, lineup = []) {
+  if (code === "E22" && lineup.includes("E18") && lineup.includes("E08")) return "雷印";
+  if (code === "E27" && (lineup.includes("E09") || lineup.includes("E21"))) return "灯咒";
   const pool = TROOPS[code].pool;
   const state = { r: seed ^ Math.imul(wave, 0x9e3779b1) ^ Math.imul(slot + 1, 0x85ebca6b) };
   return pool[Math.floor(rnd(state, "r") * pool.length)];
@@ -389,6 +391,16 @@ function buildChapter(g, endless = false) {
       waves = seq([1, 2, 2, 3][i % 5]).map(/* 生成单波敌人。参数：无。返回：敌人编码数组。 */ () =>
         group(n, endless ? 4 : 2 + Math.floor(i / 10)),
       );
+    // 每章后段各安排一次协作。沿用原抽取次数、近战首位和每波远程上限。
+    if (!endless && [22, 24, 28].includes(n)) {
+      const front = waves[0][0];
+      if (n === 22) waves[0] = [front, "E18", "E22", "E08"];
+      if (n === 24) waves[0] = [front, "E02", "E25", "E07"];
+      if (n === 28) {
+        waves[0] = [front, "E23", "E27", "E09"];
+        waves[1] = [waves[1][0], "E16", "E21", "E27"];
+      }
+    }
     return { waves, seed: randomInt(g, 0x7fffffff, "enemy") };
   });
 }
