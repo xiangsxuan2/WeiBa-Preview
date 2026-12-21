@@ -984,19 +984,11 @@ b {
 .enemyFormation + #bossBar {
   padding-block: .45cqw;
 }
-#bossBar i {
-  height: 3.8cqw;
+#bossBar canvas {
+  height: 5cqw;
+  min-width: 0;
   flex: 1;
   display: block;
-  background: #6c4022;
-  border-radius: 3cqw;
-  padding: 3px;
-}
-#bossBar i b {
-  display: block;
-  height: 100%;
-  border-radius: 3cqw;
-  background: linear-gradient(#ff8c60, #d8311d);
 }
 @keyframes peep {
   from {

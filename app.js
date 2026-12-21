@@ -5396,7 +5396,7 @@ function statusReport(b) {
 }
 
 // 动画只读战斗时钟。每局单独缓存图形和首次出现的时间，暂停时不推进。
-function statusRenderer(c, calm) {
+function statusRenderer(c, calm, layout) {
   const shapes = new Map(), seen = new WeakMap();
   function path(d) {
     if (!shapes.has(d)) shapes.set(d, new Path2D(d));
@@ -5506,16 +5506,17 @@ function statusRenderer(c, calm) {
   function draw(b, u, t, x, y, w) {
     const list = track(b, u);
     if (!list.length) return;
+    const field = layout ?? battleLayout(b);
     c.save();
     c.lineJoin = c.lineCap = "round";
     if (u.hexLeash > t && u.leashPoint) {
       const point = u.leashPoint;
-      const ax = point.x * 100, ay = 296 + point.y * 94;
+      const ax = point.x * 100, ay = field.y(point.y);
       c.save();
       c.strokeStyle = "#4475ae";
-      c.lineWidth = 4;
+      c.lineWidth = 4 * battleScale;
       c.beginPath();
-      c.ellipse(ax, ay, 16, 7, 0, 0, 7);
+      c.ellipse(ax, ay, 16 * battleScale, 7 * battleScale, 0, 0, 7);
       c.stroke();
       c.setLineDash([7, 7]);
       c.beginPath();
@@ -5525,10 +5526,12 @@ function statusRenderer(c, calm) {
       c.restore();
     }
     c.translate(x, y);
+    c.save();
+    c.scale(battleScale, battleScale);
     const arc = 2 * Math.PI / list.length;
     for (let i = 0; i < list.length; i++) {
       const s = list[i];
-      orbit(s, i * arc + (calm ? 0 : t * 0.09 + u.id), arc, w, t - s.start, i === 0);
+      orbit(s, i * arc + (calm ? 0 : t * 0.09 + u.id), arc, w / battleScale, t - s.start, i === 0);
     }
     c.globalAlpha = 1;
     if (u.hexHive > t) {
@@ -5552,9 +5555,10 @@ function statusRenderer(c, calm) {
       c.strokeText(stored, 0, 21);
       c.fillText(stored, 0, 21);
     }
+    c.restore();
     // 名称与图标共用一行，不遮住血条。首领在画面顶端时放到脚下。
-    const top = y - w - 44;
-    const row = top < (isBoss(b.stage) ? 250 : 166) ? 31 : top - y;
+    const top = y - w - (guard(u) ? 70 : 58);
+    const row = top < field.header + 30 ? 31 * battleScale : top - y;
     const first = list[0];
     // 同时登场的永久增益并排展示，最多五项。新施加的短时状态仍优先显示名称。
     const capacity = u.enemy ? Math.max(2, list.filter((s) => s.permanent).length) : 2;
@@ -8068,7 +8072,31 @@ function battleScenery(c, { map, stage, limit }, seed) {
 
 // ui/battleMotion.js
 // 战斗立绘的朝向、步态、关节动作与受力。所有时间均由战斗步数决定。
-const battleHeight = (u) => 1.25 * (u.big ? 186 : u.boss ? 162 : u.enemy ? 99 : 103);
+// 立绘原有 1.25 倍的基准，战斗内的立绘和特效共用额外的缩放。
+const battleScale = 1.2;
+const battleHeight = (u) => 1.25 * battleScale * (u.big ? 186 : u.boss ? 162 : u.enemy ? 99 : 103);
+
+// 首领出生在第 1.05 行，给头顶的血条和阵型提示留空，最下方第 12 行保持原位。
+// 只换算显示坐标，落点、预警、镜头和立绘均使用同一格距。
+function battleLayout(b, imageOf) {
+  const boss = b.units.find((u) => u.boss);
+  const header = (boss ? 220 : 136) + (b.enemyFormation ? 70 : 0);
+  const top = boss ? header + battleHeight(boss) - 50 : 296;
+  const row = (1424 - top) / 12;
+  const y = (v) => top + v * row;
+  const center = (v, u) => y(v) - (u ? battleHeight(u) * 0.48 : 66 * battleScale);
+  // 靠边时，立绘和附着特效一起向内收。场地坐标和穿出画面的射线保留原位。
+  function actorX(px, u) {
+    if (!u) return px;
+    const h = battleHeight(u);
+    if (px >= h * 0.7 && px <= 900 - h * 0.7) return px;
+    const image = imageOf?.(u);
+    const margin = image?.naturalHeight ? h * 0.5 * image.naturalWidth / image.naturalHeight : h / 2;
+    return clamp(px, margin, 900 - margin);
+  }
+  return { header, top, row, y, center, actorX };
+}
+
 // 受击在刀锋或弹道抵达时出现。持续伤害没有飞行时间。
 function contactTime(z) {
   if (!["hit", "crit", "shatter", "block"].includes(z.k) ||
@@ -8124,7 +8152,7 @@ function actionStyle(rig, z) {
   return rig.style;
 }
 
-function battleMotion(b, calm) {
+function battleMotion(b, calm, layout = battleLayout(b)) {
   const rigs = new Map(), previous = new Map(), actions = new Map(), hurts = new Map(),
     windups = new Map(), throws = new Map(), chips = new Map(), pulls = new Map();
   const sat = (n) => clamp(n, 0, 1);
@@ -8173,11 +8201,11 @@ function battleMotion(b, calm) {
     const magic = style === "staff" || style === "prayer";
     const facing = z && age < 6 && z.dx !== z.x ? z.dx - z.x : (w?.z.x ?? v?.x ?? u.x) - u.x;
     const face = Math.abs(facing) > 0.04 ? Math.sign(facing) : u.enemy ? -1 : 1;
-    let x = u.x * 100, y = 296 + u.y * 94;
+    let x = u.x * 100, y = layout.y(u.y);
     if (old && gap(old, u) < 0.6) {
       const f = 1 - sat(t - b.t);
       x -= (u.x - old.x) * 100 * f;
-      y -= (u.y - old.y) * 94 * f;
+      y -= (u.y - old.y) * layout.row * f;
     }
     const fall = aliveNow ? 0 : sat((t - visibleDeath(b,u)) / 9);
     const out = { x, y, h, rig, face, fall, style, z, age, charge: 0, stride: 0, rise: 0,
@@ -8204,7 +8232,7 @@ function battleMotion(b, calm) {
     const hold = rig.heavy ? 1.4 : 0.82;
     const strike = ease(age / snap) * (1 - ease((age - snap - hold) / (magic ? 8 : rig.heavy ? 6 : 5)));
     const load = Math.max(charge, crouch * 0.6, (1 - ease(age / snap)) * (magic ? 1 : 0.72));
-    const dx = (z?.dx - z?.x) * 100 || 0, dy = (z?.dy - z?.y) * 94 || 0;
+    const dx = (z?.dx - z?.x) * 100 || 0, dy = (z?.dy - z?.y) * layout.row || 0;
     const reach = Math.hypot(dx, dy), nx = reach ? dx / reach : face, ny = reach ? dy / reach : 0;
     const thrust = shooting ? -0.075 : magic ? 0.035 : style === "knife" ? 0.37
       : style === "spear" ? 0.29 : style === "smash" ? 0.16 : 0.22;
@@ -8215,7 +8243,7 @@ function battleMotion(b, calm) {
         gap(z, u) > 0.55) {
       const f = ease(age / 4);
       out.x = z.x * 100 + (out.x - z.x * 100) * f;
-      out.y = 296 + z.y * 94 + (out.y - 296 - z.y * 94) * f;
+      out.y = layout.y(z.y) * (1 - f) + out.y * f;
       out.lift = (z.skill === "S3" ? 90 : 24) * 4 * f * (1 - f);
     }
     const toss = throws.get(u.id);
@@ -8224,7 +8252,7 @@ function battleMotion(b, calm) {
       out.lift += 104 * 4 * f * (1 - f);
       if (toss) {
         out.x = out.x * f + toss.x * 100 * (1 - f);
-        out.y = out.y * f + (296 + toss.y * 94) * (1 - f);
+        out.y = out.y * f + layout.y(toss.y) * (1 - f);
       }
     }
     if (rig.floating) out.lift += 20 + Math.sin(phase) * 9;
@@ -8233,7 +8261,7 @@ function battleMotion(b, calm) {
     if (hook && !fall && gap({ x: hook.dx, y: hook.dy }, hook.pull) > 0.3) {
       const q = sat((t - hook.t - 2.2) / 6.8);
       out.x += (hook.dx - hook.pull.x) * 100 * (1 - q);
-      out.y += (hook.dy - hook.pull.y) * 94 * (1 - q);
+      out.y += (hook.dy - hook.pull.y) * layout.row * (1 - q);
       out.lift += h * 0.14 * Math.sin(q * Math.PI);
     }
     out.charge = charge;
@@ -8264,7 +8292,7 @@ function battleMotion(b, calm) {
       const force = dodge ? 1.1 : (hit.weight || 0.85) * (hit.blocked ? 0.46 : 1) * (rig.heavy ? 0.72 : 1);
       const impulse = force * (0.35 + 0.65 * ease(since / 0.95)) *
         (1 - ease((since - 1.4) / 6)) * Math.cos(Math.max(0, since - 1.4) * 0.5);
-      const angle = Math.atan2((hit.y - hit.dy) * 94, (hit.x - hit.dx) * 100);
+      const angle = Math.atan2((hit.y - hit.dy) * layout.row, (hit.x - hit.dx) * 100);
       const push = gap(hit, { x: hit.dx, y: hit.dy }) < 0.01 ? -face : Math.cos(angle);
       out.recoil = impulse;
       out.x += (dodge ? -face * 34 : push * 19) * impulse;
@@ -8518,9 +8546,11 @@ const enemyTints = {
   B3: "dusk", sweep: "dusk", quake: "amber", 破晓: "sun", 架盾: "amber", 授旗: "amber", 鼓舞: "sun",
   缓击: "frost", 侧闪: "dusk", 标记: "rose", 拖钩: "river", 汲能: "rose", 医治: "leaf", 号角: "amber",
 };
-function enemyEffects(c, b, calm, art) {
+function enemyEffects(c, b, calm, art, layout = battleLayout(b)) {
   const { tau, out, sat, pulse, tile, halo, glint, flash, orbit, ribbon, scatter } = art;
   const pi = Math.PI;
+  // 特效使用局部坐标，取景边界仍以画布像素指定。
+  const frameLimit = (v, min, max) => clamp(v, min / battleScale, max / battleScale);
   const pigment = (k) => battleInks[enemyTints[k] || skillInk[k]] || battleInks.flame;
   const support = new Set(["S2", "S4", "S5", "B2"]);
   const fields = ["", "wind", "tide", "spiral", "glacier", "storm", "miasma", "shatter", "wind", "lantern", "asteroid"];
@@ -8532,7 +8562,7 @@ function enemyEffects(c, b, calm, art) {
     c.restore();
   };
 
-  // 和 inline 使用同一格坐标系，再投到 100 × 94 的战场。直线的首尾容差也计入预警。
+  // 和 inline 使用同一格坐标系，再投到战场。直线的首尾容差也计入预警。
   function warning(w, t) {
     const start = w.start ?? w.due - 20;
     const p = calm ? 0.65 : sat((t - start) / Math.max(1, w.due - start));
@@ -8541,8 +8571,8 @@ function enemyEffects(c, b, calm, art) {
     const hot = aid ? "#ffdb68" : "#ff6641", deep = aid ? "#854413" : "#9c1033";
     const len = Math.hypot(w.z.x - w.a.x, w.z.y - w.a.y) * 100;
     c.save();
-    c.translate(0, 296);
-    c.scale(1, 0.94);
+    c.translate(0, layout.top);
+    c.scale(1, layout.row / 100);
     if (w.width && len >= 0.1) {
       const half = 50 * w.width, span = len + 20;
       c.translate(100 * w.a.x, 100 * w.a.y);
@@ -8646,7 +8676,7 @@ function enemyEffects(c, b, calm, art) {
     for (let i = 0; i < 5; i++) {
       const angle = tau * i / 5 + f * 3.4;
       const d = width * (1.05 - 0.9 * f);
-      glint(x + Math.cos(angle) * d, sy + Math.sin(angle) * d, 11 + f * 5, ink[2], angle);
+      glint(x + Math.cos(angle) * d, sy + Math.sin(angle) * d, (11 + f * 5) * battleScale, ink[2], angle);
     }
     flash(x, sy, width * 0.49, ink, sat(4 * f - 3));
   }
@@ -8656,14 +8686,14 @@ function enemyEffects(c, b, calm, art) {
     if (!key) return;
     const a = pulse(p), f = out(p * 1.54), dir = xx === x ? -1 : Math.sign(xx - x);
     const w = (u.big ? 392 : u.boss ? 306 : 203) * (0.71 + 0.29 * out(p * 3));
-    const high = Math.max(292, y - w * 0.37 - 64 * p);
-    const tx = clamp(xx, 115, 785), ty = clamp(yy, 360, 1220);
+    const high = Math.max(292 / battleScale, y - w * 0.37 - 64 * p);
+    const tx = frameLimit(xx, 115, 785), ty = frameLimit(yy, 360, 1220);
     if (key === "wolf" || key === "dragon") {
       // 本体有倾角，留出鼻尖与飞散颗粒的宽度。冰龙沿射线俯冲到场内的中段。
       const reach = key === "dragon" ? 0.62 : 0.88;
       const margin = w * 0.54 + 12;
-      const px = clamp(x - dir * 92 * (1 - f) + (tx - x) * reach * f, margin, 900 - margin);
-      const py = clamp(y + (ty - y) * f * (key === "dragon" ? 0.23 : 0.64) - w * 0.38 -
+      const px = clamp(x - dir * 92 * (1 - f) + (tx - x) * reach * f, margin, 900 / battleScale - margin);
+      const py = frameLimit(y + (ty - y) * f * (key === "dragon" ? 0.23 : 0.64) - w * 0.38 -
         78 * Math.sin(pi * p), 302, 1250);
       halo(px, py, w * 0.69, "#1b0c2c", a * 0.76);
       tile(key, px, py, w, a, dir * (p - 0.28) * 0.6, w, dir);
@@ -8861,7 +8891,7 @@ function enemyEffects(c, b, calm, art) {
         tile("cleave", xx, yy, 245, pulse((p - 0.09) * 1.63), dir + pi + f);
         break;
       case "B1":
-        tile("talons", clamp(xx, 86, 814), clamp(yy, 230, 1365), 253, pulse((p - 0.1) * 1.57), dir);
+        tile("talons", frameLimit(xx, 86, 814), frameLimit(yy, 230, 1365), 253, pulse((p - 0.1) * 1.57), dir);
         break;
       case "S4":
         tile("tide", x, y + 40, 239, a, p * 0.42);
@@ -8978,8 +9008,8 @@ function enemyEffects(c, b, calm, art) {
     const r = z.r * 100, phase = calm ? 0 : (t - z.start) * 0.084;
     const water = b.map === 2, ink = water ? battleInks.river : battleInks.toxin;
     c.save();
-    c.translate(z.z.x * 100, 296 + z.z.y * 94);
-    c.scale(1, 0.94);
+    c.translate(z.z.x * 100, layout.y(z.z.y));
+    c.scale(1, layout.row / 100);
     c.beginPath();
     c.arc(0, 0, r, 0, tau);
     c.clip();
@@ -8991,7 +9021,7 @@ function enemyEffects(c, b, calm, art) {
   }
   function area(z, from, p, ink) {
     const k = z.skill, a = pulse(p);
-    const r = typeof z.text === "number" ? 100 * z.text : 82;
+    const r = typeof z.text === "number" ? 100 * z.text / battleScale : 82;
     if (k === "path" && z.k === "ring") {
       field(fields[b.map], r, p, ink, z.t);
     } else if (z.k === "roar" && k === "铁索围城") {
@@ -9018,8 +9048,8 @@ function enemyEffects(c, b, calm, art) {
       for (let i = 0; i < 2; i++) orbit(0, 0, r * out(p * 1.82), p * 5 + i * pi, 0.78, ink, a, 10);
       scatter(0, 0, p, r, ink, 14, z.t, -0.72);
     } else if (z.k === "annulus") {
-      const gap = z.inner * 100;
-      c.scale(1, 0.94);
+      const gap = z.inner * 100 / battleScale;
+      c.scale(1, layout.row / 100);
       c.beginPath();
       c.arc(0, 0, r, 0, tau);
       c.moveTo(gap, 0);
@@ -9124,9 +9154,12 @@ function combatInk(z, enemy) {
     (z.damage === "magic" || z.kind === "magic" ? "dusk" : enemy ? "flame" : "amber")];
 }
 
-function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
+function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm), layout = battleLayout(b)) {
   const { assets, tau, sat, out, pulse, noise, tile, halo, glint, flash, scatter, ribbon, orbit, seal } = art;
-  const foe = enemyEffects(c, b, calm, art);
+  const foe = enemyEffects(c, b, calm, art, layout);
+  // 在立绘的局部尺寸下绘制特效。起止点先除以缩放比，保证弹道不会越过目标。
+  const fxX = (x, u) => layout.actorX(x * 100, u) / battleScale;
+  const fxY = (y, u) => layout.center(y, u) / battleScale;
   const pi = Math.PI;
   const lines = new Set(["arrow", "slash", "spark", "grace", "oath", "wave", "pierce", "blade", "venom", "throw", "bolt"]);
   const hits = new Set(["crit", "hit", "shatter", "block"]);
@@ -9156,9 +9189,11 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
     if (!lead || lead.rank < 2) return;
     const z = lead, u = fetchU(b, z.source), ink = combatInk(z, u?.enemy);
     const p = (t - z.t) / z.len, high = z.rank >= 3;
-    const x = z.x * 100, y = 296 + z.y * 94 - (u ? battleHeight(u) * 0.49 : 66);
-    const xx = z.dx * 100, yy = 230 + z.dy * 94;
-    const cx = x * 0.45 + clamp(xx, 0, 900) * 0.55, cy = y * 0.45 + clamp(yy, 240, 1424) * 0.55;
+    const v = fetchU(b, z.target);
+    const x = fxX(z.x, u), y = fxY(z.y, u);
+    const xx = fxX(z.dx, v), yy = fxY(z.dy, v);
+    const cx = x * battleScale * 0.45 + clamp(xx * battleScale, 0, 900) * 0.55;
+    const cy = y * battleScale * 0.45 + clamp(yy * battleScale, 240, 1424) * 0.55;
     const a = pulse(p);
     c.save();
     const g = c.createRadialGradient(cx, cy, 22, cx, cy, 625);
@@ -9170,6 +9205,7 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
     c.fillRect(0, 0, 900, 1560);
     c.globalAlpha = 1;
     halo(cx, cy, 425, ink[1], a * 0.26, 0.7);
+    c.scale(battleScale, battleScale);
     if (u?.enemy) foe.apparition(z, u, x, y, xx, yy, p, ink);
     else if (high) apparition(z, x, y, xx, yy, p, ink);
     c.restore();
@@ -9205,9 +9241,10 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
     }
   }
   function barrier(pose, t) {
-    const { x, y, h, lift } = pose, r = h * 0.57;
+    const { x, y, h, lift } = pose, r = h * 0.57 / battleScale;
     c.save();
     c.translate(x, y - lift - h * 0.43);
+    c.scale(battleScale, battleScale);
     const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
     g.addColorStop(0, "#ffe99d00");
     g.addColorStop(0.76, "#ffbd2425");
@@ -9226,9 +9263,9 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
     if (u.moving && (stride || rig.wheels || rig.floating)) {
       const f = (gait / pi) % 1;
       for (let i = 1; i <= (rig.heavy ? 5 : 3); i++) {
-        const dx = x - pose.face * (f * i * 0.12 + 0.14) * h, dy = y - 5 - (i % 3) * f * 12;
-        if (rig.floating) glint(dx, dy - 10, 7 * (1 - f), "#ffed97");
-        else halo(dx, dy, rig.heavy ? 24 : 15, "#fff2cb", 0.64 * (1 - f), 0.68);
+        const dx = x - pose.face * (f * i * 0.12 + 0.14) * h, dy = y - (5 + (i % 3) * f * 12) * battleScale;
+        if (rig.floating) glint(dx, dy - 10 * battleScale, 7 * (1 - f) * battleScale, "#ffed97");
+        else halo(dx, dy, (rig.heavy ? 24 : 15) * battleScale, "#fff2cb", 0.64 * (1 - f), 0.68);
       }
     }
     if (pose.draw && rig.style === "bow") {
@@ -9238,10 +9275,10 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
       c.moveTo(tx, y - h * 0.82);
       c.lineTo(tx - pose.face * h * (0.09 + pose.draw * 0.39), y - h * 0.54);
       c.lineTo(tx, y - h * 0.26);
-      c.lineWidth = 2;
+      c.lineWidth = 2 * battleScale;
       c.strokeStyle = "#fff6ca";
       c.stroke();
-      flash(tx, y - h * 0.54, 18, battleInks.sun, pose.draw);
+      flash(tx, y - h * 0.54, 18 * battleScale, battleInks.sun, pose.draw);
       c.restore();
     }
     if (!charge && (!z || z.kind === "attack" || z.kind === "follow" || age >= 15)) return;
@@ -9256,7 +9293,7 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
     if (charge) {
       for (let i = 0; i < grade + 2; i++) {
         const phase = i * tau / (grade + 2) + charge * 2.8;
-        glint(x + Math.cos(phase) * h * (1 - f), y - h * (0.6 + Math.sin(phase) * (1 - f) * 0.8), 12 * a, ink[2], phase);
+        glint(x + Math.cos(phase) * h * (1 - f), y - h * (0.6 + Math.sin(phase) * (1 - f) * 0.8), 12 * a * battleScale, ink[2], phase);
       }
       flash(x + pose.face * h * 0.24, y - h * 0.62, 0.42 * h, ink, f);
     }
@@ -9526,7 +9563,8 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
   }
   function area(z, p, ink, dx, dy) {
     const kind = z.k, grade = z.rank || 1, a = pulse(p), f = calm ? 1 : out(p * 1.59);
-    const r = typeof z.text === "number" ? z.text * 98 : kind === "ring" ? 140 : 78;
+    // 数值半径来自技能判定，保留格数，落下的箭、冰晶等细节随立绘放大。
+    const r = typeof z.text === "number" ? z.text * 98 / battleScale : kind === "ring" ? 140 : 78;
     if (kind === "whirl") return whirl(r, p, ink, grade, z.t);
     if (kind === "snow") return blizzard(r, p, ink, grade, z.t);
     if (kind === "meteor" || kind === "starfall" || kind === "volley") return barrage(kind, r, p, ink, grade, z.t);
@@ -9585,7 +9623,7 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
     const weight = z.weight || 1, broken = z.k === "shatter", crit = z.k === "crit";
     const f = calm ? 0.25 : sat(p * (broken ? 1.09 : 1.55));
     if (f >= 1) return;
-    const radius = 74 * weight, angle = Math.atan2(z.y - z.dy, z.x - z.dx);
+    const radius = 74 * weight, angle = Math.atan2((z.y - z.dy) * layout.row, (z.x - z.dx) * 100);
     const fade = 1 - f * f;
     if (broken) {
       tile(victim?.enemy ? "fracture" : "shatter", 0, 0, 190, fade, angle);
@@ -9626,9 +9664,10 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
     if (p < 0 || p >= 1 || z.k === "cast" || z.k === "toss") return;
     const from = fetchU(b, z.source), to = fetchU(b, z.target), hit = hits.has(z.k);
     const ink = combatInk(z, hit ? to?.enemy : from?.enemy);
-    const x = z.x * 100, y = 296 + z.y * 94 - (from ? battleHeight(from) * 0.48 : 66);
-    const xx = z.dx * 100, yy = 296 + z.dy * 94 - (to ? battleHeight(to) * 0.48 : 66);
+    const x = fxX(z.x, from), y = fxY(z.y, from);
+    const xx = fxX(z.dx, to), yy = fxY(z.dy, to);
     c.save();
+    c.scale(battleScale, battleScale);
     const secondary = busy && lead && z.skill && z.skill !== lead.skill;
     const spinning = z.k === "throw" && z.skill === "回旋" && z.source != null;
     c.globalAlpha = (spinning ? 1 : sat((1 - p) * 2.27)) * (calm ? 0.65 : secondary && !hit ? 0.66 : 1);
@@ -9642,18 +9681,19 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
         trace(type, x, y, xx, yy, p, ink, z.rank || 1, z.t, z.t % 2 ? 1 : -1,
           z.k === "venom" && z.skill === "S2" ? (z.len - 9) * 42 : 0);
     } else {
-      c.translate(x, groundEffects.has(z.k) ? 296 + z.y * 94 : y);
+      c.translate(x, groundEffects.has(z.k) ? layout.y(z.y) / battleScale : y);
       if (z.k === "whirl" && z.skill === "旋斩") {
         if (rear) foe.area(z, from, calm ? 0.4 : p, ink);
         else {
           c.beginPath();
-          c.rect(-z.text * 132, 22, z.text * 264, z.text * 137);
+          const r = z.text / battleScale;
+          c.rect(-r * 132, 22, r * 264, r * 137);
           c.clip();
-          tile("cleave", 0, 25, z.text * 193, pulse(p), calm ? 0 : p * 7, z.text * 120);
+          tile("cleave", 0, 25, r * 193, pulse(p), calm ? 0 : p * 7, r * 120);
         }
       } else if (rear && (z.k === "snow" || z.k === "whirl")) {
         const render = z.k === "whirl" ? whirl : iceField;
-        render(z.text * 98, calm ? 0.4 : p, ink, z.rank || 1, z.t, true);
+        render(z.text * 98 / battleScale, calm ? 0.4 : p, ink, z.rank || 1, z.t, true);
       } else if (hit) impact(z, p, ink, from);
       else if (!foe.area(z, from, calm ? 0.4 : p, ink)) area(z, calm ? 0.4 : p, ink, xx - x, yy - y);
     }
@@ -9666,7 +9706,6 @@ function battleEffects(c, b, calm, signs, art = battleSkillArt(c, calm)) {
 // ui/battleCamera.js
 const BattleCamera = (() => {
   // 镜头只消费战斗副本的事件。时间均为模拟步，镜头时间线不回写任何单位数据。
-  const worldPoint = (x, y) => ({ x: clamp(x * 100, 24, 876), y: clamp(225 + y * 94, 170, 1400) });
   const fit = (x) => clamp(x, 0, 1);
   const ramp = (x) => ((x = fit(x)), x * x * (3 - 2 * x));
   const mixAt = (a, b, k) => a + (b - a) * k;
@@ -9752,6 +9791,12 @@ const BattleCamera = (() => {
     const dodge = new Map();
     let finish;
     const at = (id) => fetchU(b, id);
+    const layout = battleLayout(b);
+    const worldPoint = (x, y, u) => ({
+      x: u ? layout.actorX(x * 100, u) : clamp(x * 100, 24, 876),
+      y: clamp(layout.center(y, u), 170, 1400),
+      h: u ? battleHeight(u) : 0,
+    });
     function center() {
       const party = b.units.filter(alive);
       if (!party.length) return { ...(centers.at(-1) || { x: 450, y: 780 }), t: b.t };
@@ -9795,10 +9840,10 @@ const BattleCamera = (() => {
         const active = p.kind !== "attack" && p.kind !== "follow";
         const style = lensStyle(p, u),
           boss = !!(u.boss && active);
-        const a = worldPoint(p.x ?? u.x, p.y ?? u.y),
-          d = worldPoint(hit?.x ?? p.dx ?? u.x, hit?.y ?? p.dy ?? u.y);
+        const a = worldPoint(p.x ?? u.x, p.y ?? u.y, u),
+          d = worldPoint(hit?.x ?? p.dx ?? u.x, hit?.y ?? p.dy ?? u.y, victim);
         if (["chains", "eclipse", "ice", "ray", "charge", "blast", "leap", "hook", "spot"].includes(style))
-          Object.assign(d, worldPoint(p.dx ?? u.x, p.dy ?? u.y));
+          Object.assign(d, worldPoint(p.dx ?? u.x, p.dy ?? u.y, at(p.target)));
         const rank = clamp(p.rank || 1, 1, 3),
           last = why === "finish",
           extra = !!why;
@@ -9883,7 +9928,7 @@ const BattleCamera = (() => {
           parent.at = contactTime(h);
           parent.real = true;
           parent.v = h.source;
-          parent.d = worldPoint(h.x, h.y);
+          parent.d = worldPoint(h.x, h.y, at(h.source));
         }
       }
       function associated(h) {
@@ -9982,7 +10027,7 @@ const BattleCamera = (() => {
         if (h && at(h.target) && !at(h.target).enemy) {
           finish = shot(associated(h), h, "finish");
           finish.v = major.source;
-          finish.d = worldPoint(major.x, major.y);
+          finish.d = worldPoint(major.x, major.y, at(major.source));
           finish.third = finish.rank === 3 && finish.kind !== "attack";
         }
       }
@@ -10052,6 +10097,7 @@ const BattleCamera = (() => {
       cues: cues.sort((a, b) => a.at - b.at),
       result: b.result,
       finalTick: b.t,
+      row: layout.row,
       centers,
     };
   }
@@ -10279,10 +10325,11 @@ const BattleCamera = (() => {
       cy = mixAt(cy, focus.y, pan);
       if (!extra && (e.last || e.duel || (e.real && !e.wide))) {
         // 双主体取景，给双方头顶和武器留出边界。
-        const left = Math.min(e.a.x, e.d.x) - 86,
-          right = Math.max(e.a.x, e.d.x) + 86;
-        const top = Math.min(e.a.y, e.d.y) - 127,
-          bottom = Math.max(e.a.y, e.d.y) + 104;
+        const pad = (p) => Math.max(86 * battleScale, p.h * 0.55);
+        const left = Math.min(e.a.x - pad(e.a), e.d.x - pad(e.d)),
+          right = Math.max(e.a.x + pad(e.a), e.d.x + pad(e.d));
+        const top = Math.min(e.a.y - pad(e.a), e.d.y - pad(e.d)) - 41,
+          bottom = Math.max(e.a.y + pad(e.a), e.d.y + pad(e.d)) + 18;
         zoom = Math.max(1, Math.min(zoom, 900 / (right - left), 1172 / (bottom - top)));
         cx = clamp(cx, right - 450 / zoom, left + 450 / zoom);
         cy = clamp(cy, bottom - 634 / zoom, top + 538 / zoom);
@@ -10334,7 +10381,7 @@ const BattleCamera = (() => {
         (fast ? 0.6 : 1) *
         (cinema ? 1 : 0.78);
       const style = heavy ? e.style : best.style;
-      let dir = Math.atan2((z.y - z.dy) * 94, (z.x - z.dx) * 100);
+      let dir = Math.atan2((z.y - z.dy) * reel.row, (z.x - z.dx) * 100);
       if (["hammer", "leap", "starfall", "blast"].includes(style)) dir = Math.PI / 2;
       if (style === "throw") dir = -Math.PI / 2;
       if (style === "sword") dir = z.x < z.dx ? Math.PI : 0;
@@ -10416,6 +10463,174 @@ const BattleCamera = (() => {
 })();
 
 
+// ui/battleHud.js
+// 单位头顶与首领栏共用爪印和笔刷，长度以 900 宽的战斗画布为准。
+function drawHealthGauge(c, x, y, length, hp, enemy, shield = 0, chip = 0, top = false) {
+  const left = -length / 2, right = length / 2;
+  function dot(x, y, r, ink) {
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fillStyle = ink;
+    c.fill();
+  }
+  function line(x, y, endX, endY, ink, width) {
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(endX, endY);
+    c.strokeStyle = ink;
+    c.lineWidth = width;
+    c.stroke();
+  }
+  // 保持笔锋宽度固定，低血量时将向左的飞白收在爪印下。
+  function brush(end, h, ink, dy = 0) {
+    c.beginPath();
+    c.moveTo(left, dy - 0.86 * h);
+    c.lineTo((left + end) / 2, dy - 1.04 * h);
+    for (const [dx, k] of brushTip) c.lineTo(Math.max(left, end + dx), dy + k * h);
+    c.lineTo(left, dy + h);
+    c.closePath();
+    c.fillStyle = ink;
+    c.fill();
+  }
+  c.save();
+  c.translate(x, y);
+  c.lineCap = c.lineJoin = "round";
+  c.save();
+  c.rotate(top ? -0.009 : -0.039);
+  brush(right + 3, 12.5, "#fff1ce", 0.4);
+  brush(right + 2, 10.9, "#33202a");
+  const edge = (ratio) => left + 12 + (length - 10) * clamp(ratio, 0, 1);
+  if (chip > hp) brush(edge(chip) - 1, 7.6, "#ffeab1");
+  if (hp > 0) {
+    const end = Math.max(left + 18, edge(hp));
+    brush(end - 1, 7.6, enemy ? "#e6311b" : "#0b986c");
+    brush(end - 1, 4.6, enemy ? "#ff7041" : "#73db44", -2.4);
+    line(left + 5, -4.9, end - 5, -5.2, enemy ? "#ffed99" : "#ebff97", 1.7);
+    line(left + 4, 10.4, end - 4, 9.3, enemy ? "#b52d18" : "#217a45", 1.6);
+  }
+  dot(right + 10, -9, 1.9, "#381f23");
+  dot(right + 13, -12, 1.23, "#381f23");
+  dot(right + 5, 10, 1.32, "#381f23");
+  c.restore();
+
+  c.save();
+  c.translate(left + 3, 0);
+  c.rotate(-0.15);
+  dot(0, 0, 17, "#452414");
+  dot(0, 0, 14.5, "#fff9d8");
+  dot(0, 0, 12.4, enemy ? "#a82b26" : "#126a4f");
+  c.fillStyle = "#fff6cb";
+  for (const [a, b, angle] of [[-7, -3, -0.48], [-2.8, -6.6, -0.22], [2.7, -6.6, 0.22], [7, -3, 0.43]]) {
+    c.beginPath();
+    c.ellipse(a, b, 1.92, 2.78, angle, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.beginPath();
+  c.moveTo(0, -2.2);
+  c.bezierCurveTo(3.9, -2.2, 8.5, 4.4, 5.9, 6.7);
+  c.bezierCurveTo(3.9, 9, 1.5, 6.6, 0, 6.8);
+  c.bezierCurveTo(-1.5, 6.6, -3.9, 9, -5.9, 6.7);
+  c.bezierCurveTo(-8.5, 4.4, -3.9, -2.2, 0, -2.2);
+  c.fill();
+  c.restore();
+  if (shield > 0) {
+    const start = left + 16, width = Math.max(6, (length - 20) * Math.min(1, shield));
+    c.beginPath();
+    (c.roundRect || c.rect).call(c, start, -20, width, 6.6, 3.3);
+    c.fillStyle = "#ffcc39";
+    c.fill();
+    c.strokeStyle = "#68391b";
+    c.lineWidth = 2.2;
+    c.stroke();
+    line(start + 3, -18.6, start + width - 3, -18.6, "#fff9b6", 1.4);
+  }
+  c.restore();
+}
+const brushTip = [
+  [-12, -0.97], [6, -0.92], [-2, -0.73], [7, -0.65], [-3, -0.27], [8, -0.33],
+  [-2, -0.11], [-6, 0.02], [6, 0.065], [-5, 0.26], [0, 0.48], [-10, 0.66],
+  [5, 0.89], [-12, 0.85], [-22, 0.98],
+];
+
+// 按字形实际边界排版，飘字避让时一并计入底纸或描边。
+function battleLabels(c) {
+  const paper = picture("effects/parchment"), cache = new Map();
+  function backing(w, h, size) {
+    if (!paper.naturalWidth) return null;
+    const key = [w, h, size].join("/");
+    if (cache.has(key)) return cache.get(key);
+    const tile = document.createElement("canvas");
+    tile.width = w;
+    tile.height = h;
+    const ctx = tile.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    // 单独缩放两端和上沿的纸纤维，长短技能名共用同一笔触。
+    const cap = Math.min(Math.floor(w / 2), Math.round(size * 0.78) + Math.round(size / 8));
+    const sx = [0, 242, 1013, 1286], sy = [0, 58, 278];
+    const tx = [0, cap, w - cap, w], ty = [0, Math.round(0.091 * size), h];
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 2; j++) {
+        ctx.drawImage(paper, sx[i], sy[j], sx[i + 1] - sx[i], sy[j + 1] - sy[j],
+          tx[i], ty[j], tx[i + 1] - tx[i], ty[j + 1] - ty[j]);
+      }
+    }
+    cache.set(key, tile);
+    return tile;
+  }
+  function measure(label, cast, damage) {
+    const { value, size } = label;
+    c.textAlign = "center";
+    c.textBaseline = "alphabetic";
+    c.lineJoin = "round";
+    c.font = size + (damage ? "px Bangers, InnSign, sans-serif" : "px InnSign, KaiTi, serif");
+    if (damage) c.letterSpacing = size * 0.044 + "px";
+    const m = c.measureText(value);
+    if (!cast && !damage) return { w: m.width + 14, h: size + 7 };
+    const left = m.actualBoundingBoxLeft ?? m.width / 2, right = m.actualBoundingBoxRight ?? m.width / 2;
+    const ascent = m.actualBoundingBoxAscent ?? size * 0.8, descent = m.actualBoundingBoxDescent ?? size * 0.2;
+    const dx = (left - right) / 2, dy = (ascent - descent) / 2;
+    if (damage) {
+      const width = Math.max(1, left + right);
+      const scale = Math.min(1, (size > 55 ? 165 : 125) / width);
+      return { damage, dx, dy, scale, w: width * scale + 14, h: size + 9 };
+    }
+    const outline = size * 0.093;
+    const w = Math.ceil(left + right + outline + 0.98 * size) + 2 * Math.round(size / 8);
+    const h = Math.ceil(ascent + descent + outline + 0.24 * size) + 2 * Math.round(size / 12);
+    return { cast, dx, dy, tile: backing(w, h, size), w: w + 4, h: h + 4 };
+  }
+  function draw({ value, fill, outline, size, x, baseY, dx, dy, cast, damage, scale, tile }) {
+    if (tile) {
+      c.save();
+      c.globalAlpha *= 0.8;
+      c.drawImage(tile, Math.round(x - tile.width / 2), Math.round(baseY - tile.height / 2 - 1));
+      c.restore();
+    }
+    c.translate(x, baseY);
+    if (damage) {
+      c.scale(scale, 1);
+      c.lineWidth = size * 0.145;
+    } else {
+      c.shadowColor = "#63310048";
+      c.shadowBlur = 2;
+      c.shadowOffsetY = 1.7;
+      c.lineWidth = size * 0.106;
+    }
+    c.strokeStyle = outline;
+    c.strokeText(value, dx, dy);
+    c.shadowColor = "transparent";
+    c.fillStyle = fill;
+    c.fillText(value, dx, dy);
+    if (cast) {
+      c.strokeStyle = fill;
+      c.lineWidth = size * (size < 40 ? 0.024 : 0.027);
+      c.strokeText(value, dx, dy);
+    }
+  }
+  return { paper, measure, draw };
+}
+
+
 // ui/battlePainter.js
 // 镜头只作用在世界层。立绘、光效、飘字与界面分别合成。
 function visibleDeath(b, u) {
@@ -10447,14 +10662,16 @@ function screenPainter(canvas, b, g, calm) {
   const { fit, ramp, jointClock } = BattleCamera;
   const c = canvas.getContext("2d");
   const drawScenery = calm ? null : battleScenery(c, b, g.seed);
-  const drawSigns = statusRenderer(c, calm),
-    motion = battleMotion(b, calm);
+  const actorArt = (u) => (u.enemy ? enemyPicture(b.map, u.code, u.variant) : portrait(u));
+  const layout = battleLayout(b, (u) => picture(actorArt(u)));
+  const drawSigns = statusRenderer(c, calm, layout),
+    motion = battleMotion(b, calm, layout);
   const art = battleSkillArt(c, calm),
-    effects = battleEffects(c, b, calm, drawSigns, art);
+    effects = battleEffects(c, b, calm, drawSigns, art, layout);
   let lens, tick, speed;
   const X = (v) => v.x * 100,
     /** 换算战场纵坐标。参数：v（位置）。返回：画布纵坐标。 */
-    Y = (v) => 296 + v.y * 94;
+    Y = (v) => layout.y(v.y);
   const font = (size) => size + "px InnSign, KaiTi, serif";
   const text = (s, x, y, color, size = 28, outline = "#fff7dc") => {
     c.save();
@@ -10474,10 +10691,10 @@ function screenPainter(canvas, b, g, calm) {
     c.fillText(s, x, y);
     c.restore();
   };
-  const actorArt = (u) => (u.enemy ? enemyPicture(b.map, u.code, u.variant) : portrait(u));
   const artKeys = waveArt(b.map, b.waves, b.trickSeed ?? b.stage);
   for (const u of b.units) artKeys.add(actorArt(u));
-  const assets = [...artKeys].map(picture).concat(effects.assets);
+  const labels = battleLabels(c);
+  const assets = [...artKeys].map(picture).concat(effects.assets, labels.paper);
 
   /** 绘制战斗单位。参数：u（单位）、t（当前时间）。返回：无。 */
   function actor(u, t) {
@@ -10488,10 +10705,7 @@ function screenPainter(canvas, b, g, calm) {
     const pose = poseUnit(u, t);
     const w = pose.h;
     const image = picture(actorArt(u));
-    const margin = image.naturalHeight
-      ? Math.min(w * 0.62, (w * 0.5 * image.naturalWidth) / image.naturalHeight)
-      : w / 2;
-    const x = (pose.x = clamp(pose.x, margin, 900 - margin));
+    const x = (pose.x = layout.actorX(pose.x, u));
     const y = pose.y - pose.lift;
     const alpha = (1 - pose.fall) * (u.hidden > t || u.stealth > t ? 0.33 : 1);
     c.save();
@@ -10506,46 +10720,35 @@ function screenPainter(canvas, b, g, calm) {
       c.save();
       c.beginPath();
       c.ellipse(x, pose.y, w * 0.5, w * 0.16, 0, 0, 2 * Math.PI);
-      c.lineWidth = 11;
+      c.lineWidth = 11 * battleScale;
       c.strokeStyle = "#fff9d7";
       c.stroke();
-      c.lineWidth = 6;
+      c.lineWidth = 6 * battleScale;
       c.strokeStyle = u.enemy ? "#ce482d" : "#007b62";
       c.stroke();
       c.restore();
     }
     if (guard(u) > 0) effects.barrier(pose, t);
     if (image.naturalWidth) fighter(u, image, pose, alpha);
-    else text(u.name, x, y - 40, "#733318", 20);
+    else text(u.name, x, y - w * 0.4, "#733318", 20);
     if (alive(u) || t < visibleDeath(b, u)) hud.push([u, pose]);
   }
   // 血条和状态最后绘制，避免被多人同时施放的范围效果遮住。
-  const hud = [];
+  const hud = [], occupied = [];
   function healthBar(u, pose, t) {
-    const x = lens.X(pose.x, pose.y - pose.lift),
-      y = lens.Y(pose.y - pose.lift, pose.x),
-      w = pose.h * lens.zoom;
-
-    let len = u.boss ? 140 : 76,
-      h = y - w - 18;
-    c.fillStyle = "#583d25";
-    c.beginPath();
-    (c.roundRect || c.rect).call(c, x - len / 2 - 3, h - 3, len + 6, 16, 7);
-    c.fill();
-    if (pose.chip > shownHP(b, u, t)) {
-      c.fillStyle = "#ffeab1";
-      c.fillRect(x - len / 2, h, len * pose.chip, 10);
-    }
-    c.fillStyle = u.enemy ? "#fc5e40" : "#a2e853";
-    c.fillRect(x - len / 2, h, len * shownHP(b, u, t), 10);
-    if (guard(u)) {
-      c.fillStyle = "#ffce48";
-      c.fillRect(x - len / 2, h - 6, (len * guard(u)) / u.max, 5);
-    }
+    const rawX = lens.X(pose.x, pose.y - pose.lift);
+    if (rawX < 0 || rawX > canvas.width) return;
+    const len = u.boss ? 182 : 111;
+    const x = clamp(rawX, len / 2 + (u.elite ? 45 : 16), canvas.width - len / 2 - 16);
+    const h = lens.Y(pose.y - pose.lift, pose.x) - pose.h * lens.zoom - 20;
+    drawHealthGauge(c, x, h, len, shownHP(b, u, t), u.enemy, guard(u) / u.max, pose.chip);
+    // 飘字先避开血条、爪印和金冠，再与其他飘字错开。
+    const crown = u.elite ? 30 : 0;
+    occupied.push({ x: x - crown / 2, baseY: h - 2, w: len + 30 + crown, h: 40 });
     if (u.elite) {
       // 金冠紧贴血条，不占用轮换状态图标的位置。
       c.save();
-      c.translate(x - len / 2 - 10, h + 4);
+      c.translate(x - len / 2 - 28, h);
       c.lineJoin = "round";
       c.lineWidth = 4;
       c.strokeStyle = "#773916";
@@ -10568,21 +10771,23 @@ function screenPainter(canvas, b, g, calm) {
   }
 
   // 在屏幕坐标排布飘字，避免特写放大字号。
-  const visible = [],
-    rise = 4.5;
+  const rise = 4.5;
   function placeLabel(z) {
     const label = combatLabel(z);
-    c.font = font(label.size);
-    const w = c.measureText(label.value).width + 14,
-      h = label.size + 7;
     const cast = z.k === "cast",
-      damage = z.k === "hit" || z.k === "crit";
+      damage = (z.k === "hit" || z.k === "crit") && !!label.sign;
+    Object.assign(label, labels.measure(label, cast, damage));
+    const { w, h } = label;
     const margin = w / 2 + 8;
-    const x = clamp(lens.X(X(z), Y(z)) + (cast ? 0 : damage ? 46 : -48), margin, canvas.width - margin);
-    const top = (b.warnings.length ? 295 : isBoss(b.stage) ? 220 : 136) + (b.enemyFormation ? 70 : 0) + h / 2;
+    const u = fetchU(b, z.source);
+    const height = u ? battleHeight(u) : 132 * battleScale;
+    const side = Math.min(height * 0.4, 84);
+    const origin = layout.actorX(X(z), u);
+    const x = clamp(lens.X(origin, Y(z)) + (cast ? 0 : damage ? side : -side), margin, canvas.width - margin);
+    const top = (b.warnings.length ? 295 + (b.enemyFormation ? 70 : 0) : layout.header) + h / 2;
     const y = Math.max(
       top,
-      lens.Y(Y(z), X(z)) - (cast ? 228 : z.k === "shield" ? 103 : 149) - rise * (tick - z.t),
+      lens.Y(Y(z), origin) - (height + (cast ? 105 : damage ? 76 : 80)) * lens.zoom - rise * (tick - z.t),
     );
     let best = Infinity;
     for (const row of [0, -1, 1, -2, 2, -3, 3]) {
@@ -10592,7 +10797,7 @@ function screenPainter(canvas, b, g, calm) {
         const distance = Math.abs(col * w) + Math.abs(row * h);
         if (distance >= best || cx < margin || cx > canvas.width - margin || cy < top || cy > 1400) continue;
         const baseY = cy;
-        if (visible.some((r) => Math.abs(cx - r.x) * 2 < w + r.w && Math.abs(baseY - r.baseY) * 2 < h + r.h))
+        if (occupied.some((r) => Math.abs(cx - r.x) * 2 < w + r.w && Math.abs(baseY - r.baseY) * 2 < h + r.h))
           continue;
         Object.assign(label, { x: cx, baseY });
         best = distance;
@@ -10600,20 +10805,19 @@ function screenPainter(canvas, b, g, calm) {
     }
     label.x ??= x;
     label.baseY ??= y;
-    label.w = w;
-    label.h = h;
 
     return label;
   }
   function floatingText(z, t) {
     const screenX = lens.X(X(z), Y(z));
     if (t < contactTime(z) || screenX < -30 || screenX > 930) return;
-    const label = placeLabel(z);
-    visible.push(label);
-    const { value, fill, outline, size, x, baseY } = label;
     c.save();
+    const label = placeLabel(z);
+    occupied.push(label);
+    const { value, fill, outline, size, x, baseY } = label;
     c.globalAlpha = textAlpha(z) * clamp((1 - (t - z.t) / z.len) * 2, 0, 1);
-    text(value, x, baseY + size * 0.35, fill, size, outline);
+    if (label.cast || label.damage) labels.draw(label);
+    else text(value, x, baseY + size * 0.35, fill, size, outline);
     c.restore();
   }
 
@@ -10641,7 +10845,7 @@ function screenPainter(canvas, b, g, calm) {
       // 在立绘动作允许的范围内拉开肩距，近身斜向相交时仍看清双方。
       const dir = Math.sign(e.d.x - e.a.x || 1);
       const span = Math.abs(e.d.x - e.a.x);
-      const offset = fit((166 - span) / 130) * lens.lead;
+      const offset = fit((166 - span / battleScale) / 130) * lens.lead * battleScale;
       const load = ramp((lens.age + 4) / 2) * (1 - ramp((lens.age + 2) / 1.8));
       const kick = ramp((lens.age + 0.15) / 1.5) * (1 - ramp((lens.age - 1.5) / 4));
       if (u.id === e.u) {
@@ -10745,18 +10949,19 @@ function screenPainter(canvas, b, g, calm) {
     const boost = e.last ? 1 : e.boss ? 0.66 : e.why ? 0.47 : 0.36;
     if (e.style === "eclipse" && age < 0) {
       const w = fit((age + 10) / 9);
-      art.halo(e.a.x, e.a.y, 335, "#5628ad", 0.32 * w);
+      art.halo(e.a.x, e.a.y, 335 * battleScale, "#5628ad", 0.32 * w);
     }
     if (e.last && age < 0) {
       const q = fit(1 + age / 7);
-      art.halo(e.a.x, e.a.y, 188, "#ffbc53", q * 0.47);
-      art.orbit(e.a.x, e.a.y, 170 - 80 * q, q * 4, 0.75, ink, q, 9);
+      art.halo(e.a.x, e.a.y, 188 * battleScale, "#ffbc53", q * 0.47);
+      art.orbit(e.a.x, e.a.y, (170 - 80 * q) * battleScale, q * 4, 0.75, ink, q, 9 * battleScale);
     }
     if (age >= 0 && age < 11 && (e.real || e.last)) {
       const f = fit((age + 0.13 + drift * 0.5) / 10);
       const pow = boost * (1 - f) ** 2;
       c.save();
       c.translate(x, y);
+      c.scale(battleScale, battleScale);
       c.rotate(angle);
       c.globalCompositeOperation = "lighter";
       if (e.last) {
@@ -10919,7 +11124,7 @@ function screenPainter(canvas, b, g, calm) {
       const edge = Math.min((ax > 0 ? 900 - x : -x) / ax, (ay > 0 ? 1560 - y : -y) / ay);
       if (edge < 229 || !Number.isFinite(edge)) continue;
       const f = art.noise(419 + i);
-      const r = Math.max(167, edge * (1 - (0.26 + 0.35 * f) * p + 0.07 * drift));
+      const r = Math.max(167 * battleScale, edge * (1 - (0.26 + 0.35 * f) * p + 0.07 * drift));
       const w = 2 + 12 * art.noise(36 + i);
       c.globalAlpha = power * (0.22 + 0.57 * f);
       c.fillStyle = i % 5 === 0 ? ink[2] : i % 3 === 0 ? ink[1] : "#120c1e";
@@ -10963,8 +11168,8 @@ function screenPainter(canvas, b, g, calm) {
       for (const z of b.zones || []) effects.zone(z, t);
       for (const w of b.warnings) effects.warning(w, t);
     }
-    for (const j of b.jobs) if (j.kind === "trap") text("◎", X(j.p), Y(j.p), "#3e8854", 44);
-    hud.length = 0;
+    for (const j of b.jobs) if (j.kind === "trap") text("◎", X(j.p), Y(j.p), "#3e8854", 44 * battleScale);
+    hud.length = occupied.length = 0;
     const e = lens.active,
       duel = e?.duel && lens.lead > 0.48 && !b.warnings.length;
     for (const u of by(b.units, (x) => x.y + (duel && featured(x.id) ? 20 : 0))) actor(u, t);
@@ -11000,11 +11205,10 @@ function screenPainter(canvas, b, g, calm) {
       if (clear && b.result === "win") continue;
       c.save();
       c.globalAlpha = featured(u.id) ? 1 : Math.max(0.28, 1 - lens.tint * 1.65);
-      if (lens.Y(p.y - p.lift - p.h, p.x) > 129) healthBar(u, p, t);
+      if (lens.Y(p.y - p.lift - p.h, p.x) > layout.header + 21) healthBar(u, p, t);
       c.restore();
     }
     ribbon();
-    visible.length = 0;
     if (!clear || t - b.t < 8) for (const z of cleanWords()) floatingText(z, t);
     // 阵型和首领血条会各占一行，预警名始终显示在它们下方。
     if (b.warnings.length && !clear) {
@@ -11205,8 +11409,8 @@ function currentReport() {
   modal("当前战报", lite("双方数据", () => reviewPanel(1)) + charts(team, currentReport), pauseArena);
 }
 const numberStyles = {
-  hit:    { sign: "-", fill: "#fff",    outline: "#000", size: 35 },
-  crit:   { sign: "-", fill: "#ff3434", outline: "#000", size: 50 },
+  hit:    { sign: "-", fill: "#fff",    outline: "#160d14", size: 35 * 1.25 },
+  crit:   { sign: "-", fill: "#ff3434", outline: "#160d14", size: 50 * 1.25 },
   heal:   { sign: "+", fill: "#ffbf00", outline: "#fff", size: 35 },
   shield: { sign: "+", fill: "#1475ed", outline: "#fff", size: 35 },
 };
@@ -11215,12 +11419,33 @@ const skillColors = { physical: "#e2242e", magic: "#1169df", support: "#f4b800" 
 /** 只为数值补正负号，保留“归队”“分担”等文字提示。 */
 function combatLabel(z) {
   if (z.k === "cast")
-    return { value: z.text, fill: skillColors[z.skillType] || skillColors.support, outline: "#fff", size: z.enemy ? 36 : 48 };
+    return { value: z.text, fill: skillColors[z.skillType] || skillColors.support, outline: "#fffdf2", size: z.enemy ? 36 : 48 };
   const style = numberStyles[z.k];
   if (style && /^[+-]?\d+$/.test(z.text))
     return { ...style, value: style.sign + z.text.replace(/^[+-]/, "") };
   const ink = { heal: "#208852", shield: "#2a739f", miss: "#356e40" };
   return { value: z.text, fill: ink[z.k] || "#50346e", size: 28 };
+}
+
+// 首领登场时根据名称剩余空间分配画布，随后只在显示血量变化时重绘。
+function bossGauge(bar) {
+  let current, canvas, lastHP;
+  return (boss, hp) => {
+    if (current !== boss) {
+      current = boss;
+      lastHP = null;
+      bar.innerHTML = `<span>${esc(boss.name)}</span><canvas height="45" role="meter" aria-label="首领生命" aria-valuemin="0" aria-valuemax="100"></canvas>`;
+      canvas = bar.querySelector("canvas");
+      const bounds = canvas.getBoundingClientRect();
+      canvas.width = Math.round(45 * bounds.width / bounds.height);
+    }
+    if (hp === lastHP) return;
+    lastHP = hp;
+    const c = canvas.getContext("2d");
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    drawHealthGauge(c, canvas.width / 2, canvas.height / 2, canvas.width - 38, hp, true, 0, 0, true);
+    canvas.setAttribute("aria-valuenow", Math.round(hp * 100));
+  };
 }
 
 /** 启动战斗绘制与时间步循环。参数：无。返回：无。 */
@@ -11238,6 +11463,7 @@ function startArena() {
   ]);
   const calm = reduce();
   const renderer = screenPainter($("#stage"), b, g, calm);
+  const updateBoss = bossGauge($("#bossBar"));
   const stop = Math.min(activeClip?.stop ?? b.limit, replaying ? g.retreat ?? b.limit : b.limit);
   const plan = BattleCamera.scout(b, stop, !!activeClip);
   const opened = performance.now();
@@ -11331,11 +11557,7 @@ function startArena() {
       if ($("#count").textContent !== label) $("#count").textContent = label;
     }
     const boss = b.units.find(u => u.boss);
-    if (boss) {
-      const bar = $("#bossBar");
-      if (!bar.firstElementChild) bar.innerHTML = `<span>${esc(boss.name)}</span><i><b></b></i>`;
-      bar.querySelector("b").style.width = shownHP(b, boss, tick) * 100 + "%";
-    }
+    if (boss) updateBoss(boss, shownHP(b, boss, tick));
     again();
   }
   raf = requestAnimationFrame(frame);
@@ -12194,7 +12416,7 @@ function openingAssets(data, lite = false) {
     if (run.innGuest) common.push(portrait(run.innGuest));
     if (run.phase === "battle") {
       required.push("map" + map);
-      common.push(...encounterArt(run));
+      common.push(...encounterArt(run), "effects/parchment");
       if (!lite) common.push(...effectSheets);
     }
     if (["win", "fail"].includes(run.phase)) required.push("score");
@@ -12278,7 +12500,7 @@ function warmNextScene() {
   if (liteLoading) return;
   if (mode === "path" || mode === "inn" || (mode === "roll" && nextRoll(g)))
     warmArtwork(nextSummonArt());
-  if (mode === "camp") warmArtwork(["map" + g.map, ...encounterArt(g), ...effectSheets]);
+  if (mode === "camp") warmArtwork(["map" + g.map, ...encounterArt(g), "effects/parchment", ...effectSheets]);
   if (mode === "battle") warmArtwork(["score"]);
   if (mode === "home" && g?.pending === "shop") warmArtwork(["story/merchant"]);
   if (mode === "home" && g?.pending === "event")
@@ -12322,7 +12544,10 @@ async function startGame(progress) {
       done < total / 2 ? departure : "正在集结伙伴");
   }
   report();
-  const font = optionalLoad(document.fonts?.load("20px InnSign")).then(() => {
+  const font = Promise.all([
+    optionalLoad(document.fonts?.load("20px InnSign")),
+    optionalLoad(document.fonts?.load("44px Bangers", "-12")),
+  ]).then(() => {
     done++;
     report();
   });
