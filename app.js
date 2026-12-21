@@ -14,6 +14,9 @@ const $ = (q) => document.querySelector(q),
 function albumProgress(saved) {
   return { jobs: [], monsters: [], talents: [], items: [], formations: [], buffs: [], debuffs: [], ...saved };
 }
+// 旧版选择过 2 倍的存档沿用加速档。
+const fastBattleSpeed = 1.5;
+const savedBattleSpeed = (speed) => speed > 1 ? fastBattleSpeed : 1;
 /** 创建空白进度，可沿用指定的设备设置。 */
 function freshSave(settings = {}) {
   const data = {
@@ -22,8 +25,7 @@ function freshSave(settings = {}) {
     progress: {},
     found: albumProgress(),
     volume: true,
-    fast: false,
-    speed: 1,
+    speed: savedBattleSpeed(settings.speed),
     cameraMode: 1,
     leaves: 0,
     journal: [],
@@ -34,7 +36,7 @@ function freshSave(settings = {}) {
   };
   for (const k of [
     "volume", "mutedMusic", "mutedFx", "musicLevel", "fxLevel",
-    "fast", "speed", "cameraMode", "reduced", "shake", "night", "noad",
+    "cameraMode", "reduced", "shake", "night",
   ])
     if (k in settings) data[k] = settings[k];
   return data;
@@ -45,11 +47,14 @@ try {
   const raw = localStorage.getItem(key);
   if (raw) {
     const saved = JSON.parse(raw);
+    // 旧版更多页的两个开关已移除，不再随存档保存。
+    delete saved.fast;
+    delete saved.noad;
     db = { ...db, ...saved, found: albumProgress(saved.found) };
   } else {
     const prior = JSON.parse(localStorage.getItem("tail.a1.5") || "null");
     if (prior) {
-      for (let k of ["volume", "speed", "fast", "leaves", "dex", "journal"])
+      for (let k of ["volume", "speed", "leaves", "dex", "journal"])
         if (k in prior) db[k] = prior[k];
       db.records[1] = Math.min(5, prior.best || 0);
     }
@@ -57,6 +62,7 @@ try {
 } catch {
   storage = false;
 }
+db.speed = savedBattleSpeed(db.speed);
 for (let a of Object.values(db.dex)) {
   a.paths ??= [];
   a.skills ??= [];
@@ -1423,7 +1429,7 @@ const Mixer = (/* 创建音频管理器。参数：无。返回：音频接口�
         (n, times) => n + times.filter(stamp => time - stamp < 75).length, 0,
       ) >= 4;
       const mix = group
-        ? (db.speed === 2 ? 0.82 : 1) * duck * (layer ? .74 : 1) *
+        ? (db.speed > 1 ? 0.82 : 1) * duck * (layer ? .74 : 1) *
           (busy ? .72 : 1)
         : id === "hit"
           ? .58 * duck
@@ -1726,13 +1732,12 @@ function transition(to, force) {
   c.clearRect(0, 0, 540, 960);
   if (f.sound) sound(f.sound);
   if (!f.ms || reduce()) return;
-  const start = performance.now(),
-    duration = f.ms * (db.fast ? 0.55 : 1);
+  const start = performance.now();
   /** 绘制当前转场帧。参数：now（时间戳）。返回：无。 */
   const frame = (now) => {
     if (id !== transitionId) return;
     c.clearRect(0, 0, 540, 960);
-    let p = Math.min(1, (now - start) / duration);
+    let p = Math.min(1, (now - start) / f.ms);
     if (p < 1) {
       TailFX.draw(c, blank, blank, f, p, leaves.naturalWidth ? leaves : null);
       requestAnimationFrame(frame);
@@ -1949,8 +1954,8 @@ function innOutline(part, lodge, fair) {
 
 // ui/rewards.js
 // 管理操作快照与撤销，检查领奖条件并发放奖励。
-/** 展示召唤概率。参数：sp（是否特殊）、current（是否按当前状态）。返回：无。 */
-function odds(sp = false, current = true) {
+/** 普通和特殊召唤之间切换时保留打开概率页的入口。 */
+function odds(sp = false, current = true, back = close) {
   const lodge = g?.lodge ?? db.lodge;
   let w = weights(current && g ? g : { items: [], lodge }, sp, !g?.free);
   modal(
@@ -1961,9 +1966,10 @@ function odds(sp = false, current = true) {
  <p>卡皮巴拉能替代同一条线上的任一常规动物。同类多线只收一位，计算九窗内原生格及参与连线的万能格，至少两条线再加等级。</p>
  <p>${sp ? "3 格普通，4 格稀有，5 格传奇，6 格起梦幻。" : "3 格普通，4 格稀有，5 格史诗，6 格传奇，7 格起梦幻。"}九格同类含万能可获得八位梦幻伙伴。</p>` +
       line(
-        lite(sp ? "看普通召唤" : "看特殊召唤", /* 切换概率类型。参数：无。返回：无。 */ () => odds(!sp, current)),
+        lite(sp ? "看普通召唤" : "看特殊召唤", () => odds(!sp, current, back)),
         btn("知道了", close),
       ),
+    back,
   );
 }
 /** 保存操作前的撤销快照。参数：无。返回：无。 */
@@ -2065,7 +2071,6 @@ function rewardBtn(kind, title) {
 function reward(kind) {
   if (!eligible(kind)) return;
   if (rewardState().until > Date.now()) return give(kind);
-  if (db.noad) return note("暂无可播放内容，资格保留，可直接继续");
   let text = {
     lucky: "额外摇一次，保证自然连线。",
     retry: "重排队伍，再战同一批敌人。",
@@ -4363,44 +4368,6 @@ function endJourneyButton() {
     ),
   );
 }
-/** 冒险设置右上角的更多操作。 */
-function moreMenu() {
-  actions.length = keep;
-  const toggle = (key, label) =>
-    lite(label + " · " + (db[key] ? "开" : "关"), () => {
-      db[key] = !db[key];
-      save();
-      moreMenu();
-    });
-  modal(
-    "旅途小记",
-    stack(
-      (g
-        ? line(lite(g.singleStage ? "返回选关" : "旅店", hub), lite("队伍", teamList), lite("行囊", bag))
-        : "") +
-        cameraButton(false) +
-        toggle("fast", "快速摇铃") +
-        toggle("noad", "模拟无广告库存") +
-        line(
-          lite("玩法", howTo),
-          lite("召唤概率", /* 查看概率。参数：无。返回：无。 */ () => odds()),
-          lite("纪念册", /* 打开图鉴。参数：无。返回：无。 */ () => paint("book")),
-        ) +
-        endJourneyButton() +
-        line(
-          lite("回标题", /* 退出当前模式。参数：无。返回：无。 */ () => {
-            if (g?.singleStage) restoreJourney();
-            paint("cover");
-          }),
-          btn("继续", close),
-        ),
-    ) +
-      "<small>第三阶段 · 进度保存在此浏览器。" +
-      (g ? "旅程编号 " + g.seed : "") +
-      "</small>",
-    menu,
-  );
-}
 /** 显示玩法说明。参数：无。返回：无。 */
 function howTo() {
   modal(
@@ -4618,12 +4585,49 @@ function innArtwork(lodge, fair, night, preview = false) {
   return `<div class="innScene${night ? " atNight" : ""}">${scene}${lettering}</div>`;
 }
 
+/** 两页共用绘本底图、声音总开关和底部的收起按钮。 */
+function settingsPage(title, content, done, back, cls = "") {
+  modal(
+    title,
+    backArt("story/settings") +
+      btn(svg("sound"), () => {
+        db.volume = !db.volume;
+        syncSoundMaster();
+        Mixer.music();
+        Mixer.adjustCheers();
+        save();
+      }, "soundMaster", "声音总开关", `aria-pressed="${db.volume}"`) +
+      content + btn(done, close, "paint settingsDone"),
+    back,
+    `folio settingsFolio ${cls}`.trimEnd(),
+  );
+}
+function syncSoundMaster() {
+  layer.querySelector(".soundMaster").setAttribute("aria-pressed", String(db.volume));
+}
+function settingSwitch(key, title) {
+  // 旧存档未记录震动开关时，默认开启。
+  const enabled = () => key === "shake" ? db.shake !== false : !!db[key];
+  return btn(
+    `<span>${title}</span><i class="paperSwitch" aria-hidden="true"></i>`,
+    () => {
+      db[key] = !enabled();
+      layer.querySelector("." + key + "Row").setAttribute("aria-checked", String(enabled()));
+      if (key === "reduced") {
+        game.classList.toggle("still", !!reduce());
+        if (mode === "home" && !reduce()) mountInn();
+      }
+      save();
+    },
+    "settingRow " + key + "Row", title, `role="switch" aria-checked="${enabled()}"`,
+  );
+}
+
 /** 打开绘本设置页。所有操作都只更新偏好，关闭时回到原来的页面。 */
 function menu() {
   actions.length = keep;
   const lodge = g?.lodge ?? db.lodge;
   const fair = g && bossCode(g) && g.pending === "shop";
-  const master = () => layer.querySelector(".soundMaster").setAttribute("aria-pressed", String(db.volume));
   const volume = (music, title) => {
     const level = audioLevel(music);
     return `<label class="settingRow ${music ? "musicRow" : "effectsRow"}">
@@ -4633,17 +4637,6 @@ function menu() {
         <input type="range" aria-label="${title}" min="0" max="100" value="${level}">
       </span></label>`;
   };
-  const toggle = (key, title, enabled) => btn(
-    `<span>${title}</span><i class="paperSwitch" aria-hidden="true"></i>`,
-    () => {
-      db[key] = !enabled();
-      layer.querySelector("." + key + "Row").setAttribute("aria-checked", String(enabled()));
-      game.classList.toggle("still", !!reduce());
-      if (key === "reduced" && mode === "home" && !reduce()) mountInn();
-      save();
-    },
-    "settingRow " + key + "Row", title, `role="switch" aria-checked="${enabled()}"`,
-  );
   const card = (night, title) => btn(
     `<span class="innPreview">${innArtwork(lodge, fair, night, true)}</span>
      <span class="timeCaption">${title}</span><i aria-hidden="true">${svg("check")}</i>`,
@@ -4660,27 +4653,18 @@ function menu() {
       save();
       sound(night ? "moon" : "meadow");
     },
-    "timeCard " + (night ? "nightCard" : "dayCard"), title, `aria-pressed="${!!db.night === night}"`,
+    "settingCard " + (night ? "nightCard" : "dayCard"), title, `aria-pressed="${!!db.night === night}"`,
   );
-  modal(
+  settingsPage(
     "冒险设置",
-    backArt("story/settings") +
-      btn(svg("sound"), () => {
-        db.volume = !db.volume;
-        master();
-        Mixer.music();
-        Mixer.adjustCheers();
-        save();
-      }, "soundMaster", "声音总开关", `aria-pressed="${db.volume}"`) +
-      btn("更多", moreMenu, "settingsMore") +
+    btn("更多", moreMenu, "settingsMore") +
       volume(true, "背景音乐") + volume(false, "战斗音效") +
-      toggle("reduced", "减少动态", () => !!db.reduced) +
-      toggle("shake", "受击震动", () => db.shake !== false) +
-      '<h3 class="timeTitle">切换白天/黑夜</h3>' +
-      '<div class="timeCards">' + card(false, "白天") + card(true, "黑夜") + "</div>" +
-      btn("完成", close, "paint settingsDone"),
+      settingSwitch("reduced", "减少动态") +
+      settingSwitch("shake", "受击震动") +
+      '<h3 class="settingsSubtitle">切换白天/黑夜</h3>' +
+      '<div class="settingCards">' + card(false, "白天") + card(true, "黑夜") + "</div>",
+    "完成",
     close,
-    "folio settingsFolio",
   );
   for (const music of [true, false]) {
     const range = layer.querySelector(music ? ".musicRow input" : ".effectsRow input");
@@ -4691,7 +4675,7 @@ function menu() {
       range.parentElement.style.setProperty("--level", value + "%");
       if (value && !db.volume) {
         db.volume = true;
-        master();
+        syncSoundMaster();
         Mixer.music();
       }
       if (music) Mixer.adjustMusic();
@@ -4702,6 +4686,33 @@ function menu() {
       if (!music) sound("pickup");
     });
   }
+}
+
+/** 战前偏好、玩法查询和旅程管理。单关挑战不覆盖正式旅程。 */
+function moreMenu() {
+  actions.length = keep;
+  const status = !storage ? "无法存档，请保持页面开启"
+    : g?.singleStage ? "单关挑战不覆盖原旅程" : "进度自动保存在此浏览器";
+  const card = (title, picture, action) =>
+    btn(title + art(picture, "65%"), action, "settingCard guideCard", title);
+  settingsPage(
+    "更多设置",
+    btn("回标题", () => {
+      if (g?.singleStage) restoreJourney();
+      paint("cover");
+    }, "settingsMore") +
+      cameraButton(false) + speedButton(false) +
+      '<h3 class="settingsSubtitle">旅人指南</h3>' +
+      '<div class="settingCards">' +
+        card("玩法说明", "g113", howTo) +
+        card("召唤概率", "g111", () => odds(false, true, moreMenu)) +
+      '</div><div class="journeyNote"><small>' + status +
+        (g ? "<br>旅程编号 " + esc(g.seed) : "") +
+      "</small>" + (g?.singleStage ? lite("返回选关", hub) : endJourneyButton()) + "</div>",
+    "继续",
+    menu,
+    "moreFolio",
+  );
 }
 
 
@@ -7119,7 +7130,7 @@ function ring(bonus = false) {
   layer.innerHTML = "";
   const style = reduce() ? null : nextBellMotion;
   if (style) nextBellMotion = pickBellMotion();
-  const speed = !style ? 0.025 : db.fast ? 0.35 : 1;
+  const speed = style ? 1 : 0.025;
   // 交给三次实际摇铃发声，避免点击声和铃声叠在一起。
   if (style && clickCue) clickCue.id = "";
   const special = r.kind === "boss",
@@ -7168,7 +7179,7 @@ function ring(bonus = false) {
   if (special) {
     view.innerHTML = specialTitle();
     transition("vSpecial");
-    gate = setTimeout(shake, db.fast || !style ? 950 : 1610);
+    gate = setTimeout(shake, style ? 1610 : 950);
   } else shake();
 }
 
@@ -9829,7 +9840,7 @@ const BattleCamera = (() => {
   // 所有构图在 900 × 1560 世界坐标中计算。标签、播放控件与预警标题留在屏幕空间。
   function frameLens(reel, t, mode, speed, shake) {
     const cinema = mode === 2,
-      fast = speed === 2;
+      fast = speed > 1;
     const centerIndex = Math.max(0, Math.floor((t - reel.start) / 6));
     const e = reel.sheets[mode].find((x) => t >= x.begin && t <= x.end);
     const closeTo = (a, b, f) => ({ x: mixAt(a.x, b.x, f), y: mixAt(a.y, b.y, f) });
@@ -10126,7 +10137,7 @@ const BattleCamera = (() => {
         !(lens.active && lens.active.u === h.u && Math.abs(lens.active.at - h.at) < 0.25),
     );
     if (!hit) return t;
-    const span = (hit.hold / 50) * (speed === 2 ? 0.48 : 1),
+    const span = (hit.hold / 50) * (speed > 1 ? 0.48 : 1),
       age = t - hit.at;
     if (age < 0 || age > span + 2.5) return t;
     return hit.at + Math.max(0, age - span) + span * ramp((age - span) / 2.5);
@@ -10622,7 +10633,7 @@ function screenPainter(canvas, b, g, calm) {
   // 速度线沿冲击点放射。只画外缘，让主体、武器和命中数字保持清晰。
   function speedLines(drift) {
     const e = lens.active;
-    if (!e || !e.real || speed === 2 || e.grade < 3 || lens.safe > 0.05 || (e.wide && !e.last)) return;
+    if (!e || !e.real || speed > 1 || e.grade < 3 || lens.safe > 0.05 || (e.wide && !e.last)) return;
     const age = lens.age;
     if (age < -2.8 || age > 3.5) return;
     const p = age < 0 ? ramp(1 + age / 2.8) : 1 - ramp(age / 3.5);
@@ -10828,24 +10839,41 @@ function endFight(cheers) {
 }
 const cameraNames = ["稳定", "动态", "演出"];
 const cameraMode = () => reduce() ? 0 : [0, 1, 2].includes(db.cameraMode) ? db.cameraMode : 1;
+const battleChoice = (title, value, locked = false) =>
+  `<span>${title}</span><span class="battleChoice">${value}${svg(locked ? "lock" : "exchange")}</span>`;
 function cameraButton(inBattle) {
   const label = () => cameraNames[cameraMode()];
   const title = () => reduce() ? "减少动态已开启，使用稳定镜头" : "切换战斗镜头，当前为" + label();
   const select = () => {
     db.cameraMode = (cameraMode() + 1) % cameraNames.length;
     save();
-    if (!inBattle) return moreMenu();
     const button = $("#cameraMode");
-    button.lastElementChild.textContent = label();
+    button.querySelector(".cameraLabel").textContent = label();
     button.setAttribute("aria-label", title());
   };
-  return btn(inBattle ? svg("aim") + "<span>" + label() + "</span>" : "战斗镜头 · " + label(),
-    reduce() ? null : select, inBattle ? "cameraMode" : "light", title(), inBattle ? 'id="cameraMode"' : "");
+  const value = `<span class="cameraLabel">${label()}</span>`;
+  const content = inBattle ? svg("aim") + value : battleChoice("战斗镜头", value, reduce());
+  return btn(content, reduce() ? null : select, inBattle ? "cameraMode" : "settingRow cameraRow", title(), 'id="cameraMode"');
+}
+/** 设置页和战斗栏共用倍速，复盘片段只改变自己的播放速度。 */
+function speedButton(inBattle) {
+  const playback = inBattle && activeClip ? activeClip : db;
+  const label = () => playback.speed + (inBattle ? "×" : " 倍");
+  const title = () => inBattle ? "切换战斗速度" : "切换战斗速度，当前为" + label();
+  const select = () => {
+    playback.speed = playback.speed === 1 ? fastBattleSpeed : 1;
+    const button = $("#speed");
+    button.querySelector(".speedLabel").textContent = label();
+    button.setAttribute("aria-label", title());
+    if (playback === db) save();
+  };
+  const value = `<span class="speedLabel">${label()}</span>`;
+  return btn(inBattle ? value : battleChoice("战斗速度", value),
+    select, inBattle ? "arc" : "settingRow speedRow", title(), 'id="speed"');
 }
 /** 组装战斗画布和控制栏。参数：无。返回：HTML 字符串。 */
 function arena() {
   pause = false;
-  const playback = activeClip || db;
   const footer = activeClip
     ? `<div class="clipFooter"><div><strong id="count"></strong>
         <span>${esc(describeMoment(g.battle, activeClip.event).title)}</span></div>
@@ -10854,18 +10882,7 @@ function arena() {
   return (
     backArt("map" + g.map) +
     `<div class="battleHead"><h2>${replaying ? "回放" : isBoss(g.stage) ? "首领战" : "第 " + g.stage + " 关"}</h2><div id="waves"></div>${
-      cameraButton(true) + btn(
-        playback.speed + "×",
-        /* 切换战斗速度。参数：无。返回：无。 */
-        () => {
-          playback.speed = playback.speed === 2 ? 1 : 2;
-          $("#speed").textContent = playback.speed + "×";
-          if (!activeClip) save();
-        },
-        "arc",
-        "切换战斗速度",
-        'id="speed"',
-      ) + arc(svg("pause"), pauseArena, "暂停")
+      cameraButton(true) + speedButton(true) + arc(svg("pause"), pauseArena, "暂停")
     }</div>
  <div class="battleNotices">${b.enemyFormation
     ? `<div class="enemyFormation" role="group" aria-label="敌方阵型"><strong>${b.enemyFormation.name}</strong><span>${formationEffect(b.enemyFormation, true, { brief: true })}</span></div>`
@@ -11005,7 +11022,7 @@ function startArena() {
     if (nextSpeed !== speed || nextStyle !== style) {
       style = nextStyle;
       speed = nextSpeed;
-      timeline = BattleCamera.timeTrack(reel, style, speed === 2);
+      timeline = BattleCamera.timeTrack(reel, style, speed > 1);
       elapsed = timeline.toClock(tick);
       frozen = false;
     }

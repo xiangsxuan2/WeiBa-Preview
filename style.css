@@ -911,6 +911,10 @@ b {
   font-size: 5cqw;
   color: white;
 }
+.battleHead #speed {
+  width: 14cqw;
+  height: 11.5cqw;
+}
 .battleHead .arc:before {
   background-position: 3.3% 93.4%;
 }

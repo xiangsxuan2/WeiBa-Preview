@@ -27,7 +27,9 @@
 }
 .settingsMore { right: 2%; width: 18%; }
 .soundMaster { right: 21%; width: 11.5%; }
-.settingsMore::before, .soundMaster::before, #game .settingsFolio header .arc::before {
+.moreFolio .settingsMore { width: 21%; }
+.moreFolio .soundMaster { right: 24%; }
+.settingsMore::before, .soundMaster::before, .battleChoice::before, #game .settingsFolio header .arc::before {
   content: "";
   display: block;
   position: absolute;
@@ -66,8 +68,8 @@
   -webkit-text-stroke: 0.035em;
   text-shadow: 0 0.26cqw #fffbda;
 }
-.musicRow { top: 26.95%; }
-.effectsRow { top: 35%; }
+.musicRow, .cameraRow { top: 26.95%; }
+.effectsRow, .speedRow { top: 35%; }
 .reducedRow { top: 43.35%; }
 .shakeRow { top: 51.55%; }
 .volumeRail {
@@ -134,6 +136,7 @@
 .volumeRail:focus-within .volumeKnob { scale: 1.08; }
 .volumeRail:has(:focus-visible) .volumeTrack { outline: 0.7cqw solid #dc8207; }
 .paperSwitch {
+  flex-shrink: 0;
   margin-right: 7cqw;
   position: relative;
   width: 23cqw;
@@ -176,7 +179,7 @@
   clip-path: polygon(0 48%, 16% 28%, 38% 55%, 84% 0, 100% 19%, 40% 100%);
 }
 [aria-checked=true] .paperSwitch::after { left: 60%; }
-#game .timeTitle {
+#game .settingsSubtitle {
   position: absolute;
   top: 61.9%;
   width: 100%;
@@ -188,13 +191,13 @@
   color: #005339;
   text-shadow: 0 0.3cqw #fff8d1;
 }
-.timeCards {
+.settingCards {
   position: absolute;
   inset: 68% 7% 12.4%;
   display: flex;
   gap: 4%;
 }
-.timeCard {
+.settingCard {
   position: relative;
   display: block;
   width: 48%;
@@ -207,7 +210,7 @@
   rotate: -1deg;
 }
 .nightCard { rotate: 1deg; }
-.timeCard[aria-pressed=true] {
+.settingCard[aria-pressed=true] {
   box-shadow: 0 0 0 0.47cqw #fff8ac, 0 0 0 1.16cqw #ffad11, 0 0.6cqw 2.6cqw 1.2cqw #ffac32bc;
 }
 .innPreview {
@@ -224,7 +227,7 @@
   place-items: center;
   letter-spacing: 0.1em;
 }
-.timeCard > i {
+.settingCard > i {
   display: none;
   position: absolute;
   bottom: 1%;
@@ -233,8 +236,8 @@
   font-size: 8cqw;
   filter: drop-shadow(0.35cqw 0.45cqw 0 white) drop-shadow(-0.35cqw -0.32cqw 0 white) drop-shadow(0 0.35cqw 0.45cqw #97501c7d);
 }
-.timeCard[aria-pressed=true] > i { display: flex; }
-.timeCard .svg { stroke-width: 4.8; }
+.settingCard[aria-pressed=true] > i { display: flex; }
+.settingCard .svg { stroke-width: 4.8; }
 #game .settingsFolio .settingsDone {
   position: absolute;
   top: 89.7%;
@@ -252,14 +255,80 @@
   color: #fffbdf;
 }
 #game .settingsDone::before { inset: -6% -3%; }
-.settingsDone::after, .timeTitle::after {
+.settingsDone::after, .settingsSubtitle::after {
   content: "";
   position: absolute;
   inset: 21% -18%;
   background: url(assets/settingRays.svg) center / 100% 100% no-repeat;
   pointer-events: none;
 }
-.timeTitle::after { inset: 17% 19%; }
+.settingsSubtitle::after { inset: 17% 19%; }
+
+/* 第一条分隔线下接上原画第四行，纸面下方渐变回原图，保留页脚花饰。 */
+.moreFolio .sheetbody > .backArt {
+  -webkit-mask-image: linear-gradient(black 34.8%, transparent 34.8% 64.6%, black 68%);
+  mask-image: linear-gradient(black 34.8%, transparent 34.8% 64.6%, black 68%);
+}
+.moreFolio .sheetbody {
+  background: url(art/story/settings.webp) center -16.6cqh / 100% 100% no-repeat;
+}
+.moreFolio .sheetbody::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  left: 6.6%;
+  top: 26.5%;
+  width: 11.3%;
+  height: 8.05%;
+  background: url(art/g119.webp) center / contain no-repeat,
+              url(art/story/settings.webp) center 78% / 100cqw 100cqh;
+  mask-image: linear-gradient(transparent, black 4% 96%, transparent),
+              linear-gradient(to right, transparent, black 4% 96%, transparent);
+  mask-composite: intersect;
+}
+.battleChoice {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4cqw;
+  width: 27cqw;
+  height: 80%;
+  margin-right: 5cqw;
+  color: #fff9dd;
+}
+.battleChoice .svg { width: 4.6cqw; }
+.cameraRow:disabled { opacity: 1; }
+.cameraRow:disabled .battleChoice { filter: grayscale(1); }
+#game .moreFolio .settingsSubtitle { top: 46.5%; }
+.moreFolio .settingsSubtitle::after { inset-inline: 27%; }
+.moreFolio .settingCards { top: 54.3%; bottom: 24.5%; }
+.moreFolio .guideCard {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1.2cqw;
+  line-height: 1.1;
+}
+.guideCard:nth-child(2) { rotate: 1deg; }
+.journeyNote {
+  position: absolute;
+  inset: 76.7% 6% 12%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  text-align: center;
+}
+.journeyNote small { font-size: 3.5cqw; line-height: 1.55; }
+.journeyNote .light {
+  min-height: 0;
+  height: 64%;
+  padding: 0 3cqw;
+  color: #963911;
+  font-size: 4.6cqw;
+}
 
 /* 只给旅店原画打光。按钮、悬赏画像和轮廓仍在同一组坐标上。 */
 .innPainting, .innScene, .moonlight {
