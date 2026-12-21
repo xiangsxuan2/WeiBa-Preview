@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 48" preserveAspectRatio="none">
+  <g fill="#ffb012">
+    <path id="rays" d="M11 3 Q10 -2 15 1L28 14 Q30 18 26 16Z M4 21L23 23 Q27 25 23 27L4 28Q-1 25 4 21 M11 43L28 33Q31 33 29 36L16 47Q10 50 11 43"/>
+    <use href="#rays" transform="translate(300 0) scale(-1 1)"/>
+  </g>
+</svg>

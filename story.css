@@ -1,0 +1,93 @@
+/* 旅店门口的故事书。上下工具栏始终可用，正文和长图独立滚动。 */
+.storyVeil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding: 3.5cqh 2.7cqw;
+  background: #271c10a1;
+  backdrop-filter: blur(2px);
+}
+.storyReader {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: .45cqw solid #754321;
+  border-radius: 3.8cqw;
+  box-shadow: 0 0 0 .5cqw #ffe2a1, 0 1.2cqw 0 #9e6639, 0 3cqw 6cqw #20160482;
+  background: #fff6da;
+  overflow: hidden;
+}
+#game:not(.still) .storyReader { animation: slide .3s ease-out; }
+.storyReader header, .storyReader footer {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2cqw;
+}
+.storyReader header {
+  padding: 2.3cqw 4.5cqw;
+  color: #ffebaf;
+  background: linear-gradient(105deg, #144838, #2b7057);
+  border-bottom: .55cqw solid #edc37a;
+  box-shadow: inset 0 -.8cqw #164e3c;
+  font-size: 3.7cqw;
+}
+.storyReader header h2 {
+  color: #fff7dd;
+  font-size: 4.6cqw;
+  flex: 1;
+}
+.storyReader header .svg { width: 4.6cqw; height: 4.6cqw; }
+.storyScroll {
+  flex: 1;
+  overflow: hidden auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #b98145 #f4ddb2;
+  outline-offset: -3px;
+  touch-action: pan-y;
+}
+.storyScroll canvas { width: 100%; vertical-align: top; }
+.storyScroll article {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 6cqw;
+  font-size: 4.2cqw;
+  line-height: 1.65;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.storyScroll article::first-line { font-size: 5.5cqw; color: #125b43; }
+.storyReader footer {
+  justify-content: space-between;
+  border-top: .4cqw solid #c49858;
+  background: linear-gradient(#fff6d9, #fae3b5);
+  padding: 2.5cqw 3.5cqw 3cqw;
+  box-shadow: 0 -1cqw 4cqw #5c311729;
+  z-index: 1;
+}
+.storyReader footer button {
+  font-size: 4.1cqw;
+  gap: 1.4cqw;
+  padding: 0 1.2cqw;
+  min-height: 10cqw;
+}
+.storyReader footer svg {
+  width: 4.8cqw;
+  height: 4.8cqw;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.1;
+}
+.storyReader .closeStory {
+  background: linear-gradient(#308460, #135a46);
+  border: .42cqw solid #0b4936;
+  color: #fff9df;
+  border-radius: 2.3cqw;
+  box-shadow: inset 0 0 0 .36cqw #abcf8e, 0 .6cqw #663819;
+  width: 31cqw;
+}
+#game .storyLink { max-width: 100%; height: auto; padding: 2cqw 3cqw; overflow-wrap: anywhere; }

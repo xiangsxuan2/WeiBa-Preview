@@ -1,0 +1,164 @@
+/* 冒险复盘沿用战报的纸张和墨色。两方始终用松绿、朱红以及文字区分。 */
+.reviewEntry {
+  margin: 1.5cqw 0;
+  padding: 1cqw;
+  border-radius: 2.8cqw;
+  background: #fff8ddeb;
+  box-shadow: inset 0 0 0 .35cqw #dba258ab, 0 .5cqw .7cqw #7a531622;
+}
+.reviewEntry > div, .reviewTabs, .rankHeading {
+  display: flex;
+  align-items: center;
+  gap: 1.4cqw;
+}
+.reviewEntry > div button, .reviewTab, .rankSide {
+  min-height: 9cqw;
+  border-radius: 2cqw;
+  flex: 1;
+  font-size: 4.4cqw;
+  background: #f6e5b9;
+  box-shadow: inset 0 -.65cqw #72401422;
+}
+.reviewEntry > div .openReview, .reviewTab[aria-pressed=true], .rankSide[aria-pressed=true] {
+  color: #fffbe1;
+  background: #146958;
+}
+.reviewJump {
+  width: 100%;
+  padding: 1.4cqw .9cqw .6cqw;
+  font-size: 3.9cqw;
+  color: #71391e;
+  gap: 1.6cqw;
+  text-align: left;
+}
+.reviewJump span, .momentMeta b {
+  font-size: 3.5cqw;
+  white-space: nowrap;
+  color: #086753;
+}
+.reviewJump i, .momentMeta i, .rankFighter > i {
+  margin-left: auto;
+  font-style: normal;
+  color: #a7491b;
+}
+.reviewEntry p {
+  font-size: 3.55cqw;
+  line-height: 1.32;
+  margin: .8cqw 1.4cqw;
+  text-align: left;
+}
+.reviewSheet { width: 95%; padding: 3cqw 3cqw 3.6cqw }
+.reviewSheet .sheetbody { padding: 0 1cqw 1cqw; scrollbar-width: none }
+.reviewTabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff9e8;
+  padding: .8cqw 0;
+}
+.reviewHint {
+  text-align: center;
+  line-height: 1.45;
+  font-size: 3.5cqw;
+  color: #845629;
+  margin: 1.4cqw 0 2cqw;
+}
+.momentRow {
+  width: 100%;
+  display: block;
+  text-align: left;
+  padding: 2cqw 2.6cqw;
+  margin: 0 0 2.6cqw;
+  background: #fffdf4;
+  border: .32cqw solid #ecd4a2;
+  border-left: 1.2cqw solid #21836a;
+  border-radius: 2cqw;
+  color: #533220;
+  line-height: 1.4;
+}
+.momentRow.lost { border-left-color: #c55438 }
+.momentRow.selected { background: #fff3ca; box-shadow: 0 0 0 .5cqw #dfab48 }
+.momentMeta, .momentTitle, .sideBar { display: flex; align-items: center; gap: 1.5cqw }
+.momentMeta {
+  font-size: 3.55cqw;
+  color: #80512f;
+  white-space: nowrap;
+  border-bottom: 1px dashed #e4c793;
+  padding-bottom: 1cqw;
+}
+.momentMeta b {
+  padding: 0 1.4cqw;
+  border-radius: 4cqw;
+  background: #e2f0d5;
+}
+.lost .momentMeta b { background: #ffe2cd; color: #a13c24 }
+.momentTitle { color: var(--ink); font-size: 4.4cqw; margin: 1cqw 0 }
+.momentTitle small { display: block; color: #80512f; font-size: 3.45cqw }
+.momentTitle img, .rankFighter img { width: 11cqw; object-fit: contain }
+.momentFact, .momentTip { display: block; font-size: 3.9cqw }
+.momentTip { margin-top: 1.4cqw; background: #fff0cb; padding: 1.25cqw 2cqw; border-radius: 1.5cqw }
+.momentTip b { color: #a64813; padding-right: 1.6cqw }
+.reviewSheet { --side: #146958; --bar: #27977a }
+.reviewSheet .foes { --side: #9d3926; --bar: #d76443 }
+.metricPair {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 25% 1fr;
+  align-items: center;
+  padding: 1.65cqw 2cqw;
+  margin: 1cqw 0;
+  background: #f9efd6;
+  border: .45cqw solid transparent;
+  border-radius: 2.2cqw;
+}
+.metricPair[aria-pressed=true] { background: #fffdf4; border-color: #257763 }
+.metricName { display: grid; justify-items: center; gap: .4cqw; font-size: 3.8cqw }
+.sideBar { font-size: 3.9cqw; color: var(--side); line-height: 1.38 }
+.sideBar strong { text-align: right; min-width: 14cqw; font-variant-numeric: tabular-nums }
+.reviewTrack { display: block; flex: 1; border-radius: 2cqw; background: #ebddbf; overflow: hidden; height: 2.25cqw }
+.reviewTrack i { display: block; height: 100%; background: var(--bar); border-radius: inherit; box-shadow: inset 0 -.5cqw #4e280d25 }
+.rankHeading { margin: 3cqw 0 1cqw }
+.rankHeading strong { color: var(--ink); font-size: 4.35cqw; flex: 1.55 }
+.rankSide { min-height: 8cqw; font-size: 3.9cqw }
+.rankSide:last-child[aria-pressed=true] { background: #a4442e }
+.rankFighter {
+  display: grid;
+  grid-template-columns: 11cqw minmax(0, 1fr) auto 3.8cqw;
+  width: 100%;
+  border-bottom: 1px dashed #dbbe85;
+  padding: 1.55cqw 0;
+  gap: 2cqw;
+  color: var(--side);
+  font-size: 4.05cqw;
+}
+.rankLabel { text-align: left; overflow-wrap: anywhere }
+.rankLabel .reviewTrack { margin: .85cqw 0; height: 1.75cqw }
+.rankValue { text-align: right; min-width: 12cqw }
+.rankFighter small { display: block; font-size: 3.4cqw; color: #805234 }
+.rankFighter > i { font-size: 5.2cqw }
+.clipFooter {
+  position: absolute;
+  inset: auto 3% max(1.5%, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5cqw;
+  border-radius: 3cqw;
+  background: #fffbdfef;
+  padding: 1cqw 1.6cqw 1cqw 2.6cqw;
+  box-shadow: 0 .5cqw 2cqw #4a201741;
+  font-size: 3.75cqw;
+  line-height: 1.24;
+}
+.clipFooter strong { display: block; color: var(--ink); font-size: 4.2cqw }
+.clipBack { background: #176854; color: #fffbdc; padding: 2.3cqw 2cqw; border-radius: 2cqw }
+
+/* 较矮的屏幕优先露出复盘和重新整备，所有成员的明细仍可向下查看。 */
+@container (min-aspect-ratio: 1/2) {
+  .fail .ledger :is(.levelRow, .chart) { order: 1 }
+  .ledger .chart > div:first-child { line-height: 1.23; font-size: 4.1cqw }
+  .ledger .chart b { font-size: 4.35cqw }
+  .ledger .chart .bar { height: 2.65cqw; margin: .25cqw 0 .65cqw }
+  .ledger .bonus { min-height: 10cqw; margin: .6cqw auto }
+  .ledger .reviewEntry { margin: .7cqw 0 }
+}

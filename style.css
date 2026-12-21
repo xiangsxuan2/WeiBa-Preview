@@ -26,7 +26,7 @@ body {
 body {
   display: grid;
   place-items: center;
-  font-family: TailBrush, KaiTi, serif;
+  font-family: InnSign, KaiTi, serif;
   font-synthesis: none;
   font-weight: 400;
   font-size: 16px;
@@ -99,7 +99,9 @@ body {
   z-index: 80;
 }
 button,
-input {
+input,
+select,
+textarea {
   color: inherit;
   font: inherit;
   outline-offset: 2px;
@@ -470,8 +472,20 @@ b {
   rotate: -4deg;
   z-index: 1;
 }
-.fieldtag {
-  top: 18%;
+.campTactics {
+  position: absolute;
+  top: 16.9%;
+  left: 3%;
+  right: 3%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.campTactics .fieldtag {
+  position: relative;
+  inset: auto;
+  padding-inline: 2.3cqw;
 }
 .reserveTag {
   top: 60%;
@@ -550,13 +564,9 @@ b {
   height: 13.6cqw;
   width: 15cqw;
 }
-.pal.picked,
 .pal.drag {
   filter: drop-shadow(0 0 3px white) drop-shadow(0 0 6px #ef8610);
   z-index: 48 !important;
-}
-.pal.picked .name {
-  background: #ffda67;
 }
 .pal.drag {
   cursor: grabbing;
@@ -579,11 +589,6 @@ b {
   padding: 0.6cqw 2.4cqw;
   text-align: center;
   z-index: 28;
-}
-.campHelp.hot {
-  cursor: pointer;
-  background: #005646;
-  color: white;
 }
 .campFoot {
   position: absolute;
@@ -867,17 +872,43 @@ b {
   border-radius: 48% 23% 40% 15%/18% 36% 22% 42%;
   box-shadow: 0 2px 3px #79402925;
 }
+.battleHead {
+  gap: 1cqw;
+  white-space: nowrap;
+}
 .battleHead h2 {
-  font-size: 6cqw;
+  font-size: 5cqw;
   rotate: -3deg;
   color: #983e1c;
-  padding: 1.5cqw 4cqw;
+  padding: 1.5cqw 2.2cqw;
 }
 .battleHead #waves {
-  font-size: 4cqw;
-  padding: 1cqw 2cqw;
+  font-size: 3.7cqw;
+  padding: 1cqw 1.3cqw;
+}
+/* 镜头切换留在固定工具栏，避免随场景移动。 */
+.battleHead .cameraMode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(#30475b, #182339);
+  border: .46cqw solid #ffe09d;
+  border-radius: 4cqw;
+  color: #fff3c4;
+  box-shadow: 0 .55cqw 0 #633b2552;
+  font-size: 3.8cqw;
+  gap: .8cqw;
+  padding: 1.4cqw 1.8cqw;
+  min-height: 9cqw;
+  white-space: nowrap;
+}
+.battleHead .cameraMode svg {
+  width: 1.05em;
+  height: 1.05em;
 }
 .battleHead .arc {
+  min-width: min(39px, 12cqw);
+  font-size: 5cqw;
   color: white;
 }
 .battleHead .arc:before {
@@ -903,11 +934,39 @@ b {
   padding: 1.5cqw 3cqw;
   font-size: 4.5cqw;
 }
-#bossBar {
+.battleNotices {
   position: absolute;
-  top: 10.5%;
+  top: max(9.2%, calc(env(safe-area-inset-top) + 14cqw));
   left: 6%;
   width: 88%;
+  z-index: 2;
+  display: grid;
+  gap: 1.1cqw;
+  pointer-events: none;
+}
+.enemyFormation {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  padding: .8cqw 3cqw;
+  border-radius: 5cqw;
+  background: #662d23f2;
+  box-shadow: 0 2px 3px #46221238, inset 0 0 0 .35cqw #ffdda3;
+  font-size: 3.6cqw;
+  color: #fff6df;
+  white-space: nowrap;
+}
+.enemyFormation strong {
+  font-size: 4.2cqw;
+  color: #ffda70;
+}
+.enemyFormation span {
+  padding-left: 2cqw;
+  border-left: .3cqw solid #ffdda380;
+  line-height: 1.2;
+}
+#bossBar {
   display: flex;
   align-items: center;
   gap: 1cqw;
@@ -917,6 +976,9 @@ b {
 }
 #bossBar:empty {
   display: none;
+}
+.enemyFormation + #bossBar {
+  padding-block: .45cqw;
 }
 #bossBar i {
   height: 3.8cqw;

@@ -1,7 +1,7 @@
 /* 注册游戏字体并设置舞台和场景元素的显示样式。 */
 @font-face {
-  font-family: TailBrush;
-  src: url(fonts/TailBrush.woff2) format("woff2");
+  font-family: InnSign;
+  src: url(fonts/InnSign.woff2) format("woff2");
   font-display: block;
 }
 h2 {
@@ -112,9 +112,6 @@ button:disabled {
 .weather3 i {
   background: #f78832;
 }
-#view.battle .air {
-  opacity: 0.6;
-}
 @keyframes idle {
   50% {
     transform: translateY(-2%) rotate(1.4deg) scale(0.986, 1.02);
@@ -149,9 +146,6 @@ button:disabled {
   line-height: 1;
   border-radius: 20%;
   font-size: 5cqw;
-}
-.spot:active {
-  background: #fff1bb46;
 }
 .mute {
   font-size: 12cqw;
@@ -191,35 +185,10 @@ button:disabled {
 .test {
   color: #8a3713;
 }
-.innName,
-.roadSign {
-  color: #804016;
-  font-size: 5.8cqw;
-  white-space: nowrap;
-  text-shadow: 0 1px #fff1ba;
-}
-.roadSign {
-  rotate: -3deg;
-  font-size: 4.85cqw;
-  padding-right: 3cqw;
-  line-height: 0.92;
-}
-.bookSign {
-  color: #ffe69a;
-  font-size: 6.4cqw;
-  text-shadow: 0 2px 2px #4b1c0a;
-  rotate: 4deg;
-  padding-top: 1cqw;
-}
 .bellTarget.glint {
   font-size: 4.6cqw;
-  background: radial-gradient(
-    ellipse,
-    #ffea7422 55%,
-    #ffde3ca6 80%,
-    transparent
-  );
-  box-shadow: 0 0 4cqw #ffe872;
+  background: none;
+  box-shadow: none;
   animation: clink 2s infinite;
   border-radius: 50%;
   align-items: flex-end;
@@ -301,7 +270,6 @@ button:disabled {
   font-size: 10cqw;
   line-height: .75;
 }
-.inn > .goBack,
 .book > .goBack {
   top: 3%;
   left: 3%;
@@ -501,36 +469,19 @@ button:disabled {
 }
 
 /* The shutter masks sit on top of the closed-window illustration. */
-#view #bell.hanging {
-  display: block;
-  position: absolute;
-  inset: auto;
-  transform: translate(-50%, -50%);
+#view #bell {
   touch-action: none;
-  background: radial-gradient(
-    ellipse,
-    #fffa9824,
-    #fffa9b15 58%,
-    transparent 72%
-  );
-  transform-origin: 50% 12%;
+  background: transparent;
 }
-#view.inn .backArt {
-  transform-origin: 50% 5%;
-  animation: hang 3s ease-in-out infinite;
+.bellDog {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
-@keyframes hang {
-  0%,
-  40%,
-  100% {
-    transform: scale(1.045);
-  }
-  12% {
-    transform: scale(1.045) rotate(-1.6deg);
-  }
-  23% {
-    transform: scale(1.045) rotate(1.6deg);
-  }
+.sequence > .bellDog {
+  z-index: 20;
 }
 .rollBar {
   width: 73%;
@@ -575,14 +526,13 @@ button:disabled {
   box-shadow: 0 1px 3px 3px #733306;
   perspective: 25cqw;
 }
-.window .sprite {
+.window > .sprite {
   position: absolute;
   width: 100%;
   left: 0;
   object-fit: cover;
   object-position: top;
   top: 8%;
-  animation: peeking var(--time) calc(var(--delay) + 0.09s) both;
 }
 .window i {
   position: absolute;
@@ -605,20 +555,12 @@ button:disabled {
   animation: lightUp 0.42s var(--lit) forwards;
 }
 @keyframes hinge {
+  65% {
+    opacity: 1;
+  }
   to {
     transform: rotateY(-96deg);
-    opacity: 0.45;
-  }
-}
-@keyframes peeking {
-  0% {
-    transform: translateY(110%);
-  }
-  75% {
-    transform: translateY(-5%) rotate(3deg);
-  }
-  100% {
-    transform: translateY(0);
+    opacity: 0;
   }
 }
 @keyframes lightUp {
@@ -753,6 +695,25 @@ button:disabled {
 .bar i {
   height: 100%;
 }
+.battleStats {
+  margin: 0 0 2cqw;
+}
+.battleStats > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.55cqw 3cqw 0.55cqw 5cqw;
+}
+.battleStats dd {
+  margin: 0;
+}
+.battleStats .statTotal {
+  margin-top: 1.3cqw;
+  padding: 1cqw 3cqw;
+  border-radius: 1.5cqw;
+  color: var(--ink);
+  background: #e5efd6;
+  font-size: 4.7cqw;
+}
 .loss {
   position: absolute;
   top: 0;
@@ -832,17 +793,6 @@ button:disabled {
   border: 0;
   box-shadow: none;
 }
-.bookSign {
-  margin-top: 3.1%;
-}
-.roadSign {
-  margin-top: -1.4%;
-}
-.inn > .goBack {
-  top: 0;
-  left: 0;
-}
-#view.inn > .goBack,
 #view.book > .goBack {
   font-size: 0;
   background: none;
@@ -920,7 +870,7 @@ button:disabled {
 #view.cover .titleButton::after {
   content: "";
   position: absolute;
-  inset: 20% 9%;
+  inset: 28% 9% 20%;
   box-shadow: 0 0 4cqw 1cqw #ffdf6f9c;
   animation: brilliance 3.8s ease-in-out infinite;
   border-radius: 36%;
@@ -970,9 +920,6 @@ button:disabled {
   padding: 0.3cqw 0.6cqw;
   box-shadow: 0 0 0 1px #f7dc8a;
 }
-.pal.picked .badgeLevel {
-  background: #a44612;
-}
 .levelRow.many {
   flex-wrap: wrap;
   gap: 1.25cqw 0;
@@ -1001,4 +948,81 @@ button:disabled {
 }
 .ledger .keyItem img.sprite {
   max-width: 94%;
+}
+
+/* 技能详情与暂停面板共用的状态图例 */
+.signPool {
+  margin: 2.5cqw 0;
+  padding: 1.6cqw 2.4cqw;
+  background: #fff7dcab;
+  border: 1px solid #b4783640;
+  border-radius: 2.8cqw;
+}
+.signPool summary {
+  cursor: pointer;
+  font-weight: bold;
+  color: #6e401d;
+  font-size: 4.1cqw;
+}
+.signPool[open] summary {
+  margin-bottom: 1.6cqw;
+}
+.signRow {
+  display: grid;
+  grid-template-columns: 6cqw max-content 1fr auto;
+  gap: 1.4cqw;
+  align-items: center;
+  padding: 1.4cqw 0;
+  font-size: 3.45cqw;
+  line-height: 1.35;
+  text-align: left;
+  border-bottom: 1px dashed #a56b363d;
+}
+.signRow svg {
+  width: 6cqw;
+  height: 6cqw;
+}
+.signRow em {
+  color: #89562b;
+  font-style: normal;
+  white-space: nowrap;
+}
+.signProgress {
+  text-align: right;
+  color: #246667;
+  font-size: 3cqw;
+}
+.foeCard {
+  background: #fff9e4;
+  border: 1px solid #dcb779;
+  border-radius: 3cqw;
+  text-align: left;
+  padding: 2cqw 3cqw;
+  margin: 2cqw 0;
+}
+.foeCard .pair {
+  margin: 0 0 1.4cqw;
+  padding: 0 0 1.3cqw;
+}
+.foeCard .avatar {
+  width: 18cqw;
+  object-fit: contain;
+}
+.foeMoves {
+  margin: 1.6cqw 0;
+  padding-left: 2cqw;
+  border-left: 0.7cqw solid #e3af53;
+  text-align: left;
+}
+.foeMoves small + small {
+  margin-top: 1.3cqw;
+}
+.foeMoves b {
+  color: #12634e;
+}
+.signList h4 {
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  margin: 3cqw 0 0;
 }

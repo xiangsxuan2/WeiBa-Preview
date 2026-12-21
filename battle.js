@@ -4,7 +4,42 @@
 // combat/status.js
 // 处理减速、打断、控制、光环和倒地触发效果。
 // Inherited skills keep their level. Only the equipped class gets branch upgrades.
+/** 检查技能与本职路线是否一致。参数：u（单位）、k（路线编号）。返回：本职转数，不匹配为0。 */
 const rank = (u, k) => (u.path === k ? tier(u) : 0);
+// 保留原有状态键，以便战斗存档继续使用。两池独立等概率抽取。
+const giftPool = [
+  "giftPower", "giftGuard", "giftRate", "giftStride", "giftCrit",
+  "giftDodge", "giftWard", "giftDrain", "giftRegen", "giftPierce", "giftTempo",
+  "giftCrane", "giftMirror", "giftRewind", "giftReach", "giftEcho",
+  "giftComet", "giftBell", "giftRelay", "giftSeed", "giftTwins",
+];
+const hexPool = [
+  "hexPower", "hexGuard", "hexRate", "hexSnare", "hexFlaw",
+  "hexBlind", "hexVulnerable", "hexBlunt", "hexDecay", "hexWither", "hexLink",
+  "hexFuse", "hexRecoil", "hexMagnet", "hexLeash", "hexCandy",
+  "hexHive", "hexCompass", "hexReverse", "hexLonely", "hexKnell",
+];
+const seedGifts = giftPool.filter((key) => key !== "giftSeed");
+// 保留与普通状态相同的结束步字段。存档经 JSON 往返时，永久状态也能保留数值。
+const PERMANENT = Number.MAX_SAFE_INTEGER;
+const ENEMY_GIFT_POWER = 0.15;
+const ENEMY_MIRROR_CAP = 0.75;
+// 只调整敌方永久版。临时新生（包括蒲公英转赠）仍按原比例回复。
+const giftRegenAmount = (maxHP, power, permanentEnemy) => maxHP * power / (permanentEnemy ? 20 : 10);
+const GIFT_CYCLE = 100; // 永久回溯与蒲公英每 5 秒结算一次。
+
+/** 敌情与实战共用本场的抽签。独立随机流让预览、波次间隔和重放不改变抽签。 */
+function enemyOpening(stage, seed, wave, lineup, slot, code = lineup[slot]) {
+  const waveSeed = seed ^ Math.imul(wave, 0x9e3779b1);
+  const elite = stage >= 4 && !isBoss(stage) && slot < lineup.length &&
+    !lineup.some((k) => PERIOD[k]) &&
+    slot === Math.floor(rnd({ r: waveSeed ^ 0x61c88647 }, "r") * lineup.length);
+  const count = (code.startsWith("B") ? 3 : code.startsWith("S") ? 2 : Number(elite)) +
+    (stage > 30 ? 2 : 0);
+  const draw = { r: waveSeed ^ Math.imul(slot + 1, 0x27d4eb2d) ^ 0x165667b1 };
+  const variant = enemyVariant(seed, wave, lineup, slot, code);
+  return { elite, variant, gifts: count ? randomTargets(draw, giftPool, count) : [] };
+}
 const impairments = [
   "stun",
   "cc",
@@ -19,32 +54,104 @@ const impairments = [
   "exposed",
   "shred",
   "chill",
-  "hexPower",
-  "hexRate",
-  "hexGuard",
+  ...hexPool,
 ];
-const debuffs = (b, v) => impairments.filter((k) => v[k] > b.t);
+/** 返回当前生效的强度。到期与净化都以结束时间为准。 */
+const intensity = (u, key, t) => u[key] > t ? u[key + "By"] : 0;
+
+/** 同名取强，等强刷新。持续结算沿用下次触发时间，避免频繁施加推迟首跳。 */
+function enchant(b, z, q, secs, harm = false, source = z, pool = harm ? hexPool : giftPool) {
+  if (!alive(z) || (harm && z.immune > b.t)) return;
+  const key = battlePick(b, pool);
+  const end = b.t + Math.max(1, Math.round(20 * secs * (harm ? z.resist || 1 : 1)));
+  return applyEnchantment(b, z, key, q, end, source);
+}
+
+function applyEnchantment(b, z, key, q, end, source) {
+  const harm = hexPool.includes(key);
+  const active = z[key] > b.t;
+  if (z[key] === PERMANENT || (active && z[key + "By"] > q)) return;
+  z[key + "By"] = q;
+  z[key] = end;
+  (z.time ??= {})[key] = b.t;
+  // 刷新沿用计数、位置和周期起点。净化、自然到期后重新抽中才开始新一轮。
+  if (!active) {
+    if (key === "giftRewind") z.rewindHp = z.hp;
+    if (key === "giftMirror") z.mirrorCharge = 0;
+    if (key === "giftComet") z.cometDistance = 0;
+    if (key === "hexLeash") z.leashPoint = spot(z);
+    if (key === "hexCandy") z.candyLast = null;
+    if (key === "hexHive") z.hiveHits = 0;
+    if (key === "hexKnell") z.knellAt = b.t;
+    if (["giftBell", "hexMagnet", "hexLonely"].includes(key)) z[key + "First"] = b.t + 20;
+  }
+  if (harm && ["hexFuse", "hexMagnet", "hexLeash", "hexCandy", "hexHive", "hexLonely",
+    "hexKnell", "hexRecoil", "hexReverse"].includes(key)) {
+    z[key + "Source"] = source.id;
+    z[key + "Power"] = source.atk ?? source.power;
+  }
+  if (key === "giftTempo" && !active) z.tempoProgress = 0;
+  if (key === "giftRegen" || key === "hexDecay") {
+    if (!active) z[key + "First"] = b.t + 20;
+    z[key + "Source"] = source.id;
+    if (harm) z.decayPower = source.atk ?? source.power;
+  }
+  return key;
+}
+
+/** 每步只结算一次。3 秒效果在第 20、40、60 步生效，最后一跳包括到期步。 */
+function tickEnchantments(b, u) {
+  const t = b.t;
+  if (u.giftTempo >= t) {
+    u.tempoProgress += u.giftTempoBy;
+    if (u.tempoProgress >= 1 - 1e-9) {
+      u.tempoProgress -= 1;
+      for (const k in u.cds) if (u.cds[k] > t) u.cds[k]--;
+      if (u.enemy) {
+        if (u.trickAt > t) u.trickAt--;
+        if (u.artAt > t) u.artAt--;
+        if (u.cast > t) u.cast--;
+      }
+    }
+  }
+  if (signPulse(u, "giftRegen", t)) {
+    const amount = giftRegenAmount(u.max, u.giftRegenBy, u.enemy && u.giftRegen === PERMANENT);
+    heal(b, fetchU(b, u.giftRegenSource), u, amount);
+  }
+  if (signPulse(u, "hexDecay", t)) {
+    hit(b, fetchU(b, u.hexDecaySource), u, u.hexDecayBy, true, false, u.decayPower, 0, "dot");
+  }
+  if (alive(u)) tickSpecialSigns(b, u);
+}
+/** 列出仍生效的异常状态。参数：b（战场）、v（目标）。返回：状态键列表。 */
+const debuffs = (b, v) => impairments.filter(/* 筛选仍生效的异常。参数：k。返回：是否匹配。 */ (k) => v[k] > b.t);
+/** 按上限解除异常状态。参数：b（战场）、v（目标）、n（最多解除数）。返回：实际解除数。 */
 function clean(b, v, n) {
   let keys = debuffs(b, v).slice(0, n);
-  keys.forEach((k) => (v[k] = 0));
+  keys.forEach(/* 清除异常状态。参数：k。返回：赋入值。 */ (k) => (v[k] = 0));
   return keys.length;
 }
+/** 施加减速并保留较强效果。参数：b（战场）、v（目标）、q（减速强度）、d（持续步数）。返回：无。 */
 function slow(b, v, q, d) {
   if (v.immune > b.t) return;
   if (!(v.slow > b.t) || v.slowBy < q) v.slowBy = q;
   v.slow = Math.max(v.slow || 0, b.t + Math.ceil(d * (v.resist || 1)));
 }
+/** 刷新易伤效果。参数：b（战场）、v（目标）、q（易伤强度）。返回：无。 */
 function expose(b, v, q) {
   v.exposure = v.exposed > b.t ? Math.max(q, v.exposure) : q;
   v.exposed = b.t + 60;
 }
+/** 取消可打断的首领预警。参数：b（战场）、u（施法者）。返回：是否取消了预警。 */
 function interrupt(b, u) {
   let before = b.warnings.length;
   b.warnings = b.warnings.filter(
-    (w) => w.id !== u.id || !["S4", "S5", "B2"].includes(w.code),
+    /* 筛选需保留的预警。参数：w。返回：是否匹配。 */
+    (w) => w.id !== u.id || (!w.art && !["S4", "S5", "B2"].includes(w.code)),
   );
   return b.warnings.length < before;
 }
+/** 检查免疫与抗性后施加控制。参数：b（战场）、u（目标）、key（控制类型）、length（持续步数）。返回：是否生效。 */
 function control(b, u, key, length) {
   if (
     !alive(u) ||
@@ -71,10 +178,11 @@ function control(b, u, key, length) {
   }
   return true;
 }
+/** 更新进阶职业的光环加成。参数：b（战场）、u（单位）、friends（友军列表）。返回：无。 */
 function advancedAuras(b, u, friends) {
   let t = b.t,
     neighbors = within(u, 3, friends);
-  u.resist = 1 - 0.2 * Math.max(...neighbors.map((p) => bonus(p, 7)), 0);
+  u.resist = 1 - Math.max(0, ...neighbors.map((p) => racialRate(p, 7)));
   if (u.iron > t) {
     u.armor += 30;
     u.res += 30;
@@ -82,62 +190,245 @@ function advancedAuras(b, u, friends) {
   if (u.combo > t) u.rate += u.comboBy;
   const focus =
     passiveValue(u, "W2") *
-    live(b, true).filter((e) => e.target === u.id).length;
+    live(b, true).filter(/* 筛选锁定自身的敌人。参数：e。返回：是否匹配。 */ (e) => e.target === u.id).length;
   u.armor += focus;
   u.res += focus;
-  u.reduction += classAura(u, friends, "P1");
+  const oath = classAura(u, friends, "P1"), sun = classAura(u, friends, "K1");
+  u.reduction += oath;
   u.damageAura = classAura(u, friends, "P2");
-  u.rate += classAura(u, friends, "K1");
+  u.rate += sun;
+  if (focus) u.auras.push("focus");
+  if (oath) u.auras.push("oath");
+  if (u.damageAura) u.auras.push("judgment");
+  if (sun) u.auras.push("sun");
+  if (u.resist < 1) u.auras.push("steady");
 }
+/** 处理单位倒地后的触发效果。参数：b（战场）、v（倒地单位）。返回：无。 */
 function onDefeated(b, v) {
+  if (v.enemy) deathSigns(b, v);
   if (v.code === "E15") warn(b, v, "E15", spot(v), 1.5);
   fx(b, "down", v, null, "", 9);
+}
+
+
+// combat/enchantments.js
+// 按战斗事件结算随机状态。追加伤害都走非直接命中，不再触发普攻、反射或集火计数。
+function signTrail(b, key, from, to = from) {
+  fx(b, "sign", from, to, "", 9).sign = key;
+}
+
+function signHit(b, source, v, power, factor, key, from = source) {
+  if (!alive(v) || !source || power <= 0) return;
+  signTrail(b, key, from, v);
+  hit(b, source, v, factor, true, false, power, 0, "status");
+}
+
+// 诅咒伤害采用施加时的攻击快照，来源即使已倒下也能正确记入战报。
+function curseHit(b, bearer, key, scale = 1, target = bearer, from = bearer) {
+  signHit(b, fetchU(b, bearer[key + "Source"]), target,
+    bearer[key + "Power"], scale * bearer[key + "By"], key, from);
+}
+
+function explodeSeed(b, u) {
+  u.hexFuse = 0;
+  const others = within(u, 2, live(b, true)).filter((v) => v !== u);
+  fx(b, "meteor", u, null, 2, 10);
+  curseHit(b, u, "hexFuse", 2);
+  for (const z of near(u, others).slice(0, 2)) curseHit(b, u, "hexFuse", 2, z);
+}
+
+function deathSigns(b, fallen) {
+  if (fallen.hexFuse >= b.t && fallen.hexFuse > 0) explodeSeed(b, fallen);
+  for (const z of live(b, true)) {
+    if (z.hexKnell > b.t && z.knellAt <= b.t && alive(z)) {
+      // 先记入冷却，避免倒地连锁在同一步内重复敲钟。
+      z.knellAt = b.t + 10;
+      curseHit(b, z, "hexKnell", 2, z, fallen);
+    }
+  }
+}
+
+const signPulse = (u, key, t) =>
+  u[key] >= t && t >= u[key + "First"] && (t - u[key + "First"]) % 20 === 0;
+
+// 敌方增益与伙伴增益共用事件和数值，目标始终按持有者的阵营选择。
+const giftTarget = (b, u, from = u) =>
+  near(from, u.enemy ? visibleParty(b) : live(b, true))[0];
+const giftDue = (u, key, t) => u[key] === t ||
+  (u[key] === PERMANENT && t > u.time[key] && (t - u.time[key]) % GIFT_CYCLE === 0);
+
+function tickSpecialSigns(b, u) {
+  const t = b.t;
+  if (giftDue(u, "giftRewind", t)) {
+    if (u.hp < u.rewindHp) {
+      signTrail(b, "giftRewind", u);
+      heal(b, u, u, (u.rewindHp - u.hp) * 2 * u.giftRewindBy);
+    }
+    if (u.giftRewind === PERMANENT) u.rewindHp = u.hp;
+  }
+  if (giftDue(u, "giftSeed", t)) {
+    const pal = near(u, live(b, u.enemy).filter((z) => z !== u))[0] || u;
+    const pool = seedGifts.filter((k) => pal[k] !== PERMANENT);
+    signTrail(b, "giftSeed", u, pal);
+    enchant(b, pal, u.giftSeedBy, 2, false, u, pool);
+  }
+  if (signPulse(u, "giftBell", t)) {
+    if (clean(b, u, 1)) {
+      signTrail(b, "giftBell", u);
+      heal(b, u, u, u.atk * u.giftBellBy);
+    } else {
+      signHit(b, u, giftTarget(b, u), u.atk, u.giftBellBy / 2, "giftBell");
+    }
+  }
+  if (!u.enemy || !alive(u)) return;
+  if (u.hexFuse === t && t > 0) explodeSeed(b, u);
+  if (!alive(u)) return;
+  if (u.hexLeash > 0 && u.hexLeash >= t && gap(u, u.leashPoint) >= 2) {
+    u.hexLeash = 0;
+    const old = spot(u);
+    if (!u.boss && !(u.immune > t)) move(u, u.leashPoint, gap(u, u.leashPoint));
+    curseHit(b, u, "hexLeash", 2, u, old);
+  }
+  if (!alive(u)) return;
+  if (signPulse(u, "hexMagnet", t)) {
+    const others = within(u, 3, live(b, true)).filter((z) => z !== u && !(z.immune > t));
+    for (const z of near(u, others).slice(0, 2)) {
+      if (!alive(u)) break;
+      if (!z.boss) move(z, u, Math.min(1, Math.max(0, gap(z, u) - 0.9)));
+      curseHit(b, u, "hexMagnet", 0.5, z);
+    }
+  }
+  if (signPulse(u, "hexLonely", t) && !live(b, true).some((z) => z !== u && gap(z, u) <= 2))
+    curseHit(b, u, "hexLonely", 2);
+}
+
+/** 只累计主动行走的距离，碰撞挤开与强制位移不会蓄积星步。 */
+function cometStep(b, u, distance) {
+  u.cometDistance += distance;
+  if (u.cometDistance < 1.5) return;
+  u.cometDistance -= 1.5;
+  signHit(b, u, giftTarget(b, u), u.atk, 1.5 * u.giftCometBy, "giftComet");
+}
+
+// 镜匣按命中时的攻击力限制本次追加法伤，释放后清空全部蓄力。
+function mirrorReleasePower(u) {
+  return u.enemy && u.giftMirror === PERMANENT
+    ? Math.min(u.mirrorCharge, u.atk * ENEMY_MIRROR_CAP)
+    : u.mirrorCharge;
+}
+
+/** 每次普攻只结算一次，多段普攻不会反复赠盾或召唤残影。 */
+function basicSigns(b, u, v) {
+  if (!alive(u)) return;
+  if (u.hexRecoil > b.t) {
+    const others = within(u, 3, live(b, true)).filter((z) => z !== u);
+    signHit(b, fetchU(b, u.hexRecoilSource), near(u, others)[0] || u,
+      u.atk, u.hexRecoilBy, "hexRecoil", u);
+  }
+  if (u.giftMirror > b.t && u.mirrorCharge > 0) {
+    const target = alive(v) ? v : giftTarget(b, u, v);
+    signHit(b, u, target, mirrorReleasePower(u), 1, "giftMirror");
+    u.mirrorCharge = 0;
+  }
+  if (u.giftCrane > b.t) {
+    const pal = by(live(b, u.enemy), ratio)[0];
+    if (shield(b, u, pal, u.atk * u.giftCraneBy, 40, "纸鹤")) signTrail(b, "giftCrane", u, pal);
+  }
+  if (u.giftEcho > b.t) {
+    b.jobs.push({ kind: "afterimage", at: b.t + 8, u: u.id, v: v.id,
+      p: spot(v), power: u.atk, w: u.giftEchoBy });
+  }
+}
+
+/** 成功施法时合奏，优先邀请攻击最高的另一位伙伴。 */
+function playDuet(b, u, q) {
+  const pal = by(live(b, u.enemy).filter((z) => z !== u), (z) => -z.atk)[0] || u;
+  signHit(b, pal, giftTarget(b, u), pal.atk, 2 * q, "giftRelay");
+}
+
+/** 每次直接攻击命中时，处理镜面反击、换人奖励和蜂巢计数。 */
+function directSigns(b, u, v, lost) {
+  if (v.giftMirror > b.t && lost > 0) {
+    v.mirrorCharge += lost * v.giftMirrorBy;
+    signTrail(b, "giftMirror", v);
+  }
+  if (v.hexCandy > b.t) {
+    if (v.candyLast != null && v.candyLast !== u.id) {
+      const source = fetchU(b, v.hexCandySource);
+      if (heal(b, source, u, v.hexCandyPower * v.hexCandyBy)) signTrail(b, "hexCandy", v, u);
+    }
+    v.candyLast = u.id;
+  }
+  if (v.hexHive > b.t && alive(v) && ++v.hiveHits === 3) {
+    v.hiveHits = 0;
+    curseHit(b, v, "hexHive", 2);
+  }
 }
 
 
 // combat/fighters.js
 // 创建战场和战斗单位，结算伤害、治疗与护盾，记录声画效果。
 // A battle is a deterministic clock. The renderer only consumes units and short-lived cues.
+/** 计算直线距离。参数：a（第一点）、b（第二点）。返回：距离。 */
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y),
+  /** 计算剩余生命比例。参数：a（单位）。返回：当前生命占比。 */
   ratio = (a) => a.hp / a.max;
+/** 按评分、生命和编号升序排序。参数：list（单位列表）、f（评分函数）。返回：排序副本。 */
 const by = (list, f) =>
-  [...list].sort((a, b) => f(a) - f(b) || a.hp - b.hp || a.id - b.id);
-const near = (a, list) => by(list, (b) => gap(a, b)),
-  within = (o, r, list) => list.filter((t) => gap(o, t) <= r + 0.0001);
+  [...list].sort(/* 按评分与生命优先比较。参数：a、b。返回：排序差值。 */ (a, b) => f(a) - f(b) || a.hp - b.hp || a.id - b.id);
+/** 按距离从近到远排序。参数：a（参照点）、list（单位列表）。返回：排序副本。 */
+const near = (a, list) => by(list, /* 计算距离。参数：b。返回：排序分值。 */ (b) => gap(a, b)),
+  /** 筛选圆形范围内的单位。参数：o（圆心）、r（半径）、list（单位列表）。返回：命中列表。 */
+  within = (o, r, list) => list.filter(/* 筛选范围内单位。参数：t。返回：是否匹配。 */ (t) => gap(o, t) <= r + 0.0001);
+/** 优先选取周围单位密集的目标。参数：a（参照点）、list（候选列表）、r（半径）。返回：目标或undefined。 */
 const crowd = (a, list, r) =>
-  by(near(a, list), (b) => -within(b, r, list).length * 100 + gap(a, b))[0];
+  by(near(a, list),
+    /* 计算聚集度与距离评分。参数：b。返回：排序分值。 */
+    (b) => -within(b, r, list).length * 100 + gap(a, b))[0];
+/** 复制当前位置。参数：a（单位）。返回：坐标对象。 */
 const spot = (a) => ({ x: a.x, y: a.y });
+/** 从起点沿指定方向延伸。参数：a（起点）、b（方向点）、d（距离）。返回：终点坐标。 */
 function lineTo(a, b, d) {
   let f = d / Math.max(0.001, gap(a, b));
   return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
 }
+/** 检测目标是否落在线形区域内。参数：a（起点）、b（终点）、t（目标）、width（线宽）。返回：是否命中。 */
 function inline(a, b, t, width) {
   let dx = b.x - a.x,
     dy = b.y - a.y,
-    len = Math.max(0.001, Math.hypot(dx, dy)),
-    u = ((t.x - a.x) * dx + (t.y - a.y) * dy) / len;
+    len = Math.hypot(dx, dy);
+  // 起点与终点重合时只命中原地，避免退化的线段覆盖全场。
+  if (len < 0.001) return gap(a, t) <= width * 0.5;
+  const u = ((t.x - a.x) * dx + (t.y - a.y) * dy) / len;
   return (
     u >= -0.05 &&
     u <= len + 0.15 &&
     Math.abs((t.x - a.x) * dy - (t.y - a.y) * dx) <= width * 0.5 * len
   );
 }
+/** 检查单位存在且生命为正。参数：u（单位）。返回：存活判断值。 */
 const alive = (u) => u && u.hp > 0,
-  knows = (u, k) => u.skills.find((s) => s.id === k)?.lv || 0;
-const bonus = (a, k) =>
-  a.s === k ? (a.q === 4 ? 1.5 : 1) : a.sub === k ? 1 : 0;
-const guard = (u) => u.sh.reduce((n, x) => n + x.n, 0),
+  /** 查找已学技能。参数：u（单位）、k（技能编号）。返回：技能等级，未学习为0。 */
+  knows = (u, k) => u.skills.find(/* 查找指定技能。参数：s。返回：是否匹配。 */ (s) => s.id === k)?.lv || 0;
+/** 累计剩余护盾。参数：u（单位）。返回：总护盾量。 */
+const guard = (u) => u.sh.reduce(/* 累加。参数：n、x。返回：护盾总量。 */ (n, x) => n + x.n, 0),
+  /** 计算技能升级倍率。参数：n（技能等级）。返回：每级增加15%的倍率。 */
   boost = (n) => 1 + 0.15 * (n - 1),
+  /** 计算增益升级倍率。参数：n（技能等级）。返回：每级增加8%的倍率。 */
   buff = (n) => 1 + 0.08 * (n - 1);
+/** 根据阵容和遭遇配置创建战斗。参数：g（旅程）。返回：初始战场。 */
 function battle(g) {
   let stage = g.stage,
     e = encounter(g),
     b = {
       stage,
       map: g.map,
+      formation: activeFormation(g),
+      enemyFormation: drawEnemyFormation(g),
       boon: { ...g.boon },
       t: 0,
       r: e.seed,
+      trickSeed: e.seed,
       no: 1000,
       waves: e.waves,
       wave: 0,
@@ -149,16 +440,14 @@ function battle(g) {
       jobs: [],
       items: g.items,
       history: [],
+      moments: [],
       uid: 0,
     };
   for (let p of field(g)) {
     let a = {
-      ...stats(p, g),
+      ...stats(p, g, b.formation),
       ...copy(p),
       job: idOf(p),
-      dmg: 0,
-      kills: 0,
-      healing: 0,
       x: p.x * 8 + 0.5,
       y: 8.1 + p.y * 3.6,
       enemy: false,
@@ -180,11 +469,21 @@ function battle(g) {
     if (u.tal === 103)
       for (let v of b.units) shield(b, u, v, u.max * 0.12, 120, "归途明灯");
   }
+  if (b.formation) remember(b, b.formation.name + " · 生效");
+  if (b.enemyFormation) remember(b, "敌方阵型 · " + b.enemyFormation.name);
   spawn(b);
   return b;
 }
+/** 重置生命、护盾及行动状态。参数：u（单位）。返回：初始化后的原单位。 */
 function initFighter(u) {
   Object.assign(u, {
+    dmg: 0,
+    damageByType: { physical: 0, magic: 0, dot: 0, status: 0 },
+    kills: 0,
+    received: 0,
+    absorbed: 0,
+    healing: 0,
+    shielding: 0,
     sh: [],
     time: {},
     skills: u.skills || [],
@@ -203,15 +502,21 @@ function initFighter(u) {
   });
   return u;
 }
+/** 筛选存活且未隐藏的指定阵营单位。参数：b（战场）、enemy（是否敌方）。返回：单位列表。 */
 const live = (b, enemy) =>
-    b.units.filter((u) => u.hp > 0 && !(u.hidden > b.t) && u.enemy === enemy),
-  fetchU = (b, id) => b.units.find((u) => u.id === id);
+    b.units.filter(
+      /* 筛选存活可见单位。参数：u。返回：是否匹配。 */
+      (u) => u.hp > 0 && !(u.hidden > b.t) && u.enemy === enemy),
+  /** 查找战斗单位。参数：b（战场）、id（单位编号）。返回：单位或undefined。 */
+  fetchU = (b, id) => b.units.find(/* 查找指定单位。参数：u。返回：是否匹配。 */ (u) => u.id === id);
 // A cue describes a resolved impact, not a particle. Multi-target hits
 // share one onset per tick. Playback never consumes battle randomness.
+/** 把音效加入本步播放队列。参数：b（战场）、id（音效编号）。返回：无。 */
 function cueSound(b, id) {
   const sounds = (b.audio ??= []);
   if (!sounds.includes(id)) sounds.push(id);
 }
+/** 选择武器攻击音效。参数：u（攻击者）。返回：音效编号。 */
 function attackCue(u) {
   const k = u.job;
   let variation =
@@ -224,9 +529,31 @@ function attackCue(u) {
           : "";
   return "atk_" + k + variation;
 }
+/** 保留原武器声，按攻击者和武器类型另外选择命中声。 */
+function basicImpact(u, magic) {
+  if (u.enemy) {
+    if (magic) return "impact_shade";
+    return u.dist >= 3 ? "impact_stone" : "impact_claw";
+  }
+  if (magic) return "impact_spark";
+  if (u.dist >= 3) return "impact_arrow";
+  return "FP".includes(u.job[0]) ? "impact_fist" : "impact_cut";
+}
+
+/** 只给命中的技能叠加冲击声。回声仍按间接伤害结算，持续伤害不经过这里。 */
+function skillHit(b, u, v, factor, magic, direct = true, power, pierce) {
+  if (!hit(b, u, v, factor, magic, direct, power, pierce)) return false;
+  if (u.boss) cueSound(b, magic ? "impact_nova" : "impact_quake");
+  else if (u.enemy) cueSound(b, magic ? "impact_storm" : "impact_crush");
+  else cueSound(b, magic ? "impact_flare" : "impact_cleave");
+  return true;
+}
+/** 登记战斗特效并返回记录，供施法时标明本次技能类型。 */
 function fx(b, k, a, c, text = "", len = 12) {
-  b.fx.push({
+  const effect = {
     k,
+    source: a.id,
+    target: c?.id,
     x: a.x,
     y: a.y,
     dx: c?.x ?? a.x,
@@ -234,28 +561,82 @@ function fx(b, k, a, c, text = "", len = 12) {
     text,
     t: b.t,
     len,
-  });
+  };
+  b.fx.push(effect);
+  return effect;
 }
+// 只保存出手那一刻的目标、朝向和技能。表现层不改变单位位置，也不额外抽取战斗随机数。
+function poseCue(b, u, v, skill = "", kind = "attack") {
+  const cue = fx(b, "pose", u, v, "", kind === "attack" ? 9 : kind === "follow" ? 8 : 20);
+  cue.skill = skill;
+  cue.kind = kind;
+  cue.swing = u.hits % 2 ? -1 : 1;
+  cue.rank = u.enemy ? (u.big ? 3 : u.boss || u.elite ? 2 : 1)
+    : skill ? Math.max(1, rank(u, skill)) : 0;
+  return cue;
+}
+// 范围落点、跳弹、追加段可能没有施法者坐标，按产生顺序关联本次技能。
+function styleEffects(b, start, skill, level) {
+  for (let i = start; i < b.fx.length; i++) {
+    const z = b.fx[i];
+    z.skill ??= skill;
+    z.rank ??= level;
+  }
+}
+/** 记录战斗消息。参数：b（战场）、s（消息）。返回：无。 */
 function remember(b, s) {
   b.history.unshift((b.t / 20).toFixed(1) + "秒 · " + s);
   b.history.length = Math.min(b.history.length, 40);
 }
+
+// 只存复盘所需的战斗步、单位编号和现场数值。回放用开场快照重算，不在存档里逐帧复制战场。
+function recordMoment(b, kind, target, source, detail) {
+  (b.moments ??= []).push({
+    t: b.t, wave: b.wave, kind, target: target.id, source: source.id, ...detail,
+  });
+}
+function recordDefeat(b, u, v, hp, had, impact, direct) {
+  const detail = { hp, shield: had, type: impact?.damage, crit: impact?.k === "crit" };
+  if (v.enemy && v.boss && !u.enemy) {
+    // 命中时点名，后续反伤、持续伤害或同一步复活都不改变这一刻的在场者。
+    detail.alone = alive(u) && !b.units.some((z) => !z.enemy && z !== u && alive(z));
+    detail.arrow = !!impact?.arrow;
+  }
+  if (!v.enemy) {
+    detail.shared = !!impact && impact.source !== v.id;
+    detail.focus = live(b, true).filter((z) => z.target === v.id).length;
+    // 震地战吼以施法者为圆心，检查攻击者是否超出所有在场战吼的范围。
+    if (direct && !detail.shared && u.enemy && alive(u) && !u.big) {
+      const guards = live(b, false).filter((z) => knows(z, "W2"));
+      const defender = near(u, guards)[0];
+      if (defender && guards.every((z) => gap(z, u) > tuning(z, "W2").radius + 0.0001)) {
+        detail.guardId = defender.id;
+        detail.distance = gap(defender, u);
+        detail.radius = tuning(defender, "W2").radius;
+      }
+    }
+  }
+  recordMoment(b, "down", v, u, detail);
+}
+/** 施加或刷新同名护盾。参数：b（战场）、u（来源）、v（目标）、n（护盾量）、d（持续步数）、name（护盾名）。返回：生效为true，否则为undefined。 */
 function shield(b, u, v, n, d, name) {
   if (!alive(v)) return;
-  let old = v.sh.find((k) => k.name === name);
+  n *= 1 - Math.min(0.8, 2 * intensity(v, "hexWither", b.t));
+  let old = v.sh.find(/* 查找同名护盾。参数：k。返回：是否匹配。 */ (k) => k.name === name);
   if (old && old.n > n) return;
-  v.sh = v.sh.filter((k) => k.name !== name);
+  v.sh = v.sh.filter(/* 筛选其他护盾。参数：k。返回：是否匹配。 */ (k) => k.name !== name);
   n = Math.min(Math.floor(n), Math.floor(v.max * 0.65) - guard(v));
   if (n > 0) {
-    v.sh.push({ name, n, end: b.t + d });
-    v.sh.sort((a, b) => a.end - b.end);
+    v.sh.push({ name, n, end: b.t + d, source: u.id });
+    v.sh.sort(/* 按到期时间升序比较。参数：a、b。返回：排序差值。 */ (a, b) => a.end - b.end);
     fx(b, "shield", v, null, "+" + n);
     const mercy = passiveValue(u, "H3");
     if (mercy) heal(b, u, v, (n * mercy) / 100);
     return true;
   }
 }
-function heal(b, u, v, n) {
+/** 恢复生命并记录治疗量。参数：b（战场）、u（治疗者）、v（目标）、n（基础治疗量）。返回：生效为true，否则为undefined。 */
+function heal(b, u, v, n, canRelay = true, skill = "") {
   if (!alive(v)) return;
   if (u.tal === 99 && ratio(v) < 0.3 && !(u["em" + v.id] > b.t)) {
     n *= 1.6;
@@ -265,6 +646,7 @@ function heal(b, u, v, n) {
     v.max - v.hp,
     Math.floor(
       n *
+        (1 - Math.min(0.8, 2 * intensity(v, "hexWither", b.t))) *
         Math.max(
           0,
           1 +
@@ -275,31 +657,60 @@ function heal(b, u, v, n) {
     ),
   );
   if (n <= 0) return;
+  if (skill && !u.enemy && u !== v && ratio(v) <= 0.25 && v.hp + n > v.max * 0.25) {
+    const aids = (u.urgentHeals ??= {});
+    aids[skill] = (aids[skill] || 0) + 1;
+  }
+  // 每方只记首次从低血量获得的大额治疗，避免持续回血淹没倒地记录。
+  if (ratio(v) <= 0.25 && n >= v.max * 0.15 &&
+      !b.moments?.some((e) => e.kind === "heal" && e.enemy === v.enemy))
+    recordMoment(b, "heal", v, u, { hp: v.hp, amount: n, enemy: v.enemy });
   v.hp += n;
   v.healed = b.t + 80;
   u.healing = (u.healing || 0) + n;
   fx(b, "heal", v, null, "+" + n);
+  if (v.giftTwins > b.t)
+    signHit(b, v, giftTarget(b, v), n, v.giftTwinsBy, "giftTwins");
+  if (canRelay && formationFor(b, v.enemy)?.effect.relay)
+    relayFormationHeal(b, u, v, n);
   return true;
 }
-function absorb(b, u, v, n, amp = 1) {
-  let had = guard(v);
-  const before = had + v.hp;
+/** 依次扣除护盾和生命并记录伤害，返回这一次是否击碎了最后一层护盾。 */
+function absorb(b, u, v, n, amp = 1, impact, direct = false) {
+  const had = guard(v), hp = v.hp;
+  let absorbed = 0;
   for (let s of v.sh) {
     let block = Math.min(Math.floor(n * amp), s.n);
+    const incoming = Math.floor(n);
     n -= block / amp;
     s.n -= block;
+    // 破盾倍率会额外消耗盾值，只将实际抵消的伤害记给施盾者。
+    const source = fetchU(b, s.source);
+    const prevented = incoming - Math.floor(n);
+    absorbed += prevented;
+    if (source?.shielding != null) source.shielding += prevented;
     if (n < 1) break;
   }
-  v.sh = v.sh.filter((s) => s.n > 0);
-  if (had && !guard(v)) v.broken = true;
-  v.hp = Math.max(0, v.hp - Math.floor(n));
-  if (v.hp <= 0 && v.tal === 91 && !v.saved) {
+  v.sh = v.sh.filter(/* 筛选剩余护盾。参数：s。返回：是否匹配。 */ (s) => s.n > 0);
+  const shattered = had > 0 && !v.sh.length;
+  if (shattered) {
+    v.broken = true;
+    fx(b, "shatter", v, u, "", 10);
+    cueSound(b, "impact_break");
+  }
+  const nightWatch = Math.floor(n) >= hp && v.tal === 91 && !v.saved;
+  v.hp = Math.max(nightWatch ? 1 : 0, hp - Math.floor(n));
+  // 在守夜生成新盾和可能触发治疗前记录本次承伤。
+  if (v.absorbed != null) v.absorbed += absorbed;
+  v.received = (v.received || 0) + hp - v.hp + absorbed;
+  if (nightWatch) {
     v.saved = true;
-    v.hp = 1;
+    recordMoment(b, "save", v, v, { reason: "守夜", hp: v.hp });
     shield(b, v, v, v.max * 0.2, 60, "守夜");
   }
-  v.received = (v.received || 0) + Math.max(0, before - guard(v) - v.hp);
+  if (!v.hp && formationFor(b, v.enemy)?.effect.rescue) rescueByFormation(b, v);
   if (v.hp === 0) {
+    recordDefeat(b, u, v, hp, had, impact, direct);
     onDefeated(b, v);
     u.kills++;
     b.fallen = b.fallen || !v.enemy;
@@ -318,7 +729,9 @@ function absorb(b, u, v, n, amp = 1) {
     }
     remember(b, v.name + (v.revive ? " · 等待复活" : " · 倒下"));
   }
+  return shattered;
 }
+/** 校验命中并结算伤害和触发效果。type 只用于战报，持续伤害仍按魔抗结算。 */
 function hit(
   b,
   u,
@@ -328,113 +741,181 @@ function hit(
   direct = false,
   pwr = u.atk || u.power,
   pierce = 0,
+  type = magic ? "magic" : "physical",
+  arrow = false,
 ) {
   if (!alive(v)) return false;
+  const form = formationFor(b, u.enemy)?.effect;
+  const defending = formationFor(b, v.enemy)?.effect;
+  if (direct && defending?.firstDodge && !v.formationDodged) {
+    v.formationDodged = true;
+    fx(b, "miss", v, null, "踏雪");
+    return false;
+  }
   const dodge =
     direct &&
-    !v.enemy &&
+    (!v.enemy || v.giftDodge > b.t) &&
     rnd(b, "r") <
-      Math.min(0.45, 0.1 * bonus(v, 1) + (v.evade > b.t ? 0.15 : 0));
+      Math.min(
+        0.45,
+        racialRate(v, 1) + (v.evade > b.t ? 0.15 : 0) +
+          (intensity(v, "giftDodge", b.t) + intensity(u, "hexBlind", b.t)) / 2,
+      );
   if (dodge) {
     fx(b, "miss", v, null, "闪避");
     return false;
   }
-  const crit = direct && rnd(b, "r") < Math.min(0.75, u.crit ?? 0.05);
+  const crit = direct && rnd(b, "r") < Math.min(
+    0.75, (u.crit ?? 0.05) + intensity(u, "giftCrit", b.t) + intensity(v, "hexFlaw", b.t),
+  );
   let extra = u.damageAura || 0,
-    def = v.reduction || 0;
+    def = (v.reduction || 0) + intensity(v, "giftWard", b.t);
+  if (ratio(v) < 0.5 && form?.execute) extra += form.execute / 100;
   if (!u.enemy) {
     if (ratio(v) < 0.5) extra += passiveValue(u, "S1") / 100;
     if (ratio(v) > 0.5) extra += passiveValue(u, "F2") / 100;
   }
-  if (v.exposed > b.t) extra += v.exposure;
+  let statusBonus = (v.exposed > b.t ? v.exposure : 0) + intensity(v, "hexVulnerable", b.t);
+  extra += statusBonus;
   if (direct) {
     if (crit) {
       u.critted = true;
       v.tookcrit = true;
     }
     if (!u.enemy) {
-      if (v.marked > b.t && v.mark !== u.id) extra += 0.16 * bonus(u, 3);
+      if (v.marked > b.t && v.mark !== u.id) extra += racialRate(u, 3);
       v.marked = b.t + 40;
       v.mark = u.id;
       if (v.boss && flags(b, 116)) extra += 0.25;
       if (u.frenzy > b.t) extra += 0.25;
-      if ((v.slow > b.t || v.cc > b.t) && flags(b, 106)) extra += 0.25;
+      if ((v.slow > b.t || v.hexSnare > b.t || v.cc > b.t) && flags(b, 106)) {
+        extra += 0.25;
+        statusBonus += 0.25;
+      }
     } else {
       if (flags(b, 100) && v.dist < 3 && v.taken < 3) def += 0.4;
       if (u.boss && flags(b, 116)) def += 0.15;
     }
     v.taken++;
   }
-  let n = Math.max(
-    1,
-    Math.floor(
-      ((pwr * m * (crit ? 1.5 : 1) * 100) /
-        (100 + (magic ? v.res : v.armor * (1 - pierce)))) *
-        (1 + extra) *
-        (1 - clamp(def, 0, 0.65)),
-    ),
-  );
-  u.dmg += Math.min(n, v.hp + guard(v));
+  if (direct && form?.shred) {
+    v.rendStacks = Math.min(form.stacks, (v.rendStacks || 0) + 1);
+  }
+  const defense = (magic ? v.res : v.armor * (1 - pierce)) *
+    (1 - (v.rendStacks || 0) * (form?.shred || 0) / 100) *
+    (1 - Math.min(0.8, 2 * intensity(u, "giftPierce", b.t)));
+  const base = (pwr * m * (crit ? 1.5 : 1) * 100) / (100 + defense);
+  const damage = (bonus) =>
+    Math.max(1, Math.floor(base * (1 + bonus) * (1 - clamp(def, 0, 0.65))));
+  let n = damage(extra);
+  const dealt = Math.min(n, v.hp + guard(v));
+  u.dmg += dealt;
+  if (u.damageByType) {
+    // 先扣除溢出，再拆出由异常状态产生的额外伤害。
+    const normal = statusBonus ? Math.min(dealt, damage(extra - statusBonus)) : dealt;
+    u.damageByType[type] += normal;
+    u.damageByType.status += dealt - normal;
+  }
   v.lastHit = b.t;
-  fx(b, crit ? "crit" : "hit", v, null, "" + n, 13);
+  const impact = fx(b, crit ? "crit" : "hit", v, u, "" + n, 13);
+  impact.damage = type;
+  if (arrow) impact.arrow = true;
+  impact.hpBefore = ratio(v);
+  impact.blocked = guard(v) > 0;
+  impact.weight = type === "dot" || type === "status" ? 0.28
+    : crit ? 1.65 : clamp(0.7 + dealt / v.max * 2.5, 0.72, 1.4);
   if (direct && u.enemy) {
-    let other = live(b, false).filter((x) => x !== v),
-      cover = other.find((z) => v.bond === z.id && v.bondEnd > b.t),
+    let other = live(b, false).filter(/* 筛选其他伙伴。参数：x。返回：是否匹配。 */ (x) => x !== v),
+      cover = other.find(/* 查找绑定伙伴。参数：z。返回：是否匹配。 */ (z) => v.bond === z.id && v.bondEnd > b.t),
       fraction = v.share;
     let dog = by(
       within(v, 2, other).filter(
+        /* 筛选可分担伤害的伙伴。参数：z。返回：是否匹配。 */
         (z) =>
           bonus(z, 0) &&
           by(
             within(
               z,
               2,
-              live(b, false).filter((y) => y !== z),
+              live(b, false).filter(/* 筛选其他单位。参数：y。返回：是否匹配。 */ (y) => y !== z),
             ),
             ratio,
           )[0] === v,
       ),
+      /* 计算分担优先级。参数：z。返回：排序分值。 */
       (z) => -bonus(z, 0) * 20 + gap(z, v),
     )[0];
-    if (dog && (!cover || 0.2 * bonus(dog, 0) > fraction)) {
+    if (dog && (!cover || racialRate(dog, 0) > fraction)) {
       cover = dog;
-      fraction = 0.2 * bonus(dog, 0);
+      fraction = racialRate(dog, 0);
     }
     if (cover) {
       let r = Math.floor(n * fraction);
       if (r) {
-        absorb(b, u, cover, r);
+        cover.sharedDamage = (cover.sharedDamage || 0) + r;
+        absorb(b, u, cover, r, 1, impact, direct);
+        fx(b, "block", cover, u, "", 7);
         fx(b, "shield", cover, null, "分担");
         n -= r;
       }
     }
   }
-  absorb(
+  const hpBefore = v.hp;
+  const shattered = absorb(
     b,
     u,
     v,
     n,
     u.code === "E10" ? 2 : !u.enemy && direct && flags(b, 108) ? 1.4 : 1,
+    impact, direct,
   );
+  if (direct && impact.blocked && !shattered) cueSound(b, "impact_guard");
+  if (crit) cueSound(b, "impact_crit");
+  // 只按直接命中实际扣除的生命结算，护盾、溢出及传导伤害不触发二次效果。
+  const lost = hpBefore - v.hp;
+  if (direct && form?.ignite && u.enemy !== v.enemy) igniteFormation(b, u, v);
+  if (direct && lost > 0) {
+    if (form?.drain) heal(b, u, u, lost * form.drain / 100);
+    if (defending?.reflect && alive(v) && alive(u)) {
+      fx(b, "venom", v, u);
+      hit(b, v, u, defending.reflect / 100, true, false, lost);
+    }
+    if (u.giftDrain > b.t) heal(b, u, u, lost * u.giftDrainBy);
+    if (v.hexLink > b.t) {
+      const other = within(v, 3, live(b, v.enemy)).filter((z) => z !== v);
+      const next = near(v, other)[0];
+      if (next) {
+        fx(b, "bolt", v, next);
+        hit(b, u, next, v.hexLinkBy, true, false, lost, 0, "status");
+      }
+    }
+  }
+  if (direct) directSigns(b, u, v, lost);
   if (!alive(v) && u.tal === 100 && direct) u.chase = b.t + 100;
   return true;
 }
+/** 查找范围内最强的友军技能光环。参数：b（战场）、u（中心单位）、k（技能编号）、r（半径）。返回：最高等级，无光环为0。 */
 function aura(b, u, k, r) {
   return Math.max(
     0,
     ...within(u, r, live(b, false)).map(
+      /* 读取光环等级。参数：z。返回：技能等级或0。 */
       (z) => knows(z, k) || (passiveId(z) === k ? z.passiveLv || 1 : 0),
     ),
   );
 }
+/** 刷新单位属性与持续状态。参数：b（战场）、u（单位）。返回：无。 */
 function update(b, u) {
   let t = b.t;
-  u.sh = u.sh.filter((s) => s.end > t);
+  // 随站位和天赋条件重算，供画布和暂停面板读取本步实际生效的光环。
+  u.auras = [];
+  u.sh = u.sh.filter(/* 筛选未过期护盾。参数：s。返回：是否匹配。 */ (s) => s.end > t);
   u.armor = u.arm;
   u.res = u.mr;
   u.atk = u.power;
   u.rate = u.speed + (u.horn > t ? 0.15 : 0);
   u.v = u.walk * (u.slow > t ? 1 - (u.slowBy || 0.4) : 1);
+  u.v *= (1 + intensity(u, "giftStride", t)) * (1 - intensity(u, "hexSnare", t));
   if (u.chill > t) u.rate -= u.chillBy;
   for (const [key, sign] of [
     ["gift", 1],
@@ -455,15 +936,20 @@ function update(b, u) {
   if (u.frail > t) u.rate -= 0.2;
   if (u.mist > t) u.rate -= 0.15;
   if (u.enemy) {
-    u.v *= 1 - classAura(u, live(b, false), "K2");
+    if (u.big) updateBossPassive(b, u);
+    const dusk = classAura(u, live(b, false), "K2");
+    if (dusk) u.auras.push("dusk");
+    u.v *= 1 - dusk;
     if (u.shred > t) u.res = Math.max(0, u.res - 20);
-    if (within(u, 2, live(b, true)).some((z) => z.code === "E13"))
+    if (within(u, 2, live(b, true)).some(/* 检查指定敌人。参数：z。返回：是否匹配。 */ (z) => z.code === "E13")) {
+      u.auras.push("banner");
       u.armor += 15;
+    }
     if (u.weak > t) u.atk *= 1 - u.weakBy;
     return;
   }
   let friends = live(b, false),
-    close = within(u, 2, friends).filter((x) => x !== u),
+    close = within(u, 2, friends).filter(/* 筛选其他单位。参数：x。返回：是否匹配。 */ (x) => x !== u),
     danger = within(u, 2, live(b, true)),
     j = u.tal - 1;
   let active =
@@ -482,21 +968,27 @@ function update(b, u) {
     ][Math.floor(j / 6)];
   let a = active ? j % 6 : -1,
     k0 = aura(b, u, "K0", 2.5);
+  const lamp = flags(b, 102) && friends.some((z) => z.base === "H0"),
+    bath = flags(b, 112) && within(u, 3, friends).some((z) => z.s === 7);
+  if (a >= 0) u.auras.push(["wall", "edge", "feather", "stone", "spring", "ember"][a]);
+  if (k0) u.auras.push("lucky");
+  if (lamp) u.auras.push("lamp");
+  if (bath) u.auras.push("bath");
   u.atk *= 1 + (a === 1 ? 0.09 : 0);
-  u.crit = 0.05 + (a === 5 ? 0.07 : 0);
+  u.crit = 0.05 + (a === 5 ? 0.07 : 0) + (b.formation?.effect.crit || 0) / 100;
   u.armor += a === 3 ? 15 : 0;
   u.recv =
     (b.boon.heal || 0) +
     (a === 4 ? 0.18 : 0) +
-    (flags(b, 102) && friends.some((z) => z.base === "H0") ? 0.25 : 0);
+    (lamp ? 0.25 : 0);
   u.rate +=
-    0.16 * bonus(u, 2) + (a === 2 ? 0.12 : 0) + (u.chase > t ? 0.25 : 0);
+    racialRate(u, 2) + (a === 2 ? 0.12 : 0) + (u.chase > t ? 0.25 : 0);
   if (u.chase > t) u.v *= 1.25;
   u.reduction =
-    0.12 * bonus(u, 6) +
+    racialRate(u, 6) +
     (k0 ? 0.06 * buff(k0) : 0) +
     (a === 0 ? 0.08 : 0) +
-    (flags(b, 112) && within(u, 3, friends).some((z) => z.s === 7) ? 0.1 : 0);
+    (bath ? 0.1 : 0);
   advancedAuras(b, u, friends);
   if (
     u.tal >= 61 &&
@@ -512,7 +1004,7 @@ function update(b, u) {
       u.critted,
       u.hasCast,
       u.broken,
-      live(b, true).some((z) => z.boss && ratio(z) < 0.5),
+      live(b, true).some(/* 检查满足血量条件的首领。参数：z。返回：是否匹配。 */ (z) => z.boss && ratio(z) < 0.5),
     ][Math.floor((j - 60) / 3)]
   ) {
     u.proced = true;
@@ -533,7 +1025,7 @@ function update(b, u) {
   }
   if (u.tal === 93 && t >= 160 && t <= 320 && !(t % 40))
     heal(b, u, u, u.max * 0.04);
-  if (u.tal === 94 && !u.escort && close.some((z) => ratio(z) < 0.4)) {
+  if (u.tal === 94 && !u.escort && close.some(/* 检查低生命伙伴。参数：z。返回：是否匹配。 */ (z) => ratio(z) < 0.4)) {
     let v = by(close, ratio)[0];
     u.escort = true;
     move(u, v, clamp(gap(u, v) - 0.5, 0, 2));
@@ -542,16 +1034,175 @@ function update(b, u) {
 }
 
 
+// combat/formations.js
+// 开战时锁定阵型。沿用战斗时钟与目标排序，读档和回放无需重新检查旅程队伍。
+function formationFor(b, enemy) {
+  return enemy ? b.enemyFormation : b.formation;
+}
+
+// 双方各自累计免死和轮转次数，沿用旧战斗快照中我方的字段。
+function formationProgress(b, enemy) {
+  return enemy ? (b.enemyFormationProgress ??= {}) : b;
+}
+
+// 只缩短主动技能周期，保留预警时长、普攻间隔和场地机关的节奏。
+function enemyCooldown(b, ticks) {
+  const reduction = b.enemyFormation?.effect.cooldown || 0;
+  return Math.round(ticks * (1 - reduction / 100));
+}
+
+// 敌方战技和首领招式复用技能回声队列，记录原目标与施法时的数值。
+// 普攻特长、场地、持续伤害和回声本身不经过这三个入口。
+function echoEnemySkill(b, u, v, amount, event) {
+  const effect = b.enemyFormation?.effect;
+  if (!effect?.repeat || !alive(v)) return;
+  b.jobs.push({
+    kind: "repeat", at: b.t + 20 * effect.delay, u: u.id,
+    power: amount * effect.repeat / 100,
+    events: [{ target: v.id, w: 1, ...event }],
+  });
+}
+
+function enemySkillHit(b, u, v, factor, magic, pierce = 0) {
+  echoEnemySkill(b, u, v, u.atk * factor, { magic, pierce });
+  return skillHit(b, u, v, factor, magic, true, u.atk, pierce);
+}
+
+function enemySkillHeal(b, u, v, amount) {
+  echoEnemySkill(b, u, v, amount, { kind: "heal" });
+  return heal(b, u, v, amount);
+}
+
+function enemySkillShield(b, u, v, amount, d, name) {
+  echoEnemySkill(b, u, v, amount, { kind: "shield", d });
+  return shield(b, u, v, amount, d, name);
+}
+
+function shieldFormation(b, enemy) {
+  const form = formationFor(b, enemy);
+  if (!form?.effect.shield || (b.wave > 1 && !form.effect.perWave)) return;
+  const { name, effect } = form;
+  // 开场潜伏的敌人也在编队内。
+  for (const u of b.units)
+    if (alive(u) && u.enemy === enemy)
+      shield(b, u, u, u.max * effect.shield / 100, effect.duration * 20, name);
+}
+
+function pulseFormation(b, enemy) {
+  const effect = formationFor(b, enemy)?.effect;
+  if (!effect?.interval || b.t % (20 * effect.interval)) return;
+  const allies = live(b, enemy);
+  if (!allies.length) return;
+  if (effect.cleanse) {
+    for (const u of allies) {
+      if (!clean(b, u, effect.cleanse)) continue;
+      u.immune = Math.max(u.immune || 0, b.t + 20 * effect.immunity);
+      fx(b, "bless", u, null, "净化");
+    }
+  }
+  if (effect.heal) {
+    for (const u of by(allies, ratio).slice(0, effect.targets))
+      heal(b, u, u, u.max * effect.heal / 100);
+  }
+  if (effect.bolt) {
+    const caster = by(allies, (u) => -u.atk)[0];
+    for (const v of near(caster, live(b, !enemy)).slice(0, effect.targets)) {
+      fx(b, "bolt", caster, v);
+      skillHit(b, caster, v, effect.bolt / 100, true, false);
+    }
+  }
+}
+
+// 守夜天赋优先，之后全队共享一次免死。救援先于倒下和复活判定。
+function rescueByFormation(b, v) {
+  const progress = formationProgress(b, v.enemy);
+  if (progress.rescued) return;
+  const { name, effect } = formationFor(b, v.enemy);
+  progress.rescued = true;
+  v.hp = Math.round(v.max * effect.rescue / 100);
+  recordMoment(b, "save", v, v, { reason: name, hp: v.hp });
+  fx(b, "heal", v, null, name);
+  remember(b, name + " · 救下" + v.name);
+  for (const ally of live(b, v.enemy))
+    if (ally !== v) heal(b, v, ally, ally.max * effect.rally / 100);
+}
+
+// 每次成功普攻只计一次。物魔混合的两段命中共享这次普攻。
+function formationAttack(b, u, v) {
+  const effect = formationFor(b, u.enemy)?.effect;
+  if (!effect?.every || u.hits % effect.every || !alive(v)) return;
+  if (effect.follow) {
+    fx(b, "blade", u, v);
+    hit(b, u, v, effect.follow / 100);
+  }
+  if (effect.stun && control(b, v, "stun", effect.stun * 20))
+    fx(b, "slash", u, v, "震地");
+}
+
+// 星火按目标累计。爆炸本身不是直接命中，不会给周围目标再叠星火。
+function igniteFormation(b, u, v) {
+  const { effect } = formationFor(b, u.enemy);
+  v.embers = (v.embers || 0) + 1;
+  if (v.embers < effect.ignite) return;
+  v.embers = 0;
+  fx(b, "ring", v, null, "星火");
+  for (const z of within(v, effect.radius, live(b, v.enemy)))
+    skillHit(b, u, z, effect.blast / 100, true, false);
+}
+
+// 只传递实际补回的生命。保留原治疗者的战报归属，额外治疗不再传递。
+function relayFormationHeal(b, source, target, amount) {
+  const { effect } = formationFor(b, target.enemy);
+  const wounded = live(b, target.enemy).filter((p) => p !== target && p.hp < p.max);
+  for (const ally of by(wounded, ratio).slice(0, effect.targets))
+    heal(b, source, ally, amount * effect.relay / 100, false);
+}
+
+// 用编号数组记录本轮实际完成施法的单位，读档后可接续。保留施法动作间隔。
+function countFormationCast(b, u) {
+  const form = formationFor(b, u.enemy);
+  if (!form?.effect.casters) return;
+  const { name, effect } = form;
+  const progress = formationProgress(b, u.enemy);
+  if ((progress.cycleCount || 0) >= effect.resets) return;
+  const casters = (progress.cycleCasters ??= []);
+  if (!casters.includes(u.id)) casters.push(u.id);
+  if (casters.length < effect.casters) return;
+  progress.cycleCount = (progress.cycleCount || 0) + 1;
+  casters.length = 0;
+  for (const ally of live(b, u.enemy)) {
+    if (u.enemy) {
+      ally.trickAt = b.t;
+      // 首领预警和周期技能在下一步调度，已发出的预警仍按原时刻结算。
+      if (ally.boss) {
+        ally.artAt = b.t;
+        ally.cast = b.t + 1;
+      }
+      ally.cycleReady = b.t + 1;
+      continue;
+    }
+    // 同一步还有伙伴正在施法时，保留数值供首发冷却天赋读取。
+    for (const id in ally.cds)
+      if (ally.cds[id] > b.t) ally.cds[id] = b.t;
+  }
+  fx(b, "cast", u, null, name).skillType = "support";
+  remember(b, (u.enemy ? "敌方" : "") + name + " · 全队技能冷却重置");
+}
+
+
 // combat/traits.js
 // 读取职业分级参数，处理被动技能、职业光环和攻击后效果。
 // A native pair follows the unit's career. An inherited half of a pair is rank one.
+/** 查询指定路线的被动等级。参数：u（单位）、k（路线编号）。返回：被动等级，未装备为0。 */
 function passiveLevel(u, k) {
   if (!u || u.enemy) return 0;
   return passiveId(u) === k + "p" ? u.passiveLv || 1 : knows(u, k + "p");
 }
+/** 读取对应转职阶段的技能数值。参数：u（单位）、k（路线编号）。返回：参数对象。 */
 function tuning(u, k) {
   return SK[k].tuning[Math.max(0, rank(u, k) - 1)];
 }
+/** 计算被动技能的实际强度。参数：u（单位）、k（路线编号）。返回：生效数值。 */
 function passiveValue(u, k) {
   let lv = passiveLevel(u, k);
   if (!lv) return 0;
@@ -575,6 +1226,7 @@ function passiveValue(u, k) {
       : boost(lv))
   );
 }
+/** 汇总职业光环。参数：u（单位）、all（单位集合）、k（路线编号）。返回：光环强度。 */
 function classAura(u, all, k) {
   let value = 0;
   for (const a of all) {
@@ -584,7 +1236,9 @@ function classAura(u, all, k) {
   }
   return value;
 }
+/** 使用战斗随机流抽取元素。参数：b（战场）、arr（候选数组）。返回：抽中元素。 */
 const battlePick = (b, arr) => arr[Math.floor(rnd(b, "r") * arr.length)];
+/** 随机选择多个战斗目标。参数：b（战场）、group（候选列表）、n（数量）。返回：目标列表。 */
 function randomTargets(b, group, n) {
   let pool = [...group],
     result = [];
@@ -592,49 +1246,42 @@ function randomTargets(b, group, n) {
     result.push(...pool.splice(Math.floor(rnd(b, "r") * pool.length), 1));
   return result;
 }
-function enchant(b, z, q, secs, harm = false) {
-  if (!alive(z) || (harm && z.immune > b.t)) return;
-  const stat = battlePick(b, ["Power", "Guard", "Rate"]);
-  let key = (harm ? "hex" : "gift") + stat;
-  if (!(z[key] > b.t) || z[key + "By"] <= q) {
-    z[key + "By"] = q;
-    z[key] = b.t + Math.round(20 * secs * (harm ? z.resist || 1 : 1));
-  }
-  fx(
-    b,
-    harm ? "curse" : "bless",
-    z,
-    null,
-    { Power: "攻击", Guard: "双防", Rate: "攻速" }[stat] + (harm ? "↓" : "↑"),
-    17,
-  );
-}
+/** 选择优先救援的单位。参数：group（候选列表）。返回：目标或undefined。 */
 function weakest(group) {
   return by(
     group,
+    /* 计算救援优先级。参数：z。返回：排序分值。 */
     (z) => (z.hp + guard(z)) * (1 + (z.armor ?? z.arm) / 100),
   )[0];
 }
+/** 选择能覆盖更多敌人的直线方向。参数：u（施法者）、group（候选列表）。返回：瞄准单位或undefined。 */
 function bestLine(u, group) {
   return by(
     group,
+    /* 计算直线覆盖评分。参数：v。返回：排序分值。 */
     (v) =>
-      -group.filter((z) => inline(u, lineTo(u, v, 16), z, 1.2)).length * 100 +
+      -group.filter(
+        /* 筛选射线内单位。参数：z。返回：是否匹配。 */
+        (z) => inline(u, lineTo(u, v, 16), z, 1.2)).length * 100 +
       gap(u, v),
   )[0];
 }
+/** 查找射线上的首个拦截者。参数：b（战场）、u（攻击者）、v（原目标）。返回：拦截者或原目标。 */
 function firstBlock(b, u, v) {
-  return near(u, live(b, true)).find((z) => inline(u, v, z, 0.8)) || v;
+  return near(u, live(b, true)).find(/* 查找首个阻挡单位。参数：z。返回：是否匹配。 */ (z) => inline(u, v, z, 0.8)) || v;
 }
+/** 沿射线依次处理命中的敌人。参数：b（战场）、u（施法者）、end（终点）、width（线宽）、apply（命中回调）、style（特效样式）。返回：无。 */
 function sweepRay(b, u, end, width, apply, style = "wave") {
   fx(b, style, u, end, "", 12);
   for (const z of near(u, live(b, true)))
     if (inline(u, end, z, width)) apply(z);
 }
 // Keep the next tick when refreshing. Fast attacks must not reset a DoT forever.
+/** 添加或刷新同源持续伤害。参数：b（战场）、u（来源）、v（目标）、key（来源标识）、w（伤害系数）、kind（效果类型）。返回：无。 */
 function afflict(b, u, v, key, w, kind = "poison") {
   if (!alive(v)) return;
   const old = b.jobs.find(
+    /* 查找同源持续伤害。参数：j。返回：是否匹配。 */
     (j) => j.kind === "dot" && j.u === u.id && j.v === v.id && j.source === key,
   );
   if (old) {
@@ -656,14 +1303,20 @@ function afflict(b, u, v, key, w, kind = "poison") {
   v[kind] = b.t + 60;
   fx(b, kind, v, null, "", 14);
 }
+/** 结算普通攻击后的被动效果。参数：b（战场）、u（攻击者）、v（目标）、aim（瞄准点）。返回：无。 */
 function afterAttack(b, u, v, aim) {
   const t = b.t,
     third = u.hits % 3 === 0;
-  const passives = [passiveId(u), ...u.skills.map((s) => s.id)].filter((id) =>
+  const passives = [passiveId(u), ...u.skills.map(
+    /* 读取技能编号。参数：s。返回：技能ID。 */
+    (s) => s.id)].filter(
+      /* 筛选被动技能。参数：id。返回：是否匹配。 */
+      (id) =>
     id?.endsWith("p"),
   );
   for (const trait of [...new Set(passives)]) {
     const k = trait.slice(0, -1);
+    const first = b.fx.length;
 
     const d = tuning(u, k),
       p = passiveValue(u, k) / 100;
@@ -675,20 +1328,21 @@ function afterAttack(b, u, v, aim) {
             u,
             lineTo(u, aim, d.reach),
             1.25,
-            (z) => hit(b, u, z, p),
+            /* 结算剑气伤害。参数：z。返回：是否命中。 */
+            (z) => skillHit(b, u, z, p, false, false),
             "blade",
           );
           cueSound(b, "fx_W1");
         }
         break;
       case "P3":
-        if (hit(b, u, v, p, true)) fx(b, "curse", v);
+        if (skillHit(b, u, v, p, true, false)) fx(b, "curse", v);
         break;
       case "S2":
         afflict(b, u, v, k, p);
         break;
       case "F1":
-        if (third && hit(b, u, v, p)) {
+        if (third && skillHit(b, u, v, p, false, false)) {
           fx(b, "slash", u, v);
           cueSound(b, "fx_F1");
         }
@@ -698,7 +1352,7 @@ function afterAttack(b, u, v, aim) {
         break;
       case "R1":
         for (let enemy of near(u, within(u, Math.max(3, u.dist), live(b, true)))
-          .filter((z) => z !== aim)
+          .filter(/* 筛选其他目标。参数：z。返回：是否匹配。 */ (z) => z !== aim)
           .slice(0, d.n - 1)) {
           const z = firstBlock(b, u, enemy);
           fx(b, "arrow", u, z, "", 7);
@@ -708,7 +1362,7 @@ function afterAttack(b, u, v, aim) {
       case "R2": {
         const end = lineTo(u, v, 16);
         for (const z of near(u, live(b, true))
-          .filter((z) => gap(u, z) > gap(u, v) && inline(u, end, z, 0.95))
+          .filter(/* 筛选后方目标。参数：z。返回：是否匹配。 */ (z) => gap(u, z) > gap(u, v) && inline(u, end, z, 0.95))
           .slice(0, d.n)) {
           hit(b, u, z, p);
           fx(b, "arrow", v, z, "", 7);
@@ -720,6 +1374,7 @@ function afterAttack(b, u, v, aim) {
         while (visited.length <= d.n) {
           let from = visited.at(-1),
             z = near(from, within(from, 4, live(b, true))).find(
+              /* 查找未访问目标。参数：a。返回：是否匹配。 */
               (a) => !visited.includes(a),
             );
           if (!z) break;
@@ -746,14 +1401,15 @@ function afterAttack(b, u, v, aim) {
         break;
       }
       case "H1": {
-        const injured = live(b, false).filter((z) => ratio(z) < 1);
+        const injured = live(b, false).filter(/* 筛选受伤目标。参数：z。返回：是否匹配。 */ (z) => ratio(z) < 1);
         if (injured.length) heal(b, u, battlePick(b, injured), p * u.atk);
         break;
       }
       case "H2":
-        enchant(b, battlePick(b, live(b, false)), p, 3);
+        enchant(b, battlePick(b, live(b, false)), p, 3, false, u);
         break;
     }
+    styleEffects(b, first, k, Math.max(1, rank(u, k)));
   }
 }
 
@@ -761,6 +1417,11 @@ function afterAttack(b, u, v, aim) {
 // combat/enemies.js
 // 生成敌方单位，调度首领技能预警和场地危险。
 const PERIOD = { S1: 6, S2: 7, S3: 6, S4: 7, S5: 8, B1: 6, B2: 8, B3: 7 };
+const BIG_STATS = {
+  B1: { hp: 1.16, atk: 0.9 },
+  B2: { hp: 1.04, atk: 0.83 },
+  B3: { hp: 1.62, atk: 1.1 },
+};
 const Omen = {
   path: "场地变化",
   S1: "直线奔袭",
@@ -789,6 +1450,7 @@ const FIELD_NAMES = [
   "暗幕",
   "星雨",
 ];
+/** 按关卡和种类计算敌方属性。参数：stage（关卡号）、map（地图编号）、k（敌人编码）。返回：属性对象。 */
 function enemyStats(stage, map, k) {
   const m = WORLDS[map].monsters[k],
     s = Math.min(30, stage) - 1,
@@ -799,12 +1461,8 @@ function enemyStats(stage, map, k) {
   const armor = 8 + Math.floor((s + 1) / 2) + (big ? 12 : 0);
   const health = [1.36, 1.55, 1.7, 1.75, 1.8][s] || 1.8 + 0.023 * (s - 4);
   const power = [1.1, 1.3, 1.5, 1.68, 1.83][s] || 1.83 + 0.015 * (s - 4);
-  const factor = big
-    ? health * (k === "B2" ? 1.23 : k === "B3" ? 1.62 : 1.4)
-    : boss
-      ? health * 1.34
-      : health;
-  return {
+  const factor = health * (big ? BIG_STATS[k].hp : boss ? 1.34 : 1);
+  const stats = {
     max: Math.floor(
       85 *
         (1 + 0.08 * s) *
@@ -819,7 +1477,7 @@ function enemyStats(stage, map, k) {
         D *
         m.atk *
         power *
-        (k === "B2" ? 0.94 : k === "B3" ? 1.1 : 1) *
+        (big ? BIG_STATS[k].atk : 1) *
         1.025 ** extra,
     ),
     arm: armor,
@@ -828,60 +1486,90 @@ function enemyStats(stage, map, k) {
     big,
     name: m.name,
   };
+  // 按实际关号调整首领的基础面板，随从和无尽模式的同名首领沿用原值。
+  if (boss && (stage === 5 || stage === 10)) {
+    stats.max = Math.floor(stats.max * 0.9);
+    stats.power = Math.floor(stats.power * 0.95);
+  }
+  return stats;
 }
-function addEnemy(b, k, x, y) {
+/** 将敌人放入战场。参数：b（战场）、k（敌人编码）、x（横坐标）、y（纵坐标）。返回：无。 */
+function addEnemy(b, k, x, y, slot = b.no, reinforcement = false) {
+  const role = TROOPS[k];
+  const effect = b.enemyFormation?.effect || {};
+  const stats = enemyStats(b.stage, b.map, k);
+  // 投石援兵同样携带战技，降低基础属性以控制多轮召唤的总压力。
+  if (reinforcement && k === "E03") {
+    stats.power = Math.floor(stats.power * 0.72);
+    stats.max = Math.floor(stats.max * 0.8);
+  }
+  const opening = enemyOpening(b.stage, b.trickSeed ?? b.stage, b.wave, b.waves[b.wave - 1] || [], slot, k);
   let a = initFighter({
-    ...enemyStats(b.stage, b.map, k),
+    ...stats,
+    variant: opening.variant,
+    name: opening.variant ? WORLDS[b.map].monsters[k].variant : stats.name,
+    max: Math.floor(stats.max * (1 + (effect.hp || 0) / 100)),
+    power: Math.floor(stats.power * (1 + (effect.power || 0) / 100)),
+    arm: stats.arm + (effect.defense || 0),
+    mr: stats.mr + (effect.defense || 0),
     enemy: true,
+    elite: opening.elite,
     code: k,
     tal: 0,
     id: ++b.no,
     x: clamp(x, 0.4, 8.6),
     y: clamp(y, 0.4, 11.6),
     job: "enemy",
-    dmg: 0,
-    kills: 0,
-    speed: 0,
-    walk: k === "E04" ? 2.8 : 2,
-    dist:
-      { E03: 5, E05: 4, E07: 4, E08: 6, E09: 4, E12: 5, E14: 4, S4: 4, S5: 4 }[
-        k
-      ] || 1.2,
+    wave: b.wave,
+    reinforcement,
+    crit: 0.05 + (effect.crit || 0) / 100,
+    speed: (effect.rate || 0) / 100,
+    walk: role.walk * (1 + (effect.walk || 0) / 100),
+    dist: role.dist + (role.dist >= 3 ? effect.reach || 0 : 0),
+    trick: enemyTrick(k, b.trickSeed ?? b.stage, b.wave, slot),
     cd: 1.4,
     spawn: b.t,
     mech: b.t + 60,
-    cast: b.t + ((PERIOD[k] || 1) - 1) * 20,
+    cast: PERIOD[k] ? b.t + enemyCooldown(b, PERIOD[k] * 20) - 20 : b.t,
     adds: 0,
   });
   if (k === "E02") shield(b, a, a, a.max * 0.2, 1800, "铁盾");
   if (k === "E06") {
     let m = by(
-      live(b, false).filter((p) => !(p.stealth > b.t)),
+      live(b, false).filter(/* 筛选未隐身伙伴。参数：p。返回：是否匹配。 */ (p) => !(p.stealth > b.t)),
+      /* 计算距离降序。参数：v。返回：排序分值。 */
       (v) => -gap(a, v),
     )[0];
     if (m) move(a, m, 3);
   }
   if (k === "E11") a.hidden = b.t + 20;
   b.units.push(a);
+  for (const key of opening.gifts)
+    applyEnchantment(b, a, key, ENEMY_GIFT_POWER, PERMANENT, a);
   update(b, a);
 }
+/** 生成下一波敌人。参数：b（战场）。返回：无。 */
 function spawn(b) {
   const wave = b.waves[b.wave++];
-  wave.forEach((k, i) =>
+  wave.forEach(/* 生成波次单位。参数：k、i。返回：无。 */ (k, i) =>
     addEnemy(
       b,
       k,
       PERIOD[k]
         ? 4.5
         : ((i + 0.5) * 9) /
-            (wave.length - Number(!!wave.find((c) => PERIOD[c]))) +
+            (wave.length - Number(!!wave.find(/* 查找有技能周期的敌人。参数：c。返回：是否匹配。 */ (c) => PERIOD[c]))) +
             (rnd(b, "r") - 0.5) * 0.5,
       PERIOD[k] ? 1.05 : 1.45 + rnd(b, "r") * 0.5,
+      i,
     ),
   );
   b.next = b.t + 100;
   b.empty = 0;
+  shieldFormation(b, false);
+  shieldFormation(b, true);
 }
+/** 登记即将命中的攻击区域。参数：b（战场）、u（施法者）、code（技能编码）、z（落点）、r（半径）、width（线宽）、delay（延迟步数）、a（起点）、rest（附加字段）。返回：无。 */
 function warn(
   b,
   u,
@@ -893,6 +1581,16 @@ function warn(
   a = spot(u),
   rest = {},
 ) {
+  // 多道预警共用一次合奏。预警被打断时，一并取消追击。
+  if (u.boss && u.giftRelay > b.t && code !== "path" && u.duetCast !== b.t) {
+    u.duetCast = b.t;
+    rest.duet = u.giftRelayBy;
+  }
+  // 一次招式的多道预警只在首次落地时计入轮转。场地和倒下后的爆炸不计。
+  if (b.enemyFormation?.effect.casters && code !== "path" && code !== "E15" && u.cycleWarnAt !== b.t) {
+    u.cycleWarnAt = b.t;
+    rest.cycleCast = true;
+  }
   b.warnings.push({
     id: u.id,
     code,
@@ -900,15 +1598,23 @@ function warn(
     z: spot(z),
     r,
     width,
+    start: b.t,
     due: b.t + delay,
     ...rest,
   });
 }
+// 轮转后从下次起手重新计时，场地机关和入场时间不变。
+function enemyPeriodDue(b, u, ticks, windup = 0) {
+  const start = u.cycleReady ?? (u.spawn - windup);
+  return (b.t - start) % enemyCooldown(b, ticks) === 0;
+}
+
+/** 按首领类型安排技能。参数：b（战场）、u（首领）、targets（候选目标）。返回：无。 */
 function scheduleBoss(b, u, targets) {
   let t = b.t,
     k = u.code,
     m = b.map,
-    v = targets.find((v) => v.id === u.target) || targets[0],
+    v = targets.find(/* 查找锁定目标。参数：v。返回：是否匹配。 */ (v) => v.id === u.target) || targets[0],
     far = targets.at(-1);
   if (t === u.mech) {
     u.mech += 160;
@@ -919,16 +1625,16 @@ function scheduleBoss(b, u, targets) {
       let a = targets[0],
         z = targets[1] || a;
       warn(b, u, "path", z, 0, 0.55, 20, spot(a), {
-        victims: targets.slice(0, 2).map((p) => p.id),
+        victims: targets.slice(0, 2).map(/* 读取单位编号。参数：p。返回：战场单位ID。 */ (p) => p.id),
       });
     } else {
       warn(b, u, "path", v, m === 3 ? 1.6 : m === 9 ? 2 : m === 10 ? 1 : 1.5);
       if (m === 10) warn(b, u, "path", targets[1] || v, 1, 0, 32);
     }
   }
-  if (k === "B2" && (t - u.spawn + 20) % 100 === 0) warn(b, u, "quake", u, 2);
+  if (k === "B2" && enemyPeriodDue(b, u, 100, 20)) warn(b, u, "quake", u, 2);
   if (t !== u.cast) return;
-  u.cast += PERIOD[k] * 20;
+  u.cast += enemyCooldown(b, PERIOD[k] * 20);
   if (u.mute > t || u.stun > t) return;
   switch (k) {
     case "S1":
@@ -952,14 +1658,35 @@ function scheduleBoss(b, u, targets) {
       warn(b, u, k, u, 0.9);
   }
 }
+/** 结算预警区域内的攻击。参数：b（战场）、w（预警记录）、u（施法者）。返回：无。 */
 function resolveWarning(b, w, u) {
   const { a, z, code: k, r, width } = w,
     f = live(b, false),
     t = b.t;
-  const victims = f.filter((p) =>
-    width ? inline(a, z, p, width) : gap(p, z) <= r,
+  const victims = f.filter(/* 筛选预警范围内伙伴。参数：p。返回：是否匹配。 */ (p) =>
+    width ? inline(a, z, p, width) : gap(p, z) <= r && (!w.inner || gap(p, z) >= w.inner),
   );
-  fx(b, "ring", z, null, "", 10);
+  if (w.cycleCast) countFormationCast(b, u);
+  if (k !== "path" && k !== "E15") {
+    const style = ["S2", "S4", "S5", "B2"].includes(k) ? "support"
+      : ["S1", "S3", "B1", "sweep", "quake"].includes(k) ? "physical" : "magic";
+    const pose = poseCue(b, u, z, k, style);
+    if (style === "support") cueSound(b, "impact_ward");
+    if (w.effect === "hunt" && victims.length) cueSound(b, "impact_curse");
+    const first = b.fx.length;
+    if (w.art) {
+      resolveArt(b, w, u, victims);
+      styleEffects(b, first, k, pose.rank);
+      return;
+    }
+    if (width) fx(b, "blade", a, z, "", 10);
+    else if (k === "B3" || k === "E08") fx(b, "starfall", z, null, r, 12);
+    else if (k === "S5" || k === "B2") fx(b, "hymn", u, null, 1.6, 14);
+    else if (k === "quake" || k === "S3") fx(b, "roar", z, null, r, 12);
+    styleEffects(b, first, k, pose.rank);
+  } else if (k === "E15") fx(b, "burn", z, null, r, 12).skill = k;
+  else if (width) fx(b, b.map === 5 ? "bolt" : "blade", a, z).skill = k;
+  else fx(b, "ring", z, null, r, 10).skill = k;
   if (k === "path") {
     if (b.map === 2 || b.map === 6) {
       b.zones ??= [];
@@ -967,11 +1694,11 @@ function resolveWarning(b, w, u) {
       return;
     }
     for (const p of b.map === 5
-      ? f.filter((p) => w.victims.includes(p.id))
+      ? f.filter(/* 筛选已记录受击者。参数：p。返回：是否匹配。 */ (p) => w.victims.includes(p.id))
       : victims) {
       switch (b.map) {
         case 1:
-          hit(b, u, p, 0.6, false, true);
+          skillHit(b, u, p, 0.6, false);
           break;
         case 3:
           if (!(p.immune > t)) move(p, z, Math.min(1, gap(p, z)));
@@ -980,7 +1707,7 @@ function resolveWarning(b, w, u) {
           if (!(p.immune > t)) p.frail = t + Math.round(60 * p.resist);
           break;
         case 5:
-          hit(b, u, p, 0.55, true, true);
+          skillHit(b, u, p, 0.55, true);
           break;
         case 7:
           control(b, p, "stun", 12);
@@ -992,20 +1719,25 @@ function resolveWarning(b, w, u) {
           if (!(p.immune > t)) p.dark = t + Math.round(60 * p.resist);
           break;
         case 10:
-          hit(b, u, p, 0.6, true, true);
+          skillHit(b, u, p, 0.6, true);
           break;
       }
     }
     return;
   }
   if (k === "S1" || k === "S3" || k === "B1") move(u, z, gap(u, z));
-  if (k === "B1") u.recover = t + 20;
-  if (k === "S2") shield(b, u, u, u.max * 0.15, 80, "巨盾");
-  if (k === "S4") heal(b, u, u, u.max * 0.06);
+  if (k === "B1") {
+    u.recover = t + 20;
+    const name = bossPassives.B1[0];
+    if (shield(b, u, u, u.max * 0.015, 60, name)) enemyLabel(b, u, name, "support");
+  }
+  if (k === "S2") enemySkillShield(b, u, u, u.max * 0.15, 80, "巨盾");
+  if (k === "S4") enemySkillHeal(b, u, u, u.max * 0.06);
   if (k === "S5" || k === "B2") {
     let big = k === "B2";
     for (let i = 0; i < (big ? 2 : 1); i++)
-      addEnemy(b, big ? "E03" : "E01", u.x + (i ? 1 : -1), u.y - 0.8);
+      addEnemy(b, big ? "E03" : "E01", u.x + (i ? 1 : -1), u.y - 0.8, b.no, true);
+    for (const add of b.units.slice(big ? -2 : -1)) fx(b, "mist", add, null, "", 12).skill = "援军";
     u.adds++;
   }
   const damage = {
@@ -1019,17 +1751,22 @@ function resolveWarning(b, w, u) {
     sweep: 1.2,
   }[k];
   if (damage)
-    for (let p of victims)
-      hit(b, u, p, damage, k === "B3" || k === "E15", k !== "E15");
+    for (let p of victims) {
+      if (k === "E15") skillHit(b, u, p, damage, true, false);
+      else enemySkillHit(b, u, p, damage, k === "B3");
+    }
 }
+/** 更新危险区域并处理到期预警。参数：b（战场）。返回：无。 */
 function hazards(b) {
   const t = b.t,
     f = live(b, false);
   if (!f.length) return;
   for (const u of live(b, true)) {
+    // 兼容升级前已在战场中的敌人。旧快照没有战技种子，按关卡与单位编号补齐。
+    u.trick ??= enemyTrick(u.code, b.trickSeed ?? b.stage, b.wave, u.id - 1);
     let targets = near(
         u,
-        f.filter((p) => !(p.stealth > t)),
+        f.filter(/* 筛选未隐身伙伴。参数：p。返回：是否匹配。 */ (p) => !(p.stealth > t)),
       ),
       age = t - u.spawn,
       k = u.code;
@@ -1040,27 +1777,47 @@ function hazards(b) {
     }
     if (u.boss) {
       scheduleBoss(b, u, targets);
+      scheduleArts(b, u, targets);
       continue;
     }
     if (!age || u.mute > t || u.stun > t) continue;
-    if (k === "E05" && !(age % 120))
+    if (k === "E05" && enemyPeriodDue(b, u, 120)) {
+      poseCue(b, u, u, "号角", "support");
+      cueSound(b, "impact_ward");
+      fx(b, "hymn", u, null, 2, 14).skill = "号角";
       for (let z of within(u, 2, live(b, true))) z.horn = t + 60;
-    if (k === "E07" && !(age % 100))
-      heal(b, u, by(live(b, true), ratio)[0], 1.6 * u.atk);
-    if (k === "E08" && !((age + 20) % 120))
+      countFormationCast(b, u);
+    }
+    if (k === "E07" && enemyPeriodDue(b, u, 100)) {
+      const ally = by(live(b, true), ratio)[0];
+      poseCue(b, u, ally, "医治", "support");
+      cueSound(b, "impact_ward");
+      if (ally !== u) fx(b, "grace", u, ally, "", 10);
+      enemySkillHeal(b, u, ally, 1.6 * u.atk);
+      countFormationCast(b, u);
+    }
+    if (k === "E08" && enemyPeriodDue(b, u, 120, 20))
       warn(b, u, k, crowd(u, targets, 1.4), 1.4);
-    if (k === "E09" && !(age % 100)) {
-      let z = targets.find((v) => v.tal !== 96 || t >= 80 || f.length === 1);
+    if (k === "E09" && enemyPeriodDue(b, u, 100)) {
+      let z = targets.find(
+        /* 查找满足命中条件的目标。参数：v。返回：是否匹配。 */
+        (v) => v.tal !== 96 || t >= 80 || f.length === 1);
       if (z) {
         control(b, z, "cc", 20);
-        fx(b, "spark", u, z);
+        poseCue(b, u, z, "绊索", "physical");
+        cueSound(b, "impact_curse");
+        fx(b, "throw", u, z).skill = "绊索";
+        countFormationCast(b, u);
       }
     }
     if (k === "E11" && age === 20) {
-      const p = by(targets, (v) => -v.y)[0];
+      const p = by(targets, /* 计算纵坐标降序。参数：v。返回：排序分值。 */ (v) => -v.y)[0];
+      const burrow = poseCue(b, u, p, "掘地", "physical");
+      cueSound(b, "impact_curse");
       u.x = p.x;
       u.y = Math.max(0.4, p.y - 2);
-      fx(b, "ring", u);
+      burrow.dy = u.y;
+      fx(b, "ring", u).skill = "掘地";
     }
   }
   const old = b.warnings;
@@ -1069,9 +1826,12 @@ function hazards(b) {
     let u = fetchU(b, w.id);
     if (!alive(u) && w.code !== "E15") continue;
     if (w.due > t) b.warnings.push(w);
-    else resolveWarning(b, w, u);
+    else {
+      resolveWarning(b, w, u);
+      if (w.duet && alive(u)) playDuet(b, u, w.duet);
+    }
   }
-  b.zones = (b.zones || []).filter((a) => a.end > t);
+  b.zones = (b.zones || []).filter(/* 筛选未结束区域。参数：a。返回：是否匹配。 */ (a) => a.end > t);
   for (let a of b.zones)
     for (let p of within(a.z, a.r, f)) {
       if (b.map === 2) slow(b, p, 0.25, 2);
@@ -1080,19 +1840,550 @@ function hazards(b) {
 }
 
 
+// combat/tactics.js
+// 只对可见目标评分。优先级相同时，距离、生命和单位编号决定结果。
+function isolated(u, list) {
+  return by(list, (v) => within(v, 2.4, list).length * 100 + gap(u, v))[0];
+}
+function enemyAim(b, u, list) {
+  const focus = list.find((v) => v.id === u.hunt && u.huntEnd > b.t);
+  if (focus) return focus;
+  switch (TROOPS[u.code].aim) {
+    case "拦截": {
+      const rear = live(b, true).filter((a) => a !== u && a.dist >= 3);
+      const ally = by(rear, ratio)[0];
+      if (ally) return near(ally, list)[0];
+      break;
+    }
+    case "落单": return isolated(u, list);
+    case "后排": return by(list, (v) => -v.y)[0];
+    case "密集": return crowd(u, list, 1.6);
+    case "护盾": return list.find((v) => guard(v)) || list[0];
+    case "低魔抗": return by(list, (v) => v.res)[0];
+    case "残血": return by(list, ratio)[0];
+    case "成线": return bestLine(u, list);
+    case "高血": return by(list, (v) => -v.hp)[0];
+    case "远程": return list.find((v) => v.dist >= 3) || list[0];
+    case "低甲": return by(list, (v) => v.armor)[0];
+    case "最快": return by(list, (v) => -v.v)[0];
+    case "高攻": return by(list, (v) => -v.atk)[0];
+    case "施法": return list.find((v) => v.casting) || list.find((v) => v.dist >= 3) || list[0];
+  }
+  return list[0];
+}
+
+// 战术移动只占用普攻间隙，受禁锢和嘲讽限制。侧移和后撤均有冷却，避免无限风筝。
+function steerEnemy(b, u, v, closest, reach) {
+  const d = gap(u, v), stride = u.v / 20, t = b.t;
+  const tactic = u.taunt > t ? "贴身" : TROOPS[u.code].tactic;
+  // 长臂可以提前普攻。准备释放近身招式时仍需走进技能范围。
+  if ((u.trickAt <= t && !supportTricks.includes(u.trick)) ||
+      (u.code === "S2" && u.nextRoleArt && u.artAt <= t))
+    reach = u.dist;
+  if (tactic === "拉距" || tactic === "散开") {
+    if (u.evadeUntil > t) {
+      move(u, u.escapePoint, Math.min(gap(u, u.escapePoint), stride));
+      return;
+    }
+    if (!(u.escapeAt > t)) {
+      const ally = tactic === "散开" && live(b, true).find((z) => z !== u && gap(u, z) < 1.5);
+      const threat = gap(u, closest) < 1.8 ? closest : ally;
+      if (threat) {
+        const dest = lineTo(u, threat, -1.5);
+        u.escapePoint = { x: clamp(dest.x + (u.x < 4.5 ? 0.8 : -0.8), 0.45, 8.55), y: clamp(dest.y, 0.5, 11.5) };
+        u.evadeUntil = t + 13;
+        u.escapeAt = t + 65;
+      }
+    }
+  }
+  if (tactic === "绕侧" && t - u.spawn < 45 && d > 2.8) {
+    const flank = { x: u.x < 4.5 ? 0.65 : 8.35, y: v.y };
+    move(u, flank, Math.min(gap(u, flank), stride));
+    return;
+  }
+  if (tactic === "随护" || tactic === "聚队" || tactic === "掩护") {
+    const allies = live(b, true).filter((z) => z !== u);
+    const anchor = tactic === "随护" ? by(allies, ratio)[0]
+      : tactic === "掩护" ? near(u, allies.filter((z) => z.dist >= 3))[0]
+      : crowd(u, allies, 2);
+    if (anchor) {
+      const protect = tactic === "掩护";
+      const threat = gap(anchor, v);
+      // 拦截点必须在攻击距离内，近战护旗手也不应为了归队反复离开战线。
+      const regroup = protect ? threat < 3 && d > reach
+        : gap(u, anchor) > 2.5 && (u.dist >= 3 || threat < d);
+      const offset = protect ? Math.min(threat, Math.max(1.25, threat - reach + 0.1)) : -0.9;
+      const aim = lineTo(anchor, v, offset);
+      if (regroup && gap(u, aim) > 0.35) {
+        move(u, aim, Math.min(gap(u, aim), stride));
+        return;
+      }
+    }
+  }
+  if (d > reach) {
+    const rush = tactic === "突进" && d > 3 && t - u.spawn < 45;
+    move(u, v, Math.min(stride * (rush ? 1.2 : 1), d - reach + 0.01));
+  }
+}
+
+// 兵种固有特长只在普攻实际命中后触发。追加段不再次触发普攻。
+function troopStrike(b, u, v) {
+  const third = u.hits % 3 === 0;
+  switch (u.code) {
+    case "E16": {
+      const end = lineTo(u, v, 3.6);
+      const extra = near(u, visibleParty(b)).find((z) => z !== v && inline(u, end, z, 1));
+      if (extra) {
+        fx(b, "pierce", u, end).skill = "贯穿";
+        hit(b, u, extra, 0.32);
+      }
+      break;
+    }
+    case "E17":
+      if (ratio(u) < 0.5) heal(b, u, u, 0.22 * u.atk);
+      break;
+    case "E18":
+      if (third && alive(v) && !(v.immune > b.t)) {
+        const hook = poseCue(b, u, v, "拖钩", "physical");
+        hook.pull = dragEnemyTarget(b, v, u, 1);
+      }
+      break;
+    case "E19":
+      if (third && alive(v)) {
+        fx(b, "arrow", u, v).skill = "连射";
+        hit(b, u, v, 0.52);
+      }
+      break;
+    case "E20":
+      if (!(v.immune > b.t)) afflict(b, u, v, u.code, 0.09);
+      break;
+    case "E21":
+      if (alive(v) && !(v.immune > b.t)) {
+        slow(b, v, 0.22, 26);
+        fx(b, "frost", v, null, "", 8);
+      }
+      break;
+    case "E22":
+    case "E28": {
+      const arc = u.code === "E22";
+      const next = near(v, visibleParty(b)).find((z) => z !== v && gap(z, v) <= (arc ? 2 : 3));
+      if (next) {
+        fx(b, arc ? "bolt" : "throw", v, next).skill = arc ? "雷弧" : "回旋";
+        hit(b, u, next, arc ? 0.29 : 0.22, arc);
+      }
+      break;
+    }
+    case "E23":
+      if (third && control(b, v, "cc", 12)) fx(b, "snare", v, null, "", 12).skill = "缠根";
+      break;
+    case "E24":
+      if (third) {
+        for (const z of within(u, 3, live(b, true))) z.horn = b.t + 40;
+        fx(b, "hymn", u, null, 3, 12).skill = "战旗";
+      }
+      break;
+    case "E25":
+      if (third) {
+        const ally = by(live(b, true), ratio)[0];
+        if (shield(b, u, ally, u.atk, 50, "修补") && ally !== u) fx(b, "oath", u, ally);
+      }
+      break;
+    case "E26":
+      if (third && alive(v) && !(u.cc > b.t)) {
+        poseCue(b, u, v, "穿身", "physical");
+        fx(b, "mist", u);
+        move(u, v, gap(u, v) + 0.85);
+      }
+      break;
+    case "E27":
+      if (third && alive(v) && !(v.immune > b.t)) {
+        v.dark = b.t + 40;
+        fx(b, "curse", v).skill = "灯咒";
+      }
+      break;
+    case "E29":
+      if (third && control(b, v, "stun", 8)) fx(b, "roar", v, null, 0.9, 8).skill = "重锤";
+      break;
+    case "E30":
+      if (third) {
+        clean(b, u, 1);
+        shield(b, u, u, 0.8 * u.atk, 40, "镜面");
+      }
+      break;
+  }
+}
+const visibleParty = (b) => live(b, false).filter((v) => !(v.stealth > b.t));
+function dragEnemyTarget(b, v, point, distance) {
+  if (!alive(v) || v.immune > b.t) return;
+  move(v, point, Math.min(distance, Math.max(0, gap(v, point) - 0.65)));
+  return spot(v);
+}
+
+// 每个敌人只抽一次。技能名同时作为存档键和敌情、战场飘字的名称。
+const TRICKS = {
+  急袭: "冲近目标并造成65%物伤",
+  标记: "使目标受到的伤害提高12%，持续3秒",
+  架盾: "给血量比例最低的友军套上攻击力125%的护盾，持续3秒",
+  盾推: "造成60%物伤并推开1格",
+  碎石: "碎石溅射目标周围1.4格，造成55%物伤",
+  缓击: "造成55%伤害并减速30%持续2秒",
+  侧闪: "绕到侧面，造成65%物伤并获得短暂护盾",
+  鼓舞: "周围3格友军攻速提高15%，持续3秒",
+  授旗: "为周围3格至多3名友军提供攻击力65%的护盾，持续3秒",
+  追刃: "造成65%物伤，目标半血以下时增至105%",
+  净泉: "清除最虚弱友军的一项异常并治疗攻击力70%的生命",
+  回春: "为两名受伤友军各恢复攻击力80%的生命",
+  火油: "在目标脚下泼洒火油，范围内每秒受到20%法伤，持续3秒",
+  绊索: "造成50%物伤并禁锢0.7秒",
+  破甲: "造成65%物伤，无视50%护甲",
+  凿击: "对有护盾的目标造成115%物伤，否则造成70%",
+  震地: "震击周围2格，造成60%物伤并减速",
+  雷弧: "在相邻目标间跳跃，至多3人各受50%法伤",
+  汲能: "造成75%法伤，命中后回复攻击力60%的生命",
+  贯穿: "贯穿前方直线上的伙伴，造成65%物伤",
+  旋斩: "对周围1.8格的伙伴造成75%物伤",
+  拖钩: "造成55%物伤并将目标拉近1.8格",
+  连射: "连续射击两次，每次造成45%物伤",
+  毒雾: "毒雾覆盖1.6格，每秒造成18%法伤，持续3秒",
+  冰锥: "造成65%法伤并降低攻速20%持续2秒",
+  雷印: "造成60%法伤并使目标易伤10%持续3秒",
+  缠根: "束缚目标附近1.25格内的伙伴0.6秒",
+  灯咒: "造成60%法伤并降低所受治疗25%持续3秒",
+  回旋: "掷出飞镖造成45%物伤，半秒后飞回，对返程路径上的伙伴再造成45%物伤",
+};
+const supportTricks = ["架盾", "鼓舞", "授旗", "净泉", "回春"];
+const magicTricks = ["火油", "雷弧", "汲能", "毒雾", "冰锥", "雷印", "灯咒", "缠根"];
+function enemyLabel(b, u, name, kind) {
+  const label = fx(b, "cast", u, null, name, 14);
+  label.skillType = kind;
+  label.enemy = true;
+  if (kind === "support") cueSound(b, "impact_ward");
+  remember(b, u.name + " · " + name);
+}
+function tryTrick(b, u, v) {
+  const t = b.t, k = u.trick;
+  u.trickAt ??= u.spawn + (u.boss ? 86 : 32 + (u.id % 5) * 6);
+  if (t < u.trickAt || u.mute > t) return false;
+  if (u.cc > t && (k === "急袭" || k === "侧闪")) return false;
+  const support = supportTricks.includes(k);
+  const range = k === "急袭" || k === "拖钩" ? 4 : u.dist + 0.15;
+  if (!support && gap(u, v) > range) return false;
+  const friends = support ? by(within(u, 4, live(b, true)), ratio) : [];
+  if ((k === "回春" || k === "净泉") && friends[0].hp === friends[0].max &&
+      (k === "回春" || !debuffs(b, friends[0]).length)) return false;
+  const magic = magicTricks.includes(k) || (k === "缓击" && TROOPS[u.code].magic);
+  u.trickAt = t + enemyCooldown(b, u.boss ? 180 : 140);
+  u.recover = t + 5;
+  u.strike = t;
+  countFormationCast(b, u);
+  const kind = support ? "support" : magic ? "magic" : "physical";
+  enemyLabel(b, u, k, kind);
+  if (["标记", "缠根", "毒雾", "火油"].includes(k)) cueSound(b, "impact_curse");
+  const cue = poseCue(b, u, support ? friends[0] : v, k, kind);
+  const start = b.fx.length;
+  const strike = (z, power, pierce = 0) =>
+    alive(u) && enemySkillHit(b, u, z, power, magic, pierce);
+  if (["缓击", "追刃", "绊索", "连射", "冰锥", "灯咒", "汲能", "雷印"].includes(k))
+    fx(b, magic ? "spark" : gap(u, v) > 2 ? "arrow" : "slash", u, v, "", 8);
+  switch (k) {
+    case "急袭":
+      move(u, v, Math.max(0, gap(u, v) - 0.95));
+      strike(v, 0.65);
+      break;
+    case "侧闪":
+      move(u, { x: u.x < 4.5 ? 9 : 0, y: v.y }, 0.9);
+      enemySkillShield(b, u, u, 0.45 * u.atk, 30, k);
+      strike(v, 0.65);
+      break;
+    case "标记": expose(b, v, 0.12); break;
+    case "架盾": enemySkillShield(b, u, friends[0], 1.25 * u.atk, 60, k); break;
+    case "鼓舞":
+      for (const z of within(u, 3, friends)) z.horn = t + 60;
+      fx(b, "hymn", u, null, 3);
+      break;
+    case "授旗":
+      for (const z of within(u, 3, friends).slice(0, 3)) enemySkillShield(b, u, z, 0.65 * u.atk, 60, k);
+      break;
+    case "净泉":
+      clean(b, friends[0], 1);
+      enemySkillHeal(b, u, friends[0], 0.7 * u.atk);
+      break;
+    case "回春":
+      for (const z of friends.slice(0, 2)) enemySkillHeal(b, u, z, 0.8 * u.atk);
+      break;
+    case "盾推":
+      if (strike(v, 0.6) && alive(v) && !(v.immune > t)) move(v, u, -1);
+      break;
+    case "缓击": if (strike(v, 0.55)) slow(b, v, 0.3, 40); break;
+    case "追刃": strike(v, ratio(v) < 0.5 ? 1.05 : 0.65); break;
+    case "绊索": if (strike(v, 0.5)) control(b, v, "cc", 14); break;
+    case "拖钩":
+      fx(b, "pierce", v, u);
+      if (strike(v, 0.55)) cue.pull = dragEnemyTarget(b, v, u, 1.8);
+      break;
+    case "破甲": strike(v, 0.65, 0.5); break;
+    case "凿击": strike(v, guard(v) ? 1.15 : 0.7); break;
+    case "连射":
+      fx(b, "arrow", u, v, "", 6);
+      strike(v, 0.45);
+      strike(v, 0.45);
+      break;
+    case "回旋":
+      fx(b, "throw", u, v, "", 10);
+      b.jobs.push({ kind: "boomerang", u: u.id, at: t + 10, p: spot(v) });
+      strike(v, 0.45);
+      break;
+    case "冰锥":
+    case "灯咒":
+      if (strike(v, k === "冰锥" ? 0.65 : 0.6) && !(v.immune > t)) {
+        if (k === "冰锥") v.frail = t + 40;
+        else v.dark = t + 60;
+      }
+      break;
+    case "雷印": if (strike(v, 0.6)) expose(b, v, 0.1); break;
+    case "汲能": if (strike(v, 0.75)) enemySkillHeal(b, u, u, 0.6 * u.atk); break;
+    case "雷弧": {
+      const seen = new Set();
+      let from = u, z = v;
+      while (z && seen.size < 3 && alive(u)) {
+        seen.add(z);
+        fx(b, "bolt", from, z).jump = seen.size - 1;
+        strike(z, 0.5);
+        from = z;
+        z = near(from, visibleParty(b)).find((a) => !seen.has(a) && gap(a, from) <= 2.4);
+      }
+      break;
+    }
+    case "贯穿": {
+      const end = lineTo(u, v, Math.max(4, u.dist + 1));
+      fx(b, "pierce", u, end);
+      for (const z of visibleParty(b)) if (inline(u, end, z, 1.1)) strike(z, 0.65);
+      break;
+    }
+    case "震地":
+    case "旋斩":
+    case "碎石": {
+      const center = k === "碎石" ? v : u;
+      const r = k === "震地" ? 2 : k === "旋斩" ? 1.8 : 1.4;
+      fx(b, k === "旋斩" ? "whirl" : "roar", center, null, r);
+      for (const z of within(center, r, visibleParty(b))) {
+        if (strike(z, k === "旋斩" ? 0.75 : k === "震地" ? 0.6 : 0.55) && k === "震地")
+          slow(b, z, 0.25, 28);
+      }
+      break;
+    }
+    case "缠根":
+      fx(b, "poison", v, null, 1.25);
+      for (const z of within(v, 1.25, visibleParty(b)))
+        if (control(b, z, "cc", 12)) fx(b, "snare", z, null, "", 12);
+      break;
+    case "毒雾":
+    case "火油": {
+      const fire = k === "火油";
+      fx(b, fire ? "burn" : "poison", v, null, 1.6);
+      for (const z of within(v, 1.6, visibleParty(b)))
+        if (!(z.immune > t)) afflict(b, u, z, k, fire ? 0.2 : 0.18, fire ? "burn" : "poison");
+      break;
+    }
+  }
+  styleEffects(b, start, k, cue.rank);
+  if (alive(u) && u.giftRelay > t) playDuet(b, u, u.giftRelayBy);
+  return true;
+}
+
+
+// combat/bossMoves.js
+// 每位首领保留原有周期技能与场地机制，另有一项职业招式、一项地图招式。
+const bossArts = {
+  S1: ["回马枪", "瞄准成列的伙伴贯穿一线，造成80%物伤并减速。"],
+  S2: ["盾墙反震", "震退身边2格的伙伴，造成65%物伤，有盾时提升至95%。"],
+  S3: ["影缚钉", "在后排脚下落钉，造成70%物伤并禁锢0.8秒。"],
+  S4: ["引灯渡火", "在攻击最高者脚下点灯，造成75%法伤，命中时治疗最虚弱的友军。"],
+  S5: ["合围猎哨", "标记残血伙伴使其易伤，号令随从加速集火3秒。"],
+  B1: ["剪锋", "从两翼斜切人群，两道锋线各造成60%物伤。"],
+  B2: ["铁索围城", "将密集处2.6格内的伙伴拖向中心，造成65%物伤。"],
+  B3: ["日蚀光环", "距首领2至5格的伙伴受到95%法伤，贴身或远离可避开。"],
+};
+const regionArts = [
+  null,
+  ["疾风叶刃", "横扫最前排的一整行，造成70%物伤。"],
+  ["雾铃汲水", "水波覆盖人群，造成65%法伤，每命中一人回复攻击力35%的生命。"],
+  ["双生流沙", "近、远处先后塌陷，各造成55%物伤并减速。"],
+  ["霜脊冰棱", "朝最远处射出冰棱，造成70%法伤并降低攻速2秒。"],
+  ["磁轨弹射", "在相距最远的两人之间放电，造成75%法伤并向外推开。"],
+  ["腐花绽放", "向血量最低者播撒孢子，造成60%法伤，压低范围内治疗3秒。"],
+  ["碎晶回响", "纵横两道裂隙先后穿过人群，各造成50%物伤。"],
+  ["逆风眼", "将风眼外圈的伙伴拉向中心，造成65%法伤，内圈安全。"],
+  ["独幕聚光", "锁定落单者的位置，圈内伙伴均摊135%法伤。"],
+  ["星轨二重奏", "沿直线降下星尘，随后在终点引爆，各造成60%法伤。"],
+];
+const bossPassives = {
+  B1: ["冲阵铁衣", "破阵冲锋结束后获得最大生命1.5%的护盾，持续3秒。"],
+  B2: ["众志成城", "每名存活随从使首领减伤5%，最多15%。"],
+  B3: ["破晓", "首次降至半血时净化自身并永久提升20%攻速。"],
+};
+function bossSkills(map, code) {
+  return [bossArts[code], regionArts[map]];
+}
+
+// 地图招式先手，让近战首领有时间进入交锋距离。额外招式的计时不挤掉原技能。
+function scheduleArts(b, u, targets) {
+  const t = b.t;
+  u.artAt ??= u.spawn + 27;
+  if (t < u.artAt || u.stun > t || u.mute > t || u.recover > t ||
+      b.warnings.some((w) => w.id === u.id)) return;
+  const region = !u.nextRoleArt;
+  const name = (region ? regionArts[b.map] : bossArts[u.code])[0];
+  const front = targets[0], far = targets.at(-1), packed = crowd(u, targets, 1.6);
+  const fragile = by(targets, ratio)[0];
+  // 预警只存数值与坐标。方向、圆心、内圈均在起手时固定。
+  function area(z, r, power, effect, delay = 16, inner = 0) {
+    warn(b, u, name, z, r, 0, delay, spot(u), { art: true, power, effect, inner });
+  }
+  function line(a, z, width, power, effect, delay = 16) {
+    warn(b, u, name, z, 0, width, delay, spot(a), { art: true, power, effect });
+  }
+  if (region) {
+    switch (b.map) {
+      case 1: {
+        const y = by(targets, (v) => v.y)[0].y;
+        line({ x: 0, y }, { x: 9, y }, 1.3, 0.7, "blade");
+        break;
+      }
+      case 2: area(packed, 1.8, 0.65, "drain"); break;
+      case 3:
+        area(front, 1.35, 0.55, "sand");
+        if (far !== front) area(far, 1.35, 0.55, "sand", 27);
+        break;
+      case 4: line(u, lineTo(u, far, 14), 1.35, 0.7, "ice"); break;
+      case 5: {
+        const ends = by(targets, (v) => -gap(v, near(v, targets).at(-1)));
+        const a = ends[0], z = near(a, targets).at(-1);
+        if (a === z) area(a, 1.25, 0.75, "magnet");
+        else line(a, z, 1.25, 0.75, "magnet");
+        break;
+      }
+      case 6: area(fragile, 1.8, 0.6, "rot"); break;
+      case 7:
+        line({ x: packed.x, y: 0 }, { x: packed.x, y: 12 }, 1.2, 0.5, "blade");
+        line({ x: 0, y: packed.y }, { x: 9, y: packed.y }, 1.2, 0.5, "blade", 26);
+        break;
+      case 8: area(packed, 3.4, 0.65, "wind", 20, 1.15); break;
+      case 9: area(isolated(u, targets), 1.8, 1.35, "share", 20); break;
+      case 10:
+        line(u, far, 1.25, 0.6, "star");
+        area(far, 1.45, 0.6, "star", 27);
+        break;
+    }
+  } else {
+    switch (u.code) {
+      case "S1": line(u, lineTo(u, bestLine(u, targets), 10), 1.3, 0.8, "sand"); break;
+      case "S2":
+        if (gap(u, front) > 2) return;
+        area(u, 2, guard(u) ? 0.95 : 0.65, "bash");
+        break;
+      case "S3": area(by(targets, (v) => -v.y)[0], 1.25, 0.7, "pin"); break;
+      case "S4": area(by(targets, (v) => -v.atk)[0], 1.45, 0.75, "lamp"); break;
+      case "S5": area(fragile, 1.3, 0, "hunt"); break;
+      case "B1":
+        for (const x of [0, 9]) {
+          const a = { x, y: Math.max(0, packed.y - 3.5) };
+          line(a, lineTo(a, packed, 13), 1.3, 0.6, "blade", 20);
+        }
+        break;
+      case "B2": area(packed, 2.6, 0.65, "pull", 20); break;
+      case "B3": area(u, 5, 0.95, "star", 22, 2); break;
+    }
+  }
+  u.nextRoleArt = region;
+  u.artAt = t + enemyCooldown(b, 96);
+  remember(b, u.name + " · " + name);
+}
+
+function resolveArt(b, w, u, victims) {
+  const { effect, power, a, z } = w;
+  const magic = ["drain", "ice", "magnet", "rot", "wind", "share", "star", "lamp"].includes(effect);
+  const style = w.width ? (magic ? "bolt" : "blade")
+    : effect === "rot" ? "poison" : effect === "star" ? "meteor" : magic ? "mist" : "roar";
+  if (w.width) fx(b, style, a, z);
+  else if (w.inner) {
+    // 环形危险不向安全内圈填充伤害特效。
+    fx(b, "annulus", z, null, w.r, 12).inner = w.inner;
+    for (const v of victims) fx(b, "spark", u, v);
+  } else fx(b, style, z, null, w.r);
+  if (effect === "hunt") {
+    const hunted = by(victims, ratio)[0];
+    if (!hunted) return;
+    expose(b, hunted, 0.15);
+    for (const ally of live(b, true)) {
+      ally.hunt = hunted.id;
+      ally.huntEnd = ally.horn = b.t + 60;
+      ally.lock = 0;
+      fx(b, "hymn", ally);
+    }
+    return;
+  }
+  let lit = false;
+  for (const v of victims) {
+    const factor = effect === "share" ? power / victims.length : power;
+    if (!enemySkillHit(b, u, v, factor, magic)) continue;
+    if (effect === "drain") enemySkillHeal(b, u, u, u.atk * 0.35);
+    if (effect === "lamp" && !lit && alive(u)) {
+      enemySkillHeal(b, u, by(live(b, true), ratio)[0], u.atk);
+      lit = true;
+    }
+    if (!alive(v) || v.immune > b.t) continue;
+    if (effect === "sand") slow(b, v, 0.3, 35);
+    if (effect === "ice") v.frail = b.t + Math.ceil(40 * (v.resist || 1));
+    if (effect === "rot") v.rot = b.t + Math.ceil(60 * (v.resist || 1));
+    if (effect === "bash" || effect === "magnet") move(v, u, -1.15);
+    if (effect === "pin") control(b, v, "cc", 16);
+    if (effect === "pull" || effect === "wind") dragEnemyTarget(b, v, z, 1.55);
+  }
+}
+
+function updateBossPassive(b, u) {
+  if (u.code === "B2") {
+    u.reduction = Math.min(3, live(b, true).filter((a) => !a.boss).length) * 0.05;
+    if (u.reduction) u.auras.push("retinue");
+  }
+  if (u.code === "B3") {
+    if (!u.dawn && ratio(u) <= 0.5) {
+      u.dawn = true;
+      clean(b, u, impairments.length);
+      enemyLabel(b, u, bossPassives.B3[0], "support");
+      poseCue(b, u, u, bossPassives.B3[0], "support");
+      fx(b, "hymn", u, null, 1.5).rank = 3;
+    }
+    if (u.dawn) {
+      u.rate += 0.2;
+      u.auras.push("daybreak");
+    }
+  }
+}
+
+
 // combat/actions.js
 // 处理战场移动、目标选择和普通攻击。
+/** 向目标移动并限制在战场内。参数：u（单位）、p（目标位置）、d（移动距离）。返回：无。 */
 function move(u, p, d) {
   let z = lineTo(u, p, d);
   u.x = clamp(z.x, 0.35, 8.65);
   u.y = clamp(z.y, 0.4, 11.65);
   u.foot += Math.abs(d);
 }
+/** 按锁定状态和职业策略选敌。参数：b（战场）、u（行动单位）、enemies（敌人列表）。返回：攻击目标或null。 */
 function selectTarget(b, u, enemies) {
   let list = near(u, enemies);
   if (!list.length) return null;
   if (u.taunt > b.t && enemies.includes(fetchU(b, u.from)))
     return fetchU(b, u.from);
+  if (u.hexCompass > b.t) {
+    const far = list.filter((z) => gap(u, z) <= u.dist + 5 * u.hexCompassBy).at(-1);
+    u.target = (far || list[0]).id;
+    u.lock = 0;
+    return far || list[0];
+  }
   let job = u.job,
     old = fetchU(b, u.target);
   if (
@@ -1100,28 +2391,32 @@ function selectTarget(b, u, enemies) {
     (u.lock > b.t || ["F0", "F1", "W1"].includes(job))
   )
     return old;
-  let target = list[0];
+  let target = u.enemy ? enemyAim(b, u, list) : list[0];
   if (job === "S0")
-    target = by(list, (v) => (v.dist >= 3 ? 0 : 1000) + v.max)[0];
+    target = by(list, /* 计算远程优先评分。参数：v。返回：排序分值。 */ (v) => (v.dist >= 3 ? 0 : 1000) + v.max)[0];
   if (job === "R1") target = list.at(-1);
-  if (job === "M3") target = by(list, (v) => -v.max)[0];
-  if (job === "M2") target = by(list, (v) => -v.v)[0];
-  if (job === "K2") target = by(list, (v) => -v.atk)[0];
+  if (job === "M3") target = by(list, /* 计算最大生命降序。参数：v。返回：排序分值。 */ (v) => -v.max)[0];
+  if (job === "M2") target = by(list, /* 计算速度降序。参数：v。返回：排序分值。 */ (v) => -v.v)[0];
+  if (job === "K2") target = by(list, /* 计算攻击降序。参数：v。返回：排序分值。 */ (v) => -v.atk)[0];
   if (job === "S1") target = weakest(list);
-  if (job === "S3") target = by(list, (z) => z.y)[0];
-  if (u.code === "E14") target = by(list, ratio)[0];
+  if (job === "S3") target = by(list, /* 计算纵坐标。参数：z。返回：排序分值。 */ (z) => z.y)[0];
   if (["F3", "R2", "R3"].includes(job)) target = bestLine(u, list);
   if (job === "F2")
-    target = list.find((z) => ratio(z) > 0.5 && gap(u, z) < 3) || target;
+    target = list.find(/* 查找高生命目标。参数：z。返回：是否匹配。 */ (z) => ratio(z) > 0.5 && gap(u, z) < 3) || target;
   if (job === "S2")
-    target = by(list, (v) => (v.poison > b.t ? 10000 : 0) - v.max)[0];
-  if (["W2", "P3", "M0", "M1", "E08"].includes(job))
+    target = by(list, /* 计算中毒优先级。参数：v。返回：排序分值。 */ (v) => (v.poison > b.t ? 10000 : 0) - v.max)[0];
+  if (["W2", "P3", "M0", "M1"].includes(job))
     target = crowd(u, list, 1.6);
   if (job === "P2")
-    target = list.find((v) => b.warnings.some((w) => w.id === v.id)) || target;
+    target = list.find(
+      /* 查找正在预警的敌人。参数：v。返回：是否匹配。 */
+      (v) => b.warnings.some(
+        /* 检查目标预警。参数：w。返回：是否匹配。 */
+        (w) => w.id === v.id)) || target;
   if (["P0", "P1"].includes(job)) {
     let weak = by(
-      live(b, false).filter((z) => z.dist >= 3),
+      live(b, false).filter(/* 筛选远程敌人。参数：z。返回：是否匹配。 */ (z) => z.dist >= 3),
+      /* 计算最大生命。参数：v。返回：排序分值。 */
       (v) => v.max,
     )[0];
     if (weak) target = near(weak, list)[0];
@@ -1130,47 +2425,57 @@ function selectTarget(b, u, enemies) {
   u.target = target.id;
   return target;
 }
+/** 执行普通攻击及后续触发。参数：b（战场）、u（攻击者）、v（目标）。返回：无。 */
 function basic(b, u, v) {
   let ranged = u.dist >= 3,
-    magic = u.code === "E12" || (!u.enemy && "MHK".includes(u.base[0]));
+    magic = u.enemy ? TROOPS[u.code].magic : "MHK".includes(u.base[0]);
   const aim = v,
     split = passiveLevel(u, "R1");
   // A longbow remains blockable even when split shot is exchanged.
   if (u.job === "R1" || split) v = firstBlock(b, u, v);
   u.strike = b.t;
+  const swing = poseCue(b, u, v);
   u.atkAt = b.t + Math.round((u.cd * 20) / (1 + clamp(u.rate, -0.75, 1.5)));
-  fx(
-    b,
-    ranged ? (magic ? "spark" : "arrow") : "slash",
-    u,
-    v,
-    "",
-    ranged ? 6 : 4,
-  );
-  const mixed = passiveValue(u, "W3");
+  if (u.hexReverse > b.t) {
+    swing.kind = "support";
+    u.hexReverse = 0;
+    signTrail(b, "hexReverse", u, v);
+    heal(b, fetchU(b, u.hexReverseSource), v, u.atk * u.hexReverseBy);
+    return;
+  }
+  if (u.giftReach > b.t && gap(u, v) > u.dist) signTrail(b, "giftReach", u, v);
+  swing.weapon = magic ? "spark" : ranged ? "arrow" : "slash";
+  const mixed = passiveValue(u, "W3"),
+    strength = 1 - intensity(u, "hexBlunt", b.t);
+  const shot = !u.enemy && u.job.startsWith("R") && u.s !== 5;
+  const strike = (factor, magic) => hit(b, u, v, factor, magic, true, undefined, 0, undefined, shot);
   if (mixed) {
-    if (!hit(b, u, v, mixed / 200, false, true)) return;
-    hit(b, u, v, mixed / 200, true, true);
-  } else if (!hit(b, u, v, 1, magic, true)) return;
+    if (!strike(strength * mixed / 200, false)) return;
+    strike(strength * mixed / 200, true);
+  } else if (!strike(strength, magic)) return;
+  cueSound(b, basicImpact(u, magic));
+  basicSigns(b, u, v);
+  u.hits++;
+  if (alive(u)) formationAttack(b, u, v);
   if (u.enemy) {
-    cueSound(b, "hit");
+    if (alive(u)) troopStrike(b, u, v);
     return;
   }
   cueSound(b, attackCue(u));
-  u.hits++;
   if (u.ambush) {
-    hit(b, u, v, u.ambush);
+    skillHit(b, u, v, u.ambush, false, false);
     u.ambush = 0;
   }
   if ((knows(u, "F0") || passiveId(u) === "F0") && u.hits % 3 === 0) {
-    if (hit(b, u, v, boost(knows(u, "F0") || u.passiveLv || 1)))
+    poseCue(b, u, v, "F0", "physical");
+    if (skillHit(b, u, v, boost(knows(u, "F0") || u.passiveLv || 1), false, false))
       cueSound(b, "fx_F0");
-    fx(b, "cast", u, null, SK.F0.name);
+    fx(b, "cast", u, null, SK.F0.name).skillType = "physical";
   }
   afterAttack(b, u, v, aim);
   let alt = near(
     u,
-    live(b, true).filter((z) => z !== v),
+    live(b, true).filter(/* 筛选其余敌人。参数：z。返回：是否匹配。 */ (z) => z !== v),
   )[0];
   if (alt && u.tal === 95 && u.hits % 4 === 0) hit(b, u, alt, 1);
   if (alt && ranged && flags(b, 101) && u.hits % 5 === 0) hit(b, u, alt, 0.9);
@@ -1179,6 +2484,7 @@ function basic(b, u, v) {
 
 // combat/skills.js
 // 处理主动技能的起手、施放和延迟生效。
+/** 检查冷却与目标并开始施法。参数：b（战场）、u（施法者）、s（技能记录）。返回：是否成功起手。 */
 function startSkill(b, u, s) {
   let id = s.id,
     k = SK[id],
@@ -1193,38 +2499,44 @@ function startSkill(b, u, s) {
     v = near(u, within(u, data.radius, live(b, true)))[0];
   if (id === "H0" || id === "P0")
     v = f.find(
+      /* 查找需要治疗的目标。参数：z。返回：是否匹配。 */
       (z) =>
         ratio(z) < 0.85 ||
         (id === "P0" &&
-          live(b, true).filter((x) => x.target === z.id).length >= 2),
+          live(b, true).filter(/* 筛选正在攻击目标的敌人。参数：x。返回：是否匹配。 */ (x) => x.target === z.id).length >= 2),
     );
   if (id === "P1" || id === "H3")
     v = f.find(
+      /* 查找受伤目标。参数：z。返回：是否匹配。 */
       (z) =>
-        ratio(z) < 0.96 || live(b, true).some((x) => gap(z, x) < x.dist + 1.5),
+        ratio(z) < 0.96 || live(b, true).some(
+          /* 检查范围内威胁。参数：x。返回：是否匹配。 */
+          (x) => gap(z, x) < x.dist + 1.5),
     );
-  if (id === "H1") v = f.find((z) => ratio(z) < 0.96);
+  if (id === "H1") v = f.find(/* 查找受伤单位。参数：z。返回：是否匹配。 */ (z) => ratio(z) < 0.96);
   if (id === "H2" || id === "K1") v = e.length ? u : null;
   if (["M0", "M1", "M2", "R1"].includes(id))
     v = crowd(u, e, data?.radius || 1.5);
   if (id === "R3" || id === "F3") v = bestLine(u, e);
   if (id === "S1") v = weakest(e);
-  if (id === "S0") v = by(e, (x) => x.max)[0];
-  if (id === "S2") v = e.find((z) => !(z.poison > t)) || v;
-  if (id === "M3") v = by(e, (z) => -z.max)[0];
+  if (id === "S0") v = by(e, /* 计算最大生命。参数：x。返回：排序分值。 */ (x) => x.max)[0];
+  if (id === "S2") v = e.find(/* 查找未中毒单位。参数：z。返回：是否匹配。 */ (z) => !(z.poison > t)) || v;
+  if (id === "M3") v = by(e, /* 计算最大生命降序。参数：z。返回：排序分值。 */ (z) => -z.max)[0];
   if (!v) return false;
   let cd =
     Number(k.type.match(/[\d.]+/)[0]) *
     20 *
+    (1 - (b.formation?.effect.cooldown || 0) / 100) *
     (1 -
       Math.min(
         0.4,
-        0.1 * bonus(u, 4) + (flags(b, 104) && !u.hasCast ? 0.3 : 0),
+        racialRate(u, 4) + (flags(b, 104) && !u.hasCast ? 0.3 : 0),
       ));
   u.cds[id] = t + Math.round(cd);
   u.castAt = t + 12;
   u.casting = {
     id,
+    start: t,
     lv: s.lv,
     end: t + (id === "R1" ? 6 : 3),
     v: v.id,
@@ -1233,6 +2545,7 @@ function startSkill(b, u, s) {
   };
   return true;
 }
+/** 结算当前施法并安排后续效果。参数：b（战场）、u（施法者）。返回：无。 */
 function cast(b, u) {
   let { v: id, p, id: k, lv, cd } = u.casting,
     t = b.t,
@@ -1242,12 +2555,24 @@ function cast(b, u) {
     u.cds[k] = t + Math.floor(cd / 2);
     return;
   }
+  const duet = intensity(u, "giftRelay", t);
   u.recover = t + 4;
   u.echo = t + 80;
   u.strike = t;
   if (u.tal === 97 && !u.hasCast) u.cds[k] = Math.floor((u.cds[k] + t) / 2);
   u.hasCast = true;
-  fx(b, "cast", u, null, SK[k].name, 15);
+  const casts = (u.casts ??= {});
+  casts[k] = (casts[k] || 0) + 1;
+  countFormationCast(b, u);
+  const label = fx(b, "cast", u, null, SK[k].name, 15);
+  // 按技能本身分类，换职继承或范围技能落空时仍显示正确的类型。
+  if (["W3", "P2", "P3", "F3", "M0", "M1", "M2", "M3"].includes(k))
+    label.skillType = "magic";
+  else if (["W2", "P0", "P1", "H0", "H1", "H2", "H3", "K1", "K2"].includes(k))
+    label.skillType = "support";
+  else label.skillType = "physical";
+  const pose = poseCue(b, u, v, k, label.skillType);
+  const start = b.fx.length;
   remember(b, u.name + "施放" + SK[k].name);
   const d = SK[k].tuning ? tuning(u, k) : null,
     a = (d?.a || 0) / 100;
@@ -1256,27 +2581,41 @@ function cast(b, u) {
     E = near(u, live(b, true)),
     F = live(b, false),
     events = [];
+  /** 播放本次技能音效。参数：无。返回：无。 */
   const signal = () => cueSound(b, "fx_" + k);
+  /** 按技能系数造成伤害。参数：z（目标）、w（系数）、magic（是否魔法伤害）。返回：无。 */
   let doHit = (z, w, magic = false) => {
     if (!alive(z)) return;
+    if (k === "R2") {
+      pose.dx = z.x;
+      pose.dy = z.y;
+      pose.target = z.id;
+    }
     events.push({ target: z.id, w: w * m, magic });
     if (u.tal === 92 && !u.fullHit && ratio(z) === 1) hit(b, u, z, 0.8);
-    if (hit(b, u, z, w * m, magic, true, u.atk, 0)) signal();
-    fx(b, magic ? "spark" : gap(u, z) > 2 ? "arrow" : "slash", u, z, "", 6);
+    skillHit(b, u, z, w * m, magic, true, u.atk);
+    // 范围技能使用自己的落点或轨迹，避免对每个目标再画一束普通飞弹。
+    if (["S0", "S1", "F1", "F2", "R0", "R2", "M3"].includes(k))
+      fx(b, magic ? "spark" : k[0] === "R" ? "arrow" : "slash", u, z, "", 7);
   };
+  /** 按技能系数恢复生命。参数：z（目标）、w（系数）。返回：无。 */
   let doHeal = (z, w) => {
+    if (u !== z) fx(b, "grace", u, z, "", 10);
     events.push({ target: z.id, w: w * m, kind: "heal" });
-    if (heal(b, u, z, w * m * u.atk)) signal();
+    if (heal(b, u, z, w * m * u.atk, true, k)) signal();
   };
+  /** 按技能系数施加护盾。参数：z（目标）、w（系数）、d（持续步数）。返回：无。 */
   let doShield = (z, w, d) => {
+    if (u !== z) fx(b, "oath", u, z, "", 10);
     events.push({ target: z.id, w: w * m, kind: "shield", d });
     if (shield(b, u, z, w * m * u.atk, d, k)) signal();
   };
+  /** 登记延迟技能效果。参数：kind（任务类型）、dt（延迟步数）、rest（附加字段）。返回：入队后的任务数。 */
   let job = (kind, dt, rest) =>
     b.jobs.push({
       kind,
       skill: k,
-
+      rank: pose.rank,
       at: t + dt,
       u: u.id,
       v: id,
@@ -1287,9 +2626,11 @@ function cast(b, u) {
   signal();
   switch (k) {
     case "W0": {
+      fx(b, "bladeFan", u, v, 1.64, 9);
       let dir = Math.atan2(v.y - u.y, v.x - u.x);
       for (let z of within(u, 1.64, E)
         .filter(
+          /* 筛选方向范围内的单位。参数：x。返回：是否匹配。 */
           (x) => Math.cos(Math.atan2(x.y - u.y, x.x - u.x) - dir) >= 0.4999,
         )
         .slice(0, 3))
@@ -1307,7 +2648,7 @@ function cast(b, u) {
       job("more", 3, { w: 0.95 * m });
       break;
     case "M0":
-      fx(b, "ring", p);
+      fx(b, "starfall", p, null, 1.5, 12);
       for (const z of within(p, 1.5, E).slice(0, 4)) doHit(z, 1.6, true);
       break;
     case "H0":
@@ -1328,7 +2669,8 @@ function cast(b, u) {
       break;
     case "W3": {
       const elem = battlePick(b, ["火焰剑", "冰冻剑", "闪电剑"]);
-      fx(b, "cast", v, null, elem, 18);
+      fx(b, "bladeFan", u, v, 1.65, 11).element = elem;
+      fx(b, "cast", v, null, elem, 18).skillType = "magic";
       doHit(v, a, true);
       if (elem === "火焰剑") afflict(b, u, v, k, (d.burn * m) / 100, "burn");
       if (elem === "冰冻剑") {
@@ -1338,7 +2680,7 @@ function cast(b, u) {
       if (elem === "闪电剑") {
         let last = v;
         for (let z of near(v, within(v, 4, E))
-          .filter((z) => z !== v)
+          .filter(/* 筛选其他目标。参数：z。返回：是否匹配。 */ (z) => z !== v)
           .slice(0, d.n)) {
           fx(b, "bolt", last, z);
           doHit(z, 0.7 * a, true);
@@ -1351,7 +2693,7 @@ function cast(b, u) {
     case "P1": {
       doShield(u, a, d.secs * 20);
       const pal = by(
-        F.filter((z) => z !== u),
+        F.filter(/* 筛选其他友军。参数：z。返回：是否匹配。 */ (z) => z !== u),
         ratio,
       )[0];
       if (pal) doShield(pal, a, d.secs * 20);
@@ -1368,7 +2710,8 @@ function cast(b, u) {
           doHit(z, a, true);
       if (!dark) {
         const ally = by(
-          F.filter((z) => z !== u && z.hp < z.max),
+          F.filter(/* 筛选受伤友军。参数：z。返回：是否匹配。 */ (z) => z !== u && z.hp < z.max),
+          /* 计算当前生命。参数：z。返回：排序分值。 */
           (z) => z.hp,
         )[0];
         if (ally) doHeal(ally, d.heal / 100);
@@ -1416,12 +2759,12 @@ function cast(b, u) {
       if (alive(v) && !v.boss && !v.big && !(v.immune > t)) {
         const from = spot(v);
         move(v, u, -d.reach);
-        fx(b, "throw", from, v, "", 12);
+        fx(b, "toss", from, v, "", 10);
         v.airborne = t + 10;
       }
       break;
     case "F3":
-      sweepRay(b, u, lineTo(u, v, d.reach), d.width, (z) => doHit(z, a, true));
+      sweepRay(b, u, lineTo(u, v, d.reach), d.width, /* 施加魔法伤害。参数：z。返回：无。 */ (z) => doHit(z, a, true));
       break;
     case "R1":
     case "M1":
@@ -1450,7 +2793,7 @@ function cast(b, u) {
       break;
     case "R3": {
       const end = lineTo(u, v, 16);
-      sweepRay(b, u, end, 1, (z) => doHit(z, a), "pierce");
+      sweepRay(b, u, end, 1, /* 施加物理伤害。参数：z。返回：无。 */ (z) => doHit(z, a), "pierce");
       for (let i = 1; i < d.shots; i++) job("long", 3 * i, { end, w: a * m });
       break;
     }
@@ -1458,8 +2801,14 @@ function cast(b, u) {
       const harm = rnd(b, "r") < 0.5,
         target = harm ? v : battlePick(b, F);
       if (harm) doHit(v, a, true);
-      else doHeal(target, a);
-      enchant(b, target, (d.effect * amp) / 100, d.secs, harm);
+      else {
+        pose.kind = label.skillType = "support";
+        pose.dx = target.x;
+        pose.dy = target.y;
+        pose.target = target.id;
+        doHeal(target, a);
+      }
+      enchant(b, target, (d.effect * amp) / 100, d.secs, harm, u);
       break;
     }
     case "H1":
@@ -1483,6 +2832,7 @@ function cast(b, u) {
     case "H3":
       for (let z of by(
         F,
+        /* 计算治疗优先级。参数：x。返回：排序分值。 */
         (x) => ratio(x) - (x.dist < 3 ? 0.45 : 0) - (x.hp < x.max ? 1 : 0),
       ).slice(0, 2))
         doShield(z, a, d.secs * 20);
@@ -1490,24 +2840,37 @@ function cast(b, u) {
     case "K1":
     case "K2":
       for (let z of randomTargets(b, k === "K1" ? F : E, 3))
-        enchant(b, z, a * amp, d.secs, k === "K2");
+        enchant(b, z, a * amp, d.secs, k === "K2", u);
       break;
   }
 
+  styleEffects(b, start, k, pose.rank);
+  if (["W2", "K2", "S3"].includes(k)) cueSound(b, "impact_curse");
+  else if (label.skillType === "support") cueSound(b, "impact_ward");
+  if (duet) playDuet(b, u, duet);
   if (!events.length) return;
+  const form = b.formation?.effect;
+  if (form?.repeat)
+    job("repeat", 20 * form.delay, { events, power: u.atk * form.repeat / 100 });
   for (let monkey of F.filter(
+    /* 筛选可触发天赋的友军。参数：z。返回：是否匹配。 */
     (z) => z !== u && bonus(z, 5) && !(z.mimic > t),
   )) {
-    let valid = events.filter((e) => alive(fetchU(b, e.target))).slice(0, 3);
+    let valid = events.filter(
+      /* 筛选来源仍存活的任务。参数：e。返回：是否匹配。 */
+      (e) => alive(fetchU(b, e.target))).slice(0, 3);
     if (!valid.length) continue;
     monkey.mimic = t + 160;
-    fx(b, "cast", monkey, null, "模仿");
+    const kind = valid[0].kind ? "support" : valid[0].magic ? "magic" : "physical";
+    fx(b, "cast", monkey, null, "模仿").skillType = kind;
+    poseCue(b, monkey, fetchU(b, valid[0].target), "模仿", kind);
     b.jobs.push({
       kind: "repeat",
       skill: k,
+      rank: 1,
       at: t + 1,
       u: monkey.id,
-      power: monkey.atk * 0.4 * bonus(monkey, 5),
+      power: monkey.atk * racialRate(monkey, 5),
       events: valid,
     });
   }
@@ -1515,15 +2878,16 @@ function cast(b, u) {
     u.twice = true;
     job("repeat", 12, { events, power: u.atk * 0.6 });
   }
-  if (events.some((e) => !e.kind)) {
+  if (events.some(/* 检查匹配效果。参数：e。返回：是否匹配。 */ (e) => !e.kind)) {
     if (flags(b, 119) && !u.fullHit)
       job("repeat", 1, {
-        events: events.filter((e) => !e.kind),
+        events: events.filter(/* 筛选匹配效果。参数：e。返回：是否匹配。 */ (e) => !e.kind),
         power: u.atk * 0.4,
       });
     u.fullHit = true;
   }
 }
+/** 执行到期的技能任务。参数：b（战场）。返回：无。 */
 function pending(b) {
   const t = b.t,
     all = b.jobs;
@@ -1536,17 +2900,35 @@ function pending(b) {
       b.jobs.push(j);
       continue;
     }
+    const first = b.fx.length;
+    /** 处理延迟效果的命中反馈。参数：applied（是否生效）。返回：无。 */
     const impact = (applied) => {
       if (applied && j.skill) cueSound(b, "fx_" + j.skill);
     };
+    if (j.kind === "boomerang") {
+      if (alive(u)) {
+        fx(b, "throw", j.p, u, "", 10).skill = "回旋";
+        for (const target of visibleParty(b))
+          if (inline(j.p, u, target, 1)) enemySkillHit(b, u, target, 0.45, false);
+      }
+      continue;
+    }
+    if (j.kind === "afterimage") {
+      const target = alive(v) ? v : giftTarget(b, u, j.p);
+      signHit(b, u, target, j.power, j.w, "giftEcho");
+      continue;
+    }
     if (j.kind === "repeat")
       for (let e of j.events) {
         let z = fetchU(b, e.target);
         if (!alive(z)) continue;
-        if (e.kind === "heal") impact(heal(b, u, z, e.w * j.power));
-        else if (e.kind === "shield")
-          impact(shield(b, u, z, e.w * j.power, e.d, "回声"));
-        else impact(hit(b, u, z, e.w, e.magic, false, j.power));
+        if (!e.kind) fx(b, e.magic ? "spark" : gap(u, z) > 2 ? "arrow" : "slash", u, z, "", 6);
+        if (e.kind === "heal" || e.kind === "shield") {
+          const applied = e.kind === "heal" ? heal(b, u, z, e.w * j.power)
+            : shield(b, u, z, e.w * j.power, e.d, "回声");
+          if (applied) cueSound(b, "impact_ward");
+          impact(applied);
+        } else impact(skillHit(b, u, z, e.w, e.magic, false, j.power, e.pierce));
       }
     if (j.kind === "rapid" && alive(u)) {
       const targets = within(u, +SK.R2.range, live(b, true));
@@ -1554,57 +2936,77 @@ function pending(b) {
       else continue;
     }
     if (["rapid", "more"].includes(j.kind) && alive(v) && alive(u)) {
-      impact(hit(b, u, v, j.w, false, true, j.power));
+      poseCue(b, u, v, j.skill, "follow");
+      impact(skillHit(b, u, v, j.w, false, true, j.power));
       fx(
         b,
-        j.kind === "rapid" || gap(u, v) > 2 ? "arrow" : "slash",
+        j.skill === "R0" || j.kind === "rapid" || gap(u, v) > 2 ? "arrow" : "slash",
         u,
         v,
         "",
         6,
       );
     }
-    if (j.kind === "long" && alive(u))
+    if (j.kind === "long" && alive(u)) {
+      poseCue(b, u, j.end, j.skill, "follow");
       sweepRay(
         b,
         u,
         j.end,
         1,
-        (z) => impact(hit(b, u, z, j.w, false, true, j.power)),
+        /* 结算射线命中。参数：z。返回：无。 */
+        (z) => impact(skillHit(b, u, z, j.w, false, true, j.power)),
         "pierce",
       );
+    }
     if (j.kind === "rain") {
       fx(b, "meteor", j.p, null, j.r, 16);
-      for (const z of within(j.p, j.r, live(b, true))) {
-        impact(hit(b, u, z, j.w, true, true, j.power));
+      const targets = within(j.p, j.r, live(b, true));
+      // 3.3 的陨石和灼烧分开排队，burn 是布尔标记或缺省，不能当作新版本的伤害系数。
+      if (!Number.isFinite(j.burn)) {
+        for (const z of targets.slice(0, 5)) {
+          if (j.burn) hit(b, u, z, j.w, true, false, j.power, 0, "dot");
+          else impact(skillHit(b, u, z, j.w, true, true, j.power));
+        }
+        continue;
+      }
+      for (const z of targets) {
+        impact(skillHit(b, u, z, j.w, true, true, j.power));
         afflict(b, u, z, "M1A", j.burn, "burn");
       }
     }
-    if (j.kind === "prayer" && alive(v)) heal(b, u, v, j.power * j.w);
+    if (j.kind === "prayer" && alive(v)) heal(b, u, v, j.power * j.w, true, j.skill);
     if (j.kind === "dot" && alive(v)) {
-      hit(b, u, v, j.w, true, false, j.power);
+      hit(b, u, v, j.w, true, false, j.power, 0, "dot");
       fx(b, j.element, v, null, "", 9);
       if (--j.left > 0) {
         j.at += 20;
         b.jobs.push(j);
       }
     }
+    if (j.skill) styleEffects(b, first, j.skill, j.rank || 1);
   }
 }
 
 
 // combat/clock.js
 // 按时间步推进波次、状态和单位行动，判定战斗结果。
+/** 推进一个战斗时间步并检查胜负。参数：b（战场）。返回：当前战果，未结束时为空值。 */
 function step(b) {
   if (b.result) return b.result;
   let t = ++b.t;
   b.audio = [];
   if (t === 1)
     for (const u of live(b, false)) {
-      if (knows(u, "K0") || passiveId(u) === "K0") cueSound(b, "fx_K0");
+      if (knows(u, "K0") || passiveId(u) === "K0") {
+        cueSound(b, "fx_K0");
+        cueSound(b, "impact_ward");
+        poseCue(b, u, u, "K0", "support");
+        fx(b, "hymn", u, null, 2.5, 18);
+      }
       if (passiveLevel(u, "S3")) u.flank = true;
     }
-  b.fx = b.fx.filter((z) => t - z.t < z.len);
+  b.fx = b.fx.filter(/* 筛选未过期特效。参数：z。返回：是否匹配。 */ (z) => t - z.t < z.len);
   for (let u of b.units)
     if (u.revive === t) {
       u.hp = Math.round(u.back * u.max);
@@ -1614,6 +3016,7 @@ function step(b) {
       u.cc = 0;
       u.sh = [];
       fx(b, "heal", u, null, "归队");
+      recordMoment(b, "revive", u, u, { hp: u.hp });
     }
   if (
     b.wave < b.waves.length &&
@@ -1621,11 +3024,14 @@ function step(b) {
   )
     spawn(b);
   for (let u of b.units) if (alive(u)) update(b, u);
+  pulseFormation(b, false);
+  pulseFormation(b, true);
+  for (let u of b.units) if (alive(u)) tickEnchantments(b, u);
   pending(b);
   b.processing = null;
   hazards(b);
   if (flags(b, 105) && t % 120 === 0) {
-    let u = by(live(b, false), (a) => -a.atk)[0];
+    let u = by(live(b, false), /* 计算攻击降序。参数：a。返回：排序分值。 */ (a) => -a.atk)[0];
     if (u)
       for (let z of near(u, live(b, true)).slice(0, 2)) hit(b, u, z, 1, true);
   }
@@ -1637,12 +3043,12 @@ function step(b) {
       if (t >= u.casting.end) cast(b, u);
       continue;
     }
-    if (u.recover > t || b.warnings.some((w) => w.id === u.id)) continue;
-    let e = live(b, !u.enemy).filter((z) => !u.enemy || !(z.stealth > t));
+    if (u.recover > t || b.warnings.some(/* 检查当前单位预警。参数：w。返回：是否匹配。 */ (w) => w.id === u.id)) continue;
+    let e = live(b, !u.enemy).filter(/* 筛选可见对手。参数：z。返回：是否匹配。 */ (z) => !u.enemy || !(z.stealth > t));
     if (!e.length) continue;
     let v = fetchU(b, u.target);
     if (u.flank && !(u.cc > t)) {
-      let rear = by(e, (z) => z.y)[0],
+      let rear = by(e, /* 计算纵坐标。参数：z。返回：排序分值。 */ (z) => z.y)[0],
         edge = u.x > 4.5 ? 8.35 : 0.65;
       if (!u.rounded && Math.abs(u.x - edge) < 0.45) u.rounded = true;
       let waypoint = u.rounded
@@ -1650,33 +3056,39 @@ function step(b) {
         : { x: edge, y: Math.max(rear.y, u.y - 3) };
       if (gap(u, rear) > 1.2 && t < 55) {
         u.moving = true;
+        const before = spot(u);
         move(
           u,
           waypoint,
           Math.min(gap(u, waypoint), (u.v * passiveValue(u, "S3")) / 20),
         );
+        if (u.giftComet > t) cometStep(b, u, gap(u, before));
         u.target = rear.id;
         if (!(t % 3)) fx(b, "mist", u, null, "", 7);
         continue;
       }
       u.flank = false;
     }
-    if (!e.includes(v) || t % 5 === 0) v = selectTarget(b, u, e);
+    if (!e.includes(v) || t % 5 === 0 || u.hexCompass > t) v = selectTarget(b, u, e);
     if (!v) continue;
+    if (u.enemy && tryTrick(b, u, v)) continue;
     if (
       !u.enemy &&
       !(u.mute > t) &&
       u.castAt <= t &&
       [...u.skills]
         .sort(
+          /* 按技能施放优先级比较。参数：a、b。返回：排序差值。 */
           (a, b) =>
             Number(/^([HP]|W2)/.test(b.id)) - Number(/^([HP]|W2)/.test(a.id)),
         )
-        .some((s) => startSkill(b, u, s))
+        .some(/* 检查成功起手的技能。参数：s。返回：是否匹配。 */ (s) => startSkill(b, u, s))
     )
       continue;
     let d = gap(u, v);
-    if (d <= u.dist + 0.01 && t >= u.atkAt) {
+    // 长臂只延伸普攻，保留原始职业的远近判定及技能半径。
+    const reach = u.dist + 5 * intensity(u, "giftReach", t);
+    if (d <= reach + 0.01 && t >= u.atkAt) {
       basic(b, u, v);
       continue;
     }
@@ -1685,14 +3097,15 @@ function step(b) {
       y = u.y,
       close = near(u, e)[0],
       k = u.job;
-    if (
+    if (u.enemy) steerEnemy(b, u, v, close, reach);
+    else if (
       ["R0", "R2", "R3", "M1", "R1", "M3"].includes(k) &&
       gap(u, close) < (k === "R2" ? 2 : 1.65)
     )
       move(u, close, -u.v / 20);
-    else if (d > u.dist) {
+    else if (d > reach) {
       if (k === "K0" || k === "K1" || k === "K2" || k[0] === "H") {
-        let friends = live(b, false).filter((z) => u !== z),
+        let friends = live(b, false).filter(/* 筛选其他单位。参数：z。返回：是否匹配。 */ (z) => u !== z),
           z =
             k === "H1" || k === "H3"
               ? by(friends, ratio)[0]
@@ -1701,9 +3114,10 @@ function step(b) {
       }
       if ((k === "S0" || k === "S1") && d > 3.1 && u.y > 6)
         v = { x: u.x > 4.5 ? 8.35 : 0.65, y: v.y };
-      move(u, v, Math.min(u.v / 20, d - u.dist + 0.01));
+      move(u, v, Math.min(u.v / 20, d - reach + 0.01));
     }
     u.moving = Math.abs(u.x - x) + Math.abs(u.y - y) > 0.002;
+    if (u.giftComet > t) cometStep(b, u, Math.hypot(u.x - x, u.y - y));
     if (u.foot >= 2 && !(u.rest > t)) {
       u.foot = 0;
       u.stride = t + 100;
@@ -1726,8 +3140,8 @@ function step(b) {
       }
     }
   if (
-    !b.units.some((u) => u.enemy && alive(u)) &&
-    !b.warnings.some((w) => w.code === "E15")
+    !b.units.some(/* 检查存活敌人。参数：u。返回：是否匹配。 */ (u) => u.enemy && alive(u)) &&
+    !b.warnings.some(/* 检查指定增援预警。参数：w。返回：是否匹配。 */ (w) => w.code === "E15")
   ) {
     if (b.wave === b.waves.length) b.result = "win";
     else if (!b.empty) {
@@ -1738,7 +3152,7 @@ function step(b) {
   if (
     !b.result &&
     (t >= b.limit ||
-      (!live(b, false).length && !b.units.some((u) => u.revive > t)))
+      (!live(b, false).length && !b.units.some(/* 检查等待复活的单位。参数：u。返回：是否匹配。 */ (u) => u.revive > t)))
   )
     b.result = "fail";
   return b.result;

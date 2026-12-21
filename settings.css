@@ -1,0 +1,315 @@
+/* 冒险设置。四行控件按绘本底图的分隔线定位。 */
+@font-face {
+  font-family: TailBrush;
+  src: url(fonts/TailBrush.woff2) format("woff2");
+  font-display: swap;
+}
+#game .settingsFolio { font-family: TailBrush, InnSign, KaiTi, serif; }
+#game .settingsFolio header {
+  left: 1%;
+  width: 14%;
+  height: 8%;
+}
+#game .settingsFolio header .arc svg {
+  display: block;
+  width: 9cqw;
+  height: 8cqw;
+  stroke-width: 4;
+}
+.settingsMore, .soundMaster {
+  position: absolute;
+  top: 1%;
+  height: 6.1%;
+  min-height: 0;
+  color: #fff9dd;
+  font-size: 4.9cqw;
+  isolation: isolate;
+}
+.settingsMore { right: 2%; width: 18%; }
+.soundMaster { right: 21%; width: 11.5%; }
+.settingsMore::before, .soundMaster::before, #game .settingsFolio header .arc::before {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 4% 0;
+  z-index: -1;
+  background: url(assets/brush.webp) 3.3% 93.4% / 333.33% 600% no-repeat;
+  filter: drop-shadow(0 0.3cqw 0.35cqw #54290070);
+  border-radius: 0;
+}
+#game .settingsFolio header .arc { color: #fffade; }
+#game .settingsFolio header .arc::before { inset: 13% 0; }
+.soundMaster[aria-pressed=false]::after {
+  content: "";
+  position: absolute;
+  width: 7cqw;
+  height: 0.8cqw;
+  rotate: -45deg;
+  background: #fff5cf;
+  box-shadow: 0 0 0 0.38cqw #046148;
+}
+.settingsFolio .settingRow {
+  position: absolute;
+  left: 22.5%;
+  width: 69%;
+  height: 8%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 6.25cqw;
+  line-height: 1;
+  white-space: nowrap;
+  color: #48220f;
+  cursor: pointer;
+}
+.settingRow > span:first-child {
+  -webkit-text-stroke: 0.035em;
+  text-shadow: 0 0.26cqw #fffbda;
+}
+.musicRow { top: 26.95%; }
+.effectsRow { top: 35%; }
+.reducedRow { top: 43.35%; }
+.shakeRow { top: 51.55%; }
+.volumeRail {
+  position: relative;
+  height: 100%;
+  width: 42cqw;
+  display: flex;
+  align-items: center;
+}
+.volumeTrack, .paperSwitch {
+  background: #ddd0b8 url(art/paper.webp) center / 155% auto;
+  background-blend-mode: multiply;
+  box-shadow: inset 0 0.34cqw 0.8cqw #65350cc4, 0 0.3cqw #fffdf0;
+  outline: 0.28cqw solid #9f784a;
+  border-radius: 8cqw;
+}
+.volumeTrack {
+  position: relative;
+  width: 100%;
+  height: 3.1cqw;
+}
+.volumeTrack::before {
+  content: "";
+  display: block;
+  height: 100%;
+  width: var(--level);
+  border-radius: inherit;
+  background: repeating-linear-gradient(-40deg, #fff1 0 1px, transparent 1px 4px), #10734a;
+  background-blend-mode: multiply;
+  outline: 1px dashed #fffcbc80;
+  outline-offset: -0.4cqw;
+}
+.volumeKnob {
+  position: absolute;
+  left: var(--level);
+  translate: -50% 0;
+  width: 9.5cqw;
+  height: 10.5cqw;
+  background: url(assets/settingBell.svg) center / contain no-repeat;
+  filter: drop-shadow(0.2cqw 0.45cqw 0.35cqw #71320896);
+}
+.effectsRow .volumeKnob { background-image: url(assets/settingStick.svg); }
+.volumeRail input {
+  position: absolute;
+  left: -4cqw;
+  width: calc(100% + 8cqw);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.volumeRail input::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 8cqw;
+  height: 8cqw;
+}
+.volumeRail input::-moz-range-thumb { width: 8cqw; height: 8cqw; border: none; }
+.volumeRail:focus-within .volumeKnob { scale: 1.08; }
+.volumeRail:has(:focus-visible) .volumeTrack { outline: 0.7cqw solid #dc8207; }
+.paperSwitch {
+  margin-right: 7cqw;
+  position: relative;
+  width: 23cqw;
+  height: 8.8cqw;
+  background-color: #bcb5a9;
+  border: 0.3cqw solid #bba681;
+  outline: 0.65cqw solid #fffbec;
+  box-shadow: inset 0 0.55cqw 1.4cqw #51250080, 0 0 0 0.95cqw #c39955, 0 0.8cqw 1.5cqw #86460f59;
+}
+.paperSwitch::after {
+  content: "";
+  position: absolute;
+  top: 2%;
+  left: 2%;
+  height: 96%;
+  aspect-ratio: 1;
+  border-radius: 47% 55% 48% 54%;
+  background: #fff6db url(art/paper.webp) center / 185% auto;
+  border: 0.36cqw solid #fffadd;
+  box-shadow: 0.35cqw 0.65cqw 1cqw #5a2f0f94;
+  transition: left 0.14s;
+}
+.paperSwitch::before {
+  content: "";
+  position: absolute;
+  right: 17%;
+  top: 18%;
+  width: 5.2cqw;
+  height: 5.2cqw;
+  background: #5d5046;
+  clip-path: polygon(0 16%, 16% 0, 50% 34%, 85% 0, 100% 15%, 66% 50%, 100% 85%, 84% 100%, 50% 66%, 16% 100%, 0 84%, 34% 50%);
+}
+[aria-checked=true] .paperSwitch { background-color: #368129; border-color: #74a529; }
+[aria-checked=true] .paperSwitch::before {
+  right: auto;
+  left: 16%;
+  top: 17%;
+  width: 6.5cqw;
+  background: #fffceb;
+  clip-path: polygon(0 48%, 16% 28%, 38% 55%, 84% 0, 100% 19%, 40% 100%);
+}
+[aria-checked=true] .paperSwitch::after { left: 60%; }
+#game .timeTitle {
+  position: absolute;
+  top: 61.9%;
+  width: 100%;
+  height: 5.8%;
+  font-size: 7.25cqw;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  color: #005339;
+  text-shadow: 0 0.3cqw #fff8d1;
+}
+.timeCards {
+  position: absolute;
+  inset: 68% 7% 12.4%;
+  display: flex;
+  gap: 4%;
+}
+.timeCard {
+  position: relative;
+  display: block;
+  width: 48%;
+  padding: 0.72cqw;
+  border-radius: 11% 8% 9% 7% / 10% 15% 10% 14%;
+  color: #51230e;
+  font-size: 6.5cqw;
+  background: #fff3d9 url(art/paper.webp) center / 145% auto;
+  box-shadow: 0 0.6cqw 1.3cqw #6c360952, 0 0 0 0.34cqw #d2a55c;
+  rotate: -1deg;
+}
+.nightCard { rotate: 1deg; }
+.timeCard[aria-pressed=true] {
+  box-shadow: 0 0 0 0.47cqw #fff8ac, 0 0 0 1.16cqw #ffad11, 0 0.6cqw 2.6cqw 1.2cqw #ffac32bc;
+}
+.innPreview {
+  position: relative;
+  display: block;
+  height: 75%;
+  border-radius: 9% 8% 5% 8% / 12% 13% 7% 8%;
+  overflow: hidden;
+}
+.innPreview .innScene { width: 111%; height: 254%; left: -2%; }
+.timeCaption {
+  height: 25%;
+  display: grid;
+  place-items: center;
+  letter-spacing: 0.1em;
+}
+.timeCard > i {
+  display: none;
+  position: absolute;
+  bottom: 1%;
+  right: 0;
+  color: #ff8500;
+  font-size: 8cqw;
+  filter: drop-shadow(0.35cqw 0.45cqw 0 white) drop-shadow(-0.35cqw -0.32cqw 0 white) drop-shadow(0 0.35cqw 0.45cqw #97501c7d);
+}
+.timeCard[aria-pressed=true] > i { display: flex; }
+.timeCard .svg { stroke-width: 4.8; }
+#game .settingsFolio .settingsDone {
+  position: absolute;
+  top: 89.7%;
+  left: 28%;
+  width: 44%;
+  min-width: 0;
+  padding: 0;
+  height: 9%;
+  min-height: 0;
+  margin: 0;
+  font-size: 13.2cqw;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  rotate: -2deg;
+  color: #fffbdf;
+}
+#game .settingsDone::before { inset: -6% -3%; }
+.settingsDone::after, .timeTitle::after {
+  content: "";
+  position: absolute;
+  inset: 21% -18%;
+  background: url(assets/settingRays.svg) center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.timeTitle::after { inset: 17% 19%; }
+
+/* 只给旅店原画打光。按钮、悬赏画像和轮廓仍在同一组坐标上。 */
+.innPainting, .innScene, .moonlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.innScene, .fairRoof { isolation: isolate; }
+.moonlight {
+  background:
+    radial-gradient(ellipse 13% 8% at 42% 15%, #fff0bf, transparent 95%),
+    radial-gradient(ellipse 22% 5.5% at 44.5% 22.5%, #fff5da 44%, #ffebc3cf 60%, transparent 93%),
+    radial-gradient(ellipse 23% 15% at 44% 32%, #ffedbd 10%, transparent 95%),
+    radial-gradient(ellipse 17% 13% at 16% 25%, #ffe4a0 5%, transparent 100%),
+    radial-gradient(ellipse 19% 7% at 83% 35%, #ffe4b6, transparent),
+    radial-gradient(ellipse 60% 21% at 48% 57%, #ffd5a4, transparent 96%),
+    radial-gradient(ellipse 50% 14% at 45% 81%, #ffdcab, transparent),
+    linear-gradient(#20347a, #6661a5 33%, #615c9b 67%, #48588d);
+  mix-blend-mode: multiply;
+}
+.moonlight.nightFair {
+  background:
+    radial-gradient(ellipse 30% 23% at 24% 54%, #fff3cc, transparent),
+    radial-gradient(ellipse 28% 21% at 79% 51%, #ffe6a8, transparent),
+    radial-gradient(ellipse 54% 11% at 48% 76%, #ffd9a0, transparent),
+    radial-gradient(ellipse 25% 9% at 44% 91%, #ffe7a1, transparent),
+    #555389;
+}
+.atNight .backArt:has(+ .moonlight) { filter: saturate(1.18); }
+.atNight .crescent {
+  position: absolute;
+  width: 6.7%;
+  aspect-ratio: 1;
+  left: 83%;
+  top: 9%;
+  filter: drop-shadow(0 0 0.8cqw #ffdd96);
+}
+.crescent::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #fff5c4;
+  mask-image: radial-gradient(circle at 28% 26%, transparent 51%, black 54%);
+}
+.home:has(.atNight) .air i {
+  width: 0.83cqw;
+  height: 0.83cqw;
+  background: #fffcbb;
+  border-radius: 50%;
+  box-shadow: 0 0 1.5cqw 0.55cqw #fabb4b;
+}
+body:has(#view.home .atNight) #valley { filter: brightness(0.52) saturate(0.82) hue-rotate(40deg); }

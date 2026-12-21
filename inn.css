@@ -1,0 +1,292 @@
+/* 底图、关节、灯光共用原画坐标，保持上层入口和昼夜效果不动。 */
+.innMotion, .innMotion > canvas, .innJoint canvas, .innTalk {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.atNight .innMotion:has(+ .moonlight) { filter: saturate(1.18); }
+.innJoint, .innMotion > i {
+  position: absolute;
+  pointer-events: none;
+}
+.innJoint canvas {
+  transform-origin: inherit;
+  animation: var(--motion) var(--period, 5s) ease-in-out var(--phase, 0s) infinite;
+}
+.innButterfly {
+  position: absolute;
+  left: 18%;
+  top: 36%;
+  width: 5.4%;
+  aspect-ratio: 1.36;
+  perspective: 6cqw;
+  filter: drop-shadow(0 .27cqw .18cqw #5e2f1170);
+  animation: innFlight 14s ease-in-out infinite;
+}
+.innButterfly::before, .innButterfly::after {
+  content: "";
+  position: absolute;
+  inset: 0 49% 0 0;
+  border-radius: 32% 86% 15% 69%;
+  background:
+    radial-gradient(ellipse at 36% 31%, #fff4ac 0 10%, transparent 14%),
+    radial-gradient(ellipse at 68% 53%, #fff089, #ff892b 55%, #642f12 62%);
+  transform-origin: 100% 72%;
+  animation: innWings .28s ease-in-out infinite alternate;
+}
+.innButterfly::after { scale: -1 1; }
+.atNight .innButterfly { filter: drop-shadow(0 0 .83cqw #ffe784) brightness(1.36); }
+@keyframes innWings {
+  from { transform: rotateY(12deg); }
+  to { transform: rotateY(74deg); }
+}
+@keyframes innFlight {
+  0%, 100% { transform: translate(0, 0) rotate(-18deg); }
+  12% { transform: translate(105%, -170%) rotate(22deg); }
+  23% { transform: translate(315%, -34%) rotate(15deg); }
+  38% { transform: translate(551%, -327%) rotate(31deg); }
+  50% { transform: translate(756%, -72%) rotate(-25deg); }
+  59% { transform: translate(764%, -14%) rotate(-10deg); }
+  73% { transform: translate(531%, 89%) rotate(-31deg); }
+  85% { transform: translate(249%, -112%) rotate(-20deg); }
+}
+.innJoint[data-seat="0"] { --phase: -1.3s; }
+.innJoint[data-seat="1"] { --phase: -3.2s; }
+.innJoint[data-seat="2"] { --phase: -.45s; }
+.innJoint.laugh { --motion: innLaugh; --period: 4.1s; }
+.innJoint.sniff { --motion: innSniff; --period: 4.8s; }
+.innJoint.tilt { --motion: innListen; --period: 5.7s; }
+.innJoint.doze { --motion: innDoze; --period: 6.3s; }
+.innJoint.kick { --motion: innKick; --period: 2.6s; }
+.innJoint.wave, .innJoint.merchantWave { --motion: innWave; --period: 5.4s; }
+.innJoint.toast { --motion: innToast; --period: 6.7s; }
+.innJoint.read { --motion: innRead; --period: 5.1s; }
+.innJoint.tail { --motion: innWag; --period: 3.2s; }
+.innJoint.fruit { --motion: innFruit; --period: 6.3s; }
+@keyframes innLaugh {
+  12%, 30%, 64% { transform: translateY(1.5%) rotate(1.7deg); }
+  21%, 39% { transform: translateY(-3%) rotate(-3.8deg); }
+  83% { transform: rotate(-1.7deg); }
+}
+@keyframes innSniff {
+  12%, 57% { transform: translateY(2%) rotate(2deg); }
+  28%, 41% { transform: translateY(-2%) rotate(-4deg); }
+  35% { transform: rotate(.6deg); }
+  79% { transform: rotate(-1.8deg); }
+}
+@keyframes innListen {
+  15%, 78% { transform: translateY(1.8%) rotate(-2deg); }
+  39%, 51% { transform: translateY(-2%) rotate(4deg); }
+  64% { transform: translateY(-1%) rotate(.7deg); }
+}
+@keyframes innDoze {
+  22% { transform: translateY(-2%) rotate(-2deg); }
+  54%, 65% { transform: translateY(3%) rotate(4deg); }
+  72% { transform: translateY(-2%) rotate(-2deg); }
+}
+@keyframes innFruit {
+  22% { transform: translateY(-6%) rotate(-5deg); }
+  54%, 65% { transform: translate(8%, 9%) rotate(8deg); }
+  73% { transform: translateY(-17%) rotate(-7deg); }
+  80% { transform: translateY(2%) rotate(3deg); }
+}
+@keyframes innKick {
+  25% { transform: rotate(-10deg); }
+  55% { transform: rotate(7deg); }
+  80% { transform: rotate(-3deg); }
+}
+@keyframes innWave {
+  20%, 51%, 84% { transform: translateY(1%) rotate(-3deg); }
+  31%, 45% { transform: translateY(-3%) rotate(10deg); }
+  38% { transform: rotate(1deg); }
+}
+@keyframes innToast {
+  14%, 64% { transform: translateY(2%); }
+  36%, 48% { transform: translateY(-10%) rotate(-3deg); }
+}
+@keyframes innRead {
+  33% { transform: translateY(-4%) rotate(-3deg); }
+  67% { transform: rotate(2deg); }
+}
+@keyframes innWag {
+  20%, 70% { transform: rotate(8deg); }
+  41%, 87% { transform: rotate(-5deg); }
+}
+
+.innJoint.clapper { --motion: innRing; --period: 6s; }
+.home:has(.bellTarget.glint, .bellTarget:hover) .clapper { --period: 2.8s; }
+.innJoint.quill, .innJoint.vine { --motion: innBreeze; --period: 5.6s; }
+.innJoint.lantern { --motion: innBreeze; --period: 4.3s; }
+.innJoint.lantern + .lantern { --phase: -1.4s; }
+.innJoint.pennant { --motion: innFlutter; --period: 2.2s; }
+.innJoint.mill {
+  clip-path: polygon(20% 0, 100% 0, 100% 100%, 50% 100%, 50% 81%, 26% 64%, 28% 61%, 28% 35%, 20% 26%);
+}
+.innJoint.mill canvas { animation: innMill 26s linear infinite; }
+.innJoint.soar { --motion: innSoar; --period: 4.2s; }
+.innJoint.flame { --motion: innFire; --period: .8s; }
+@keyframes innRing {
+  12% { transform: rotate(4.5deg); }
+  26% { transform: rotate(-4deg); }
+  40% { transform: rotate(2.5deg); }
+  53% { transform: rotate(-1.3deg); }
+  66% { transform: rotate(.6deg); }
+  78% { transform: none; }
+}
+@keyframes innBreeze {
+  24% { transform: rotate(-3.2deg); }
+  68% { transform: rotate(2.8deg); }
+}
+@keyframes innFlutter {
+  22%, 83% { transform: rotate(-4deg) scaleX(.94); }
+  51% { transform: rotate(5deg) scaleX(.88); }
+}
+@keyframes innMill { to { transform: rotate(360deg); } }
+@keyframes innSoar {
+  25% { transform: translate(-3%, 6%) rotate(-4deg); }
+  73% { transform: translate(3%, -5%) rotate(3deg); }
+}
+@keyframes innFire {
+  25% { transform: scale(.87, 1.19) rotate(6deg); filter: brightness(1.25); }
+  65% { transform: scale(1.08, .9) rotate(-4deg); }
+}
+.innMotion > i {
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: radial-gradient(circle, #fff7b7, #ffc54473 32%, transparent 70%);
+  animation: lampPulse 3.7s ease-in-out infinite;
+}
+.innMotion .lampGlow { mix-blend-mode: screen; }
+@keyframes lampPulse {
+  0%, 100% { opacity: .24; transform: scale(.78); }
+  41%, 67% { opacity: .76; transform: scale(1.16); }
+  55% { opacity: .5; }
+}
+.innMotion .innGleam {
+  background: #fffacf;
+  clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 60%, 50% 100%, 39% 60%, 0 50%, 40% 38%);
+  animation: innGleam 4.7s ease-in-out infinite;
+}
+@keyframes innGleam {
+  0%, 56%, 96%, 100% { transform: rotate(-44deg) scale(.15); opacity: 0; }
+  75% { transform: scale(1.12); opacity: 1; }
+}
+.innMotion .woodSmoke, .innMotion .teaSteam {
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #fffff2dc 10%, #fff9, transparent 70%);
+  animation: woodSmoke 3.2s linear infinite;
+}
+.innMotion .teaSteam { aspect-ratio: .56; }
+@keyframes woodSmoke {
+  0% { opacity: 0; transform: translateY(-15%) scale(.35); }
+  35% { opacity: .84; transform: translate(-15%, -78%) scale(.74); }
+  100% { opacity: 0; transform: translate(72%, -230%) scale(1.95); }
+}
+.innMotion .cascade {
+  aspect-ratio: .11;
+  border-radius: 50%;
+  background: linear-gradient(transparent, #e4ffff, transparent);
+  animation: innStream 1.2s linear infinite;
+}
+@keyframes innStream {
+  from { opacity: 0; transform: translateY(-30%); }
+  42% { opacity: .96; }
+  to { opacity: 0; transform: translate(-100%, 238%); }
+}
+.innMotion .ember {
+  background: #ffef76;
+  box-shadow: 0 0 1cqw #f70;
+  border-radius: 50%;
+  animation: innEmber 1.7s linear infinite;
+}
+@keyframes innEmber {
+  0% { opacity: 0; }
+  33% { opacity: 1; transform: translate(100%, -290%); }
+  100% { opacity: 0; transform: translate(-160%, -1180%); }
+}
+
+/* 脸部回应招呼，座板仍然可进入整备。 */
+.home .benchFriend { border-radius: 48%; }
+.benchFriend::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 12%;
+  width: 4cqw;
+  aspect-ratio: 1;
+  background: #ff775c;
+  clip-path: polygon(50% 100%, 3% 53%, 0 22%, 20% 6%, 40% 7%, 50% 21%, 61% 7%, 80% 6%, 100% 22%, 97% 53%);
+  opacity: 0;
+}
+.benchFriend:focus-visible::before,
+.benchFriend:active::before { opacity: 1; }
+@media (hover: hover) {
+  .benchFriend:hover::before { opacity: 1; }
+}
+.benchTag {
+  position: absolute;
+  top: 99%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(1deg);
+  padding: .72cqw 2.8cqw 1cqw;
+  font-size: 3.85cqw;
+  white-space: nowrap;
+  letter-spacing: .16cqw;
+  color: #fff2ba;
+  text-shadow: 0 .32cqw #5e2c10;
+  border: .47cqw solid #542809;
+  border-radius: 1.5cqw;
+  background:
+    radial-gradient(circle at 6% 50%, #ffd675 .3cqw, #603009 .51cqw, transparent .61cqw),
+    radial-gradient(circle at 94% 50%, #ffd675 .3cqw, #603009 .51cqw, transparent .61cqw),
+    linear-gradient(#b86a25, #884111);
+  box-shadow: inset 0 0 0 .33cqw #ffc564, 0 .55cqw .65cqw #49200380;
+}
+.innTalk { z-index: 4; }
+.innTalk span {
+  position: absolute;
+  bottom: 57.2%;
+  translate: -50% 0;
+  padding: 1.3cqw 2.3cqw;
+  background: #fff9dc;
+  color: #6e3714;
+  line-height: 1.1;
+  white-space: nowrap;
+  font-size: 4cqw;
+  border-radius: 4cqw;
+  border: .52cqw solid #784115;
+  box-shadow: inset 0 -.69cqw #f2cb87, 0 .63cqw .92cqw #6532114a;
+  transform-origin: 50% 100%;
+  animation: innTalk 2.16s ease both;
+}
+.innTalk span::after {
+  content: "";
+  position: absolute;
+  bottom: -1.18cqw;
+  left: 45%;
+  width: 1.84cqw;
+  height: 1.84cqw;
+  background: #f2cb87;
+  border: solid #784115;
+  border-width: 0 .51cqw .51cqw 0;
+  transform: rotate(45deg);
+}
+.innTalk span + span {
+  animation-delay: .64s;
+  bottom: 58.8%;
+  color: #225948;
+}
+.innPainting[data-market="1"] ~ .innTalk span { bottom: 32%; font-size: 3.5cqw; }
+.innPainting[data-market="1"] ~ .innTalk span + span { bottom: 35.6%; }
+@keyframes innTalk {
+  0% { opacity: 0; transform: scale(.45); }
+  9% { opacity: 1; transform: scale(1.08); }
+  16%, 83% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-24%); }
+}
+#game.still .innMotion, #game.still .innTalk { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .innMotion, .innTalk { display: none; }
+}

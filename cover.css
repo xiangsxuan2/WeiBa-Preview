@@ -1,0 +1,132 @@
+/* 原画与透明按钮位置固定，动画只作用于装饰和环境。 */
+#view.cover .backArt,
+#view.cover .sceneOutline { animation: none; }
+#game .cover button.coverTouch { scale: 1; }
+.coverMotion, .coverMotion > canvas, .coverMotion span canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.coverMotion { overflow: hidden; }
+.coverMotion span, .coverMotion i { position: absolute; }
+.coverMotion span canvas {
+  transform-origin: inherit;
+  animation: none ease-in-out infinite;
+}
+
+/* 招牌的弹跳沿笔画依次传递到铃铛。 */
+.coverMotion .brushLetter canvas {
+  animation-name: brushHop;
+  animation-duration: 5.8s;
+  animation-delay: calc(var(--index) * .11s + .16s);
+}
+@keyframes brushHop {
+  0%,15%,100% { transform: none; }
+  3% { transform: scale(1.012,.98); }
+  7% { transform: translateY(-4.5%) rotate(-1.8deg); }
+  11% { transform: scale(1.014,.978) rotate(.6deg); }
+}
+.coverMotion .goldTail canvas { animation: waveBrush 3s ease-in-out infinite; }
+.coverMotion .goldBell canvas { animation: swingChime 2.9s ease-in-out infinite; }
+.coverMotion .ringLines canvas { animation: chimeMarks 2.9s ease-out infinite; }
+.coverMotion .startBell canvas { animation: swingChime 3.5s -.45s ease-in-out infinite reverse; }
+.coverMotion .startPaint canvas,
+#view.cover .titleButton span {
+  display: block;
+  animation: invitePlayer 3.5s ease-in-out infinite;
+}
+#view.cover .titleButton span { pointer-events: none; }
+.coverVersion { animation: coverVersionGlow 4s ease-in-out infinite; }
+.coverMotion .audioWave canvas {
+  animation: soundRipple 1.85s ease-in-out infinite;
+  animation-delay: calc(var(--index) * -.25s);
+}
+.cover:has(.mute[aria-pressed="false"]) .audioWave canvas { animation: none; opacity: .35; }
+@keyframes soundRipple {
+  0%,100% { opacity: .45; transform: scale(.91); }
+  45%,62% { opacity: 1; transform: scale(1.03); }
+}
+@keyframes waveBrush {
+  0%,100% { transform: rotate(-1deg); }
+  50% { transform: rotate(2.15deg) scaleY(.985); }
+}
+@keyframes swingChime {
+  0%,100% { transform: rotate(-8deg); }
+  24% { transform: rotate(10deg); }
+  48% { transform: rotate(-6deg); }
+  73% { transform: rotate(7deg); }
+}
+@keyframes chimeMarks {
+  0%,33%,50%,80%,100% { opacity: 0; transform: scale(.55); }
+  9%,58% { opacity: 1; transform: scale(1.12); }
+}
+@keyframes invitePlayer {
+  0%,100% { transform: scale(.993); }
+  50% { transform: scale(1.022); }
+}
+@keyframes coverVersionGlow {
+  50% { color: #fff3b2; text-shadow: 0 1px 3px #392a20,0 0 2px #392a20,0 0 1cqw #ffc257; }
+}
+
+/* 林梢、洞口和近景花丛以不同幅度迎风摆动。 */
+.coverMotion :is(.canopy,.treetop,.leftBranch,.vineTip,.bellsLeft,.bellsRight) canvas {
+  animation-name: coverWind;
+  animation-duration: 5.7s;
+  animation-delay: calc(var(--index) * -.81s);
+  --breeze: 2.2deg;
+}
+.coverMotion :is(.bellsLeft,.bellsRight,.vineTip) canvas { --breeze: 4deg; animation-duration: 4.2s; }
+.coverMotion :is(.treetop,.bellsRight) canvas { animation-direction: reverse; }
+@keyframes coverWind {
+  0%,100% { transform: rotate(calc(-.45 * var(--breeze))); }
+  38% { transform: rotate(var(--breeze)); }
+  66% { transform: rotate(calc(-.25 * var(--breeze))); }
+  83% { transform: rotate(calc(.28 * var(--breeze))); }
+}
+.coverMotion .caveEyes canvas { animation: caveWatch 6.7s -1s ease-in-out infinite; }
+@keyframes caveWatch {
+  0%,20%,38%,57%,100% { transform: none; filter: brightness(.94); }
+  28%,34% { transform: translateX(-5%); filter: brightness(1.42); }
+  61%,68% { transform: scaleY(.04); }
+  64%,72% { transform: scaleY(1); filter: brightness(1.25); }
+  86% { transform: translateX(4%) scaleY(.8); }
+}
+.coverMotion .forestSun, .coverMotion .forestRay {
+  top: 21%;
+  left: 8%;
+  width: 22%;
+  height: 36%;
+  background: linear-gradient(174deg,#fff7b7ba 0%,#fffecb38 75%,transparent);
+  clip-path: polygon(46% 0,56% 0,100% 100%,0 100%);
+  transform-origin: 50% 0;
+  animation: coverSunlight 7.6s ease-in-out infinite;
+}
+.coverMotion .forestRay { left: 17%; width: 9%; animation-delay: -1.7s; }
+@keyframes coverSunlight {
+  0%,100% { opacity: .22; transform: rotate(-32deg); }
+  53% { opacity: .68; transform: rotate(-40deg); }
+}
+.coverMotion .forestMote, .coverMotion .trailSpark {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(#fff 4%,#fff6a8 16%,#ffdb6080 32%,transparent 72%);
+  animation: coverMote 4.5s ease-in-out infinite;
+}
+.coverMotion .trailSpark {
+  background: #fffce9;
+  clip-path: polygon(50% 0,60% 38%,96% 50%,60% 61%,50% 100%,39% 61%,0 50%,39% 38%);
+  animation: coverShine 3.3s ease-in-out infinite;
+}
+@keyframes coverMote {
+  0%,100% { transform: translate(-50%,-40%) scale(.5); opacity: .07; }
+  41% { transform: translate(-72%,-80%); opacity: .94; }
+  82% { transform: translate(-20%,-130%) scale(.68); opacity: 0; }
+}
+@keyframes coverShine {
+  0%,43%,100% { transform: translate(-50%,-50%) rotate(-45deg) scale(.1); opacity: 0; }
+  19% { transform: translate(-50%,-50%) rotate(0deg) scale(1.13); opacity: .96; }
+  38% { transform: translate(-50%,-50%) rotate(45deg) scale(.25); opacity: 0; }
+}
+

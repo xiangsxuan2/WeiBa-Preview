@@ -5,16 +5,27 @@
 // 提供带种子的随机抽取、队伍特性判断和技能查询函数。
 const SPEC = ["狗", "猫", "兔子", "狼", "狐狸", "猴子", "熊猫", "卡皮巴拉"],
   POOL = ["WP", "SF", "RS", "WF", "MH", "RM", "PH", "K"];
+// 战斗和说明共用基础比例。梦幻只强化主天赋，副天赋保留基础效果。
 const RACIAL = [
-  "忠诚 · 替附近受伤的伙伴分担20%直接伤害",
-  "灵巧 · 直接攻击闪避率增加10%",
-  "敏捷 · 攻速增加16%",
-  "群猎 · 追击同伴的目标增伤16%",
-  "聪慧 · 主动技能冷却缩短10%",
-  "模仿 · 每8秒模仿同伴主动技能首段的40%",
-  "厚实 · 受到的伤害降低12%",
-  "情绪稳定 · 缩短附近伙伴20%异常时间",
+  { name: "忠诚", rate: 0.2, desc: (n) => `为2格内生命比例最低的另一名伙伴分担${n}%直接伤害` },
+  { name: "灵巧", rate: 0.1, desc: (n) => `直接攻击闪避率增加${n}%` },
+  { name: "敏捷", rate: 0.16, desc: (n) => `攻速增加${n}%` },
+  { name: "群猎", rate: 0.16, desc: (n) => `追击同伴在2秒内命中的目标时，直接伤害增加${n}%` },
+  { name: "聪慧", rate: 0.1, desc: (n) => `主动技能冷却缩短${n}%` },
+  { name: "模仿", rate: 0.4, desc: (n) => `每8秒模仿同伴主动技能首段的${n}%伤害、治疗或护盾` },
+  { name: "厚实", rate: 0.12, desc: (n) => `受到的伤害降低${n}%` },
+  { name: "情绪稳定", rate: 0.2, desc: (n) => `3格内伙伴的异常持续时间缩短${n}%` },
 ];
+const bonus = (p, s) =>
+  p.s === s ? (p.q === 4 ? 1.5 : 1) : p.sub === s ? 1 : 0;
+const racialRate = (p, s) => RACIAL[s].rate * bonus(p, s);
+const animalTalents = (p) =>
+  p.sub != null && p.sub !== p.s ? [p.s, p.sub] : [p.s];
+function racialText(s, p) {
+  const trait = RACIAL[s];
+  const rate = p ? racialRate(p, s) : trait.rate;
+  return trait.name + " · " + trait.desc(Math.round(rate * 100));
+}
 const Q = ["普通", "稀有", "史诗", "传奇", "梦幻"],
   PAY = [1, 2, 3, 5, 8],
   LEVEL = [1, 2, 3, 5, 10],
@@ -31,26 +42,38 @@ const LINES = [
   [2, 4, 6],
 ];
 const GROUPS = [[0], [1], [2], [3], [4], [5], [6], [0, 3], [2, 5], [4, 6]];
+/** 深拷贝可序列化数据。参数：v（原值）。返回：独立副本。 */
 const copy = (v) => JSON.parse(JSON.stringify(v)),
-  seq = (n) => Array.from({ length: n }, (_, i) => i),
+  /** 生成从零起的连续下标。参数：n（长度）。返回：下标数组。 */
+  seq = (n) => Array.from({ length: n }, /* 提取序列下标。参数：_（占位值）、i（下标）。返回：i。 */ (_, i) => i),
+  /** 限制数值范围。参数：x（原值）、a（下限）、b（上限）。返回：截断后的数值。 */
   clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+/** 优先读取转职路线。参数：p（伙伴）。返回：路线或基础职业编号。 */
 const idOf = (p) => p.path || p.base,
+  /** 查找当前职业配置。参数：p（伙伴）。返回：职业技能记录。 */
   skillOf = (p) => SK[idOf(p)],
+  /** 确定攻击距离。参数：p（伙伴）。返回：职业射程。 */
   range = (p) => skillOf(p).dist || BASE[p.base][4],
+  /** 判断是否属于前排职业。参数：p（伙伴）。返回：是否前排。 */
   front = (p) => "WPF".includes(p.base[0]),
+  /** 检查等级和转职状态。参数：p（伙伴）。返回：能否首次转职。 */
   canUp = (p) => p.lv >= 10 && !p.path;
+/** 推进指定随机流。参数：o（随机状态）、key（流名）。返回：[0,1)内的随机数。 */
 function rnd(o, key) {
   let a = (o[key] = (o[key] + 0x6d2b79f5) >>> 0);
   a = Math.imul(a ^ (a >>> 15), a | 1);
   a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
   return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
 }
+/** 按指定随机流取整。参数：g（旅程）、n（上限）、k（流名）。返回：从零到上限前一位的整数。 */
 function randomInt(g, n, k = "draw") {
   return Math.floor(rnd(g.rng, k) * n);
 }
+/** 随机抽取一项。参数：g（旅程）、a（候选数组）、k（流名）。返回：选中元素。 */
 function pick(g, a, k) {
   return a[randomInt(g, a.length, k)];
 }
+/** 打乱数组副本，保留原数组顺序。参数：g（旅程）、a（原数组）、k（流名）。返回：洗牌后的数组。 */
 function shuffle(g, a, k) {
   a = [...a];
   for (let i = a.length - 1; i; i--) {
@@ -59,16 +82,20 @@ function shuffle(g, a, k) {
   }
   return a;
 }
+/** 按相对权重抽签。参数：g（旅程）、w（权重数组）、k（流名）。返回：选中项下标。 */
 function weighted(g, w, k) {
-  let v = rnd(g.rng, k) * w.reduce((a, b) => a + b, 0);
+  let v = rnd(g.rng, k) * w.reduce(/* 累加。参数：a、b。返回：权重总和。 */ (a, b) => a + b, 0);
   for (let i = 0; i < w.length; i++) if ((v -= w[i]) < 0) return i;
   return w.length - 1;
 }
+/** 查询已持有的道具。参数：g（旅程）、idx（道具编号）。返回：是否持有。 */
 function flags(g, idx) {
   return g.items.includes(idx);
 }
+/** 匹配物种组与道具效果。参数：g（旅程）、s（物种编号）、kind（效果类别）。返回：是否获得加成。 */
 function affinity(g, s, kind) {
   return g.items.some(
+    /* 检查匹配物种的加成道具。参数：i。返回：是否匹配。 */
     (i) =>
       i >= 61 &&
       i <= 90 &&
@@ -82,12 +109,16 @@ for (const [id, skill] of Object.entries(SK)) {
   if (skill.passive)
     Object.defineProperty(SK, id + "p", { value: skill.passive });
 }
+/** 统计本职技能栏。参数：p（伙伴）。返回：未转职为1，否则为2。 */
 function nativeCount(p) {
   return p.path ? 2 : 1;
 }
+/** 查找当前被动技能。参数：p（伙伴）。返回：被动编号，未转职为null。 */
 const passiveId = (p) => (p.path ? p.passiveId || p.path + "p" : null);
+/** 确定技能享受的转职阶段。参数：p（伙伴）、id（技能编号）。返回：本职阶段或默认1。 */
 const skillTier = (p, id) =>
   p.path && id.slice(0, 2) === p.path ? tier(p) : 1;
+/** 把被动插入技能栏顺序。参数：p（伙伴）。返回：完整技能列表。 */
 function skillList(p) {
   return p.path
     ? [
@@ -96,6 +127,70 @@ function skillList(p) {
         ...p.skills.slice(1),
       ]
     : p.skills;
+}
+
+
+// core/troops.js
+// 兵种的解锁关、射程、选敌、走位和可抽到的战技。首领的出现顺序由章节单独决定。
+function troop(stage, dist, aim, tactic, pool, walk = 2, magic = false) {
+  return { stage, dist, aim, tactic, pool: pool.split(" "), walk, magic };
+}
+const TROOPS = {
+  E01: troop(1, 1.2, "最近", "突进", "急袭 标记"),
+  E02: troop(1, 1.2, "拦截", "掩护", "架盾 盾推"),
+  E03: troop(1, 5, "最近", "拉距", "碎石 缓击"),
+  E04: troop(1, 1.2, "落单", "绕侧", "急袭 侧闪", 2.8),
+  E05: troop(4, 4, "拦截", "聚队", "鼓舞 授旗"),
+  E06: troop(4, 1.2, "后排", "绕侧", "侧闪 追刃", 2.45),
+  E07: troop(4, 4, "拦截", "随护", "净泉 回春"),
+  E08: troop(4, 6, "密集", "拉距", "碎石 火油"),
+  E09: troop(11, 4, "最近", "拉距", "缓击 绊索"),
+  E10: troop(11, 1.2, "护盾", "突进", "破甲 凿击"),
+  E11: troop(11, 1.2, "后排", "贴身", "绊索 震地"),
+  E12: troop(11, 5, "低魔抗", "散开", "雷弧 汲能", 2, true),
+  E13: troop(21, 1.2, "拦截", "聚队", "授旗 架盾"),
+  E14: troop(21, 4, "残血", "拉距", "标记 追刃"),
+  E15: troop(21, 1.2, "密集", "突进", "急袭 火油"),
+  E16: troop(2, 2.2, "成线", "掩护", "贯穿 破甲"),
+  E17: troop(3, 1.2, "高血", "突进", "旋斩 追刃", 2.2),
+  E18: troop(4, 2.4, "远程", "贴身", "拖钩 绊索"),
+  E19: troop(4, 5.4, "低甲", "散开", "贯穿 连射"),
+  E20: troop(6, 4.2, "密集", "散开", "毒雾 火油", 2, true),
+  E21: troop(7, 4.5, "最快", "拉距", "冰锥 缓击", 2, true),
+  E22: troop(8, 4.8, "密集", "散开", "雷弧 雷印", 2, true),
+  E23: troop(9, 1.5, "最快", "掩护", "缠根 盾推"),
+  E24: troop(11, 3.5, "拦截", "聚队", "鼓舞 授旗 净泉"),
+  E25: troop(12, 3.8, "拦截", "随护", "架盾 回春"),
+  E26: troop(13, 1.2, "落单", "绕侧", "旋斩 侧闪", 2.65),
+  E27: troop(14, 4.2, "高攻", "拉距", "汲能 灯咒", 2, true),
+  E28: troop(16, 4.6, "成线", "散开", "贯穿 回旋"),
+  E29: troop(18, 1.5, "护盾", "贴身", "凿击 震地", 1.85),
+  E30: troop(21, 1.6, "施法", "掩护", "灯咒 架盾", 2, true),
+  S1: troop(5, 1.2, "落单", "突进", "急袭 贯穿"),
+  S2: troop(5, 1.2, "拦截", "掩护", "架盾 凿击"),
+  S3: troop(5, 1.2, "后排", "绕侧", "追刃 侧闪"),
+  S4: troop(5, 4, "高攻", "随护", "净泉 灯咒"),
+  S5: troop(5, 4, "残血", "聚队", "标记 鼓舞"),
+  B1: troop(10, 1.2, "密集", "突进", "破甲 旋斩"),
+  B2: troop(20, 1.2, "拦截", "掩护", "授旗 拖钩"),
+  B3: troop(30, 1.2, "高攻", "贴身", "雷印 汲能"),
+};
+// 同兵种成对时一新一旧。其余优先让不同种族同场，援军按出场顺序交替。
+function enemyVariant(seed, wave, lineup, slot, code = lineup[slot]) {
+  if (FOE_FAMILY[code] == null) return false;
+  if (slot >= lineup.length) return slot % 2 === 0;
+  if (new Set(lineup).size < lineup.length) return lineup.indexOf(code) === slot;
+  const families = lineup.map((k) => FOE_FAMILY[k]);
+  const repeat = families.findIndex((v, i) => families.indexOf(v) < i);
+  // 没有重复时让原有造型轮流出场，不消耗战斗或关卡随机数。
+  const original = repeat >= 0 ? repeat : (seed + wave) % 5;
+  return slot !== original;
+}
+// 按遭遇、波次、槽位派生战技。查看敌情不会消耗随机数，也不受上一波战斗耗时影响。
+function enemyTrick(code, seed, wave, slot) {
+  const pool = TROOPS[code].pool;
+  const state = { r: seed ^ Math.imul(wave, 0x9e3779b1) ^ Math.imul(slot + 1, 0x85ebca6b) };
+  return pool[Math.floor(rnd(state, "r") * pool.length)];
 }
 
 
@@ -127,15 +222,23 @@ const INN_GROUP = [
   [4, 5],
   [2, 5],
 ];
+/** 将无尽关卡映射到章节内。参数：stage（关卡号）。返回：1至30的关号。 */
 const index30 = (stage) => ((stage - 1) % 30) + 1;
+/** 识别每五关一次的首领战。参数：stage（关卡号）。返回：是否首领关。 */
 const isBoss = (stage) => stage > 0 && stage % 5 === 0;
+/** 按路线和等级判定转职阶段。参数：p（伙伴）。返回：0至3的阶段。 */
 const tier = (p) => (!p.path ? 0 : p.lv >= 50 ? 3 : p.lv >= 30 ? 2 : 1);
+/** 读取当前阶段的职业名。参数：p（伙伴）。返回：职业名称。 */
 const role = (p) => skillOf(p)[["job", "job", "up", "final"][tier(p)]];
+/** 查找当前地图配置。参数：g（旅程）。返回：章节数据。 */
 const world = (g) => WORLDS[g.map];
+/** 定位当前关卡。参数：g（旅程）。返回：遭遇配置。 */
 const encounter = (g) => g.encounters[index30(g.stage) - 1];
-const bossCode = (g) => encounter(g).waves[0].find((k) => /^[SB]/.test(k));
-const rangedEnemy = (k) =>
-  ["E03", "E05", "E07", "E08", "E09", "E12", "E14"].includes(k);
+/** 在首波查找首领。参数：g（旅程）。返回：首领编码或undefined。 */
+const bossCode = (g) => encounter(g).waves[0].find(/* 查找首领编码。参数：k。返回：是否匹配。 */ (k) => /^[SB]/.test(k));
+/** 识别远程敌人。参数：k（敌人编码）。返回：是否远程。 */
+const rangedEnemy = (k) => TROOPS[k].dist >= 3;
+/** 计算旅店的物种偏好。参数：id（旅店编号）、s（物种编号）。返回：召唤权重。 */
 function innWeight(id, s) {
   let set = INN_GROUP[id] || [];
   return set.length === 0
@@ -148,32 +251,29 @@ function innWeight(id, s) {
         ? 0.18
         : 0.1128;
 }
+/** 根据通关记录判断旅店开放情况。参数：db（存档）、i（旅店编号）。返回：是否解锁。 */
 function unlockedInn(db, i) {
   if (!i) return true;
   if (i === 1) return db.records[1] >= 10;
   if (i <= 7) return db.records[i - 1] >= 30;
   let job = ["W", "M", "R"][i - 8];
-  return [1, 2, 3].every((n) => db.found.jobs.includes(job + n));
+  return [1, 2, 3].every(/* 逐项检查已发现职业。参数：n。返回：是否匹配。 */ (n) => db.found.jobs.includes(job + n));
 }
 // Generate a full chapter in advance. The enemy stream is isolated from all other draws.
+/** 生成整章战斗安排。参数：g（旅程）、endless（是否无尽模式）。返回：30关遭遇列表。 */
 function buildChapter(g, endless = false) {
   const mini = shuffle(g, ["S1", "S2", "S3", "S4", "S5"], "enemy");
+  /** 抽取一组敌人。参数：stage（关卡号）、count（数量）。返回：敌人编码列表。 */
   function group(stage, count) {
-    const size = endless
-      ? 15
-      : stage < 4
-        ? 4
-        : stage <= 10
-          ? 8
-          : stage <= 20
-            ? 12
-            : 15;
-    const choices = seq(size).map((i) => "E" + String(i + 1).padStart(2, "0"));
+    const choices = Object.keys(TROOPS).filter(
+      (k) => k.startsWith("E") && world(g).monsters[k] && (endless || TROOPS[k].stage <= stage),
+    );
     const list = [];
     for (let i = 0; i < count; i++) {
       let valid = choices.filter(
+        /* 筛选未达重复上限的敌人。参数：k。返回：是否匹配。 */
         (k) =>
-          list.filter((x) => x === k).length < 2 &&
+          list.filter(/* 筛选同编码敌人。参数：x。返回：是否匹配。 */ (x) => x === k).length < 2 &&
           (!rangedEnemy(k) ||
             (i > 0 && list.filter(rangedEnemy).length < Math.floor(count / 2))),
       );
@@ -181,18 +281,19 @@ function buildChapter(g, endless = false) {
     }
     return list;
   }
-  return seq(30).map((i) => {
+  return seq(30).map(/* 生成单关遭遇。参数：i。返回：关卡配置。 */ (i) => {
     const n = i + 1;
     let waves;
     if (n % 10 === 0) waves = [["B" + n / 10]];
     else if (n % 5 === 0) waves = [[...group(n, 2), mini.pop()]];
     else
-      waves = seq([1, 2, 2, 3][i % 5]).map(() =>
+      waves = seq([1, 2, 2, 3][i % 5]).map(/* 生成单波敌人。参数：无。返回：敌人编码数组。 */ () =>
         group(n, endless ? 4 : 2 + Math.floor(i / 10)),
       );
     return { waves, seed: randomInt(g, 0x7fffffff, "enemy") };
   });
 }
+/** 初始化随机流、队伍和关卡。参数：seed（种子）、guide（是否引导）、map（地图编号）、lodge（旅店编号）。返回：新旅程状态。 */
 function baseGame(seed, guide = false, map = 1, lodge = 0) {
   const rng = {
     draw: seed,
@@ -215,6 +316,8 @@ function baseGame(seed, guide = false, map = 1, lodge = 0) {
     gold: 5,
     items: [],
     team: [],
+    innGuest: null,
+    formation: null,
     retired: [],
     log: [],
     no: 0,
@@ -233,6 +336,7 @@ function baseGame(seed, guide = false, map = 1, lodge = 0) {
   g.encounters = buildChapter(g);
   return g;
 }
+/** 初始化当前关卡的回合状态。参数：g（旅程）。返回：无。 */
 function round(g) {
   Object.assign(g, {
     left: 3,
@@ -254,6 +358,7 @@ function round(g) {
     replay: null,
   });
 }
+/** 校验战斗结果并发放胜利收益。参数：g（旅程）、units（战场单位列表）。返回：是否完成结算。 */
 function win(g, units) {
   if (
     g.phase !== "battle" ||
@@ -261,6 +366,12 @@ function win(g, units) {
     g.clear === g.stage
   )
     return false;
+  // 单关临时队伍不领取连续冒险的成长、金币或召唤。
+  if (g.singleStage) {
+    g.clear = g.stage;
+    g.phase = "win";
+    return true;
+  }
   const boss = isBoss(g.stage);
   const gold = boss ? (g.stage % 10 ? 6 : 10) : 3 + Number(flags(g, 94)),
     xp = boss ? 280 : 210;
@@ -270,23 +381,28 @@ function win(g, units) {
   g.phase = "win";
   g.last = { gold, xp, levels: {} };
   const poorest = field(g)
-    .sort((a, b) => a.lv - b.lv || a.id - b.id)
+    .sort(/* 按等级优先比较。参数：a、b。返回：排序差值。 */ (a, b) => a.lv - b.lv || a.id - b.id)
     .slice(0, 2);
   for (const p of field(g)) {
-    const u = units?.find((a) => a.id === p.id);
+    const u = units?.find(/* 查找对应战斗单位。参数：a。返回：是否匹配。 */ (a) => a.id === p.id);
     g.last.levels[p.id] = p.lv;
     gain(p, xp + (flags(g, 99) && poorest.includes(p) ? 50 : 0));
     p.dmg += u?.dmg || 0;
     p.kills += u?.kills || 0;
     g.kills += u?.kills || 0;
   }
-  if (boss) g.max = Math.min(8, g.max + 1);
+  if (g.stage <= 30 && units) recordChapter(g, units);
+  if (boss && g.max < 8) {
+    g.max++;
+    g.last.slotAdded = true;
+  }
   if (!(g.stage % 10)) {
     if (flags(g, 115)) g.tickets++;
     if (flags(g, 113)) g.newStar = true;
   }
   return true;
 }
+/** 推进关卡并处理无尽阶段。参数：g（旅程）。返回：无。 */
 function toNext(g) {
   if (g.phase !== "win") return;
   if (g.clear % 30 === 0) {
@@ -302,6 +418,7 @@ function toNext(g) {
     shopRoll(g);
   }
 }
+/** 重新抽取商店货物。参数：g（旅程）。返回：无。 */
 function shopRoll(g) {
   const stock = [];
   // Free trials can visit before clearing the first stage.
@@ -312,24 +429,28 @@ function shopRoll(g) {
     [32, 40, 21, 7],
   ][segment];
   for (let j = 0; j < 4; j++) {
-    let sets = seq(4).map((q) =>
+    let sets = seq(4).map(/* 生成品质候选池。参数：q。返回：可选道具编号数组。 */ (q) =>
       seq(120)
-        .map((i) => i + 1)
-        .filter((k) => ITEM[k].q === q && !flags(g, k) && !stock.includes(k)),
+        .map(/* 读取道具编号。参数：i。返回：从1开始的道具序号。 */ (i) => i + 1)
+        .filter(
+          /* 筛选指定品质且可售的道具。参数：k。返回：是否匹配。 */
+          (k) => ITEM[k].q === q && !flags(g, k) && !stock.includes(k)),
     );
-    let w = table.map((n, i) => (sets[i].length ? n : 0));
-    if (j === 3 && !stock.some((k) => ITEM[k].q < 2) && (w[0] || w[1]))
+    let w = table.map(/* 计算可用抽取权重。参数：n、i。返回：无候选时为0，否则为原权重。 */ (n, i) => (sets[i].length ? n : 0));
+    if (j === 3 && !stock.some(/* 检查低阶商品。参数：k。返回：是否匹配。 */ (k) => ITEM[k].q < 2) && (w[0] || w[1]))
       w[2] = w[3] = 0;
     if (!w.some(Boolean)) break;
     stock.push(pick(g, sets[weighted(g, w, "shop")], "shop"));
   }
   g.stock = stock;
 }
+/** 计算本次刷新价格。参数：g（旅程）。返回：所需金币。 */
 function refreshCost(g) {
   return (!g.refresh && flags(g, 95)) || g.tickets
     ? 0
     : Math.max(0, (g.refresh + 1) * 2 - (g.discount || 0));
 }
+/** 检查支付条件并刷新商店。参数：g（旅程）。返回：是否刷新成功。 */
 function restock(g) {
   let cost = refreshCost(g);
   if (g.refresh >= 3 || g.gold < cost) return false;
@@ -347,18 +468,25 @@ function restock(g) {
 
 // core/friends.js
 // 创建伙伴，管理站位、成长、转职、合成继承和属性计算。
-const field = (g) => g.team.filter((p) => p.on),
-  regular = (g) => field(g).filter((p) => p.s !== 7),
-  bench = (g) => g.team.filter((p) => !p.on);
-const unit = (g, id) => g.team.find((p) => p.id === +id),
+/** 筛选上阵成员。参数：g（旅程）。返回：上阵列表。 */
+const field = (g) => g.team.filter(/* 筛选上阵伙伴。参数：p。返回：是否匹配。 */ (p) => p.on),
+  /** 排除独立位置的卡皮巴拉。参数：g（旅程）。返回：上阵常规伙伴。 */
+  regular = (g) => field(g).filter(/* 筛选常规伙伴。参数：p。返回：是否匹配。 */ (p) => p.s !== 7),
+  /** 筛选未上阵成员。参数：g（旅程）。返回：备战列表。 */
+  bench = (g) => g.team.filter(/* 筛选备战伙伴。参数：p。返回：是否匹配。 */ (p) => !p.on);
+/** 按编号查找队员。参数：g（旅程）、id（伙伴编号）。返回：伙伴或undefined。 */
+const unit = (g, id) => g.team.find(/* 查找指定伙伴。参数：p。返回：是否匹配。 */ (p) => p.id === +id),
+  /** 检查对应类型的上阵空位。参数：g（旅程）、p（伙伴）。返回：能否上阵。 */
   capable = (g, p) =>
-    p.s === 7 ? !field(g).some((a) => a.s === 7) : regular(g).length < g.max;
+    p.s === 7 ? !field(g).some(/* 检查卡皮巴拉。参数：a。返回：是否匹配。 */ (a) => a.s === 7) : regular(g).length < g.max;
+/** 生成伙伴及初始技能。参数：g（旅程）、s（物种）、q（品质）、lv（等级）、job（职业）、source（来源）。返回：伙伴对象。 */
 function makeHero(g, s, q = 0, lv = 1, job = "", source = "摇铃") {
-  let available = NAMES[s].filter((n) => !g.team.some((a) => a.name === n));
+  const taken = (name) => g.innGuest?.name === name || g.team.some((a) => a.name === name);
+  let available = NAMES[s].filter((n) => !taken(n));
   let name = pick(g, available.length ? available : NAMES[s], "friend");
   if (!available.length) {
     let j = 2;
-    while (g.team.some((a) => a.name === name + j)) j++;
+    while (taken(name + j)) j++;
     name += j;
   }
   let base = job || pick(g, POOL[s], "friend") + "0",
@@ -383,6 +511,7 @@ function makeHero(g, s, q = 0, lv = 1, job = "", source = "摇铃") {
   positionBench(g, p);
   return p;
 }
+/** 安排备战位置。参数：g（旅程）、p（伙伴）。返回：无。 */
 function positionBench(g, p) {
   p.on = false;
   let pts = [
@@ -397,8 +526,10 @@ function positionBench(g, p) {
     [0.9, 0.72],
   ];
   let avail = pts.find(
+    /* 查找可用备战位置。参数：[x, y]。返回：是否匹配。 */
     ([x, y]) =>
       !bench(g).some(
+        /* 检查过近的队友。参数：a。返回：是否匹配。 */
         (a) => p !== a && Math.hypot(x - a.x, (y - a.y) * 0.43) < 0.16,
       ),
   );
@@ -407,9 +538,33 @@ function positionBench(g, p) {
     0.32 + ((g.no * 37) % 390) / 1000,
   ];
 }
+/** 留座伙伴随本次旅程保存，离开同行队伍后不参与战斗、奇遇和批量回店。 */
+function reserveAtInn(g, p) {
+  const index = g.team.indexOf(p);
+  if (g.innGuest || index < 0 || p.on) return false;
+  g.team.splice(index, 1);
+  g.innGuest = p;
+  p.log.push("第" + g.stage + "关 · 在旅店留座休息");
+  return true;
+}
+/** 接回原伙伴，保留成长记录，在当前备战席重新找空位。 */
+function recallFromInn(g) {
+  const p = g.innGuest;
+  if (!p || unit(g, p.id)) return false;
+  g.innGuest = null;
+  g.team.push(p);
+  positionBench(g, p);
+  p.log.push("第" + g.stage + "关 · 从旅店回到备战席");
+  return true;
+}
+/** 分配初始站位。参数：g（旅程）、units（伙伴列表）。返回：无。 */
 function startSlots(g, units) {
   let first = units.find(front);
-  [first, ...units.filter((p) => p !== first)].forEach((p, i) => {
+  [first, ...units.filter(
+    /* 筛选其余伙伴。参数：p。返回：是否匹配。 */
+    (p) => p !== first)].forEach(
+      /* 设置初始站位。参数：p、i。返回：无。 */
+      (p, i) => {
     p.on = true;
     [p.x, p.y] = [
       [0.5, 0.245],
@@ -418,30 +573,34 @@ function startSlots(g, units) {
     ][i];
   });
 }
+/** 累加经验并处理升级。参数：p（伙伴）、xp（经验值）。返回：无。 */
 function gain(p, xp) {
   let e = p.xp + xp;
   p.lv = Math.min(200, p.lv + Math.floor(e / 100));
   p.xp = p.lv === 200 ? 0 : e % 100;
 }
+/** 列出基础职业可选分支。参数：p（伙伴）。返回：路线编号数组。 */
 function pathOptions(p) {
-  return seq(p.base === "K0" ? 2 : 3).map((i) => p.base[0] + (i + 1));
+  return seq(p.base === "K0" ? 2 : 3).map(/* 读取路线编号。参数：i。返回：职业分支ID。 */ (i) => p.base[0] + (i + 1));
 }
+/** 检查转职资格并应用路线。参数：p（伙伴）、path（路线编号）。返回：是否转职成功。 */
 function advance(p, path) {
   if (!canUp(p) || !pathOptions(p).includes(path)) return false;
   p.path = path;
   p.passiveId = path + "p";
   p.skills[0].id = path;
-  let conflict = p.skills.findIndex((a, i) => i && a.id === path);
+  let conflict = p.skills.findIndex(/* 定位已学主动技能。参数：a、i。返回：是否匹配。 */ (a, i) => i && a.id === path);
   if (conflict > 0)
     p.skills[0].lv = Math.min(
       5,
       p.skills[0].lv + p.skills.splice(conflict, 1)[0].lv,
     );
-  let same = p.skills.findIndex((a, i) => i && a.id === path + "p");
+  let same = p.skills.findIndex(/* 定位已学被动技能。参数：a、i。返回：是否匹配。 */ (a, i) => i && a.id === path + "p");
   p.passiveLv = same > 0 ? Math.min(5, 1 + p.skills.splice(same, 1)[0].lv) : 1;
   p.log.push("一转 · 成为" + role(p));
   return true;
 }
+/** 计算合成后的基础成长。参数：g（旅程）、a（主伙伴）、b（素材伙伴）。返回：合成预览伙伴。 */
 function fuseBase(g, a, b) {
   let p = copy(a),
     reward =
@@ -450,30 +609,37 @@ function fuseBase(g, a, b) {
       (!g.mergeUsed && b.q > 0 && flags(g, 120) ? 2 : 0);
   p.lv = Math.min(200, Math.max(p.lv + reward, Math.floor(b.lv * 0.8)));
   p.q = Math.max(p.q, b.q);
+  // 只有梦幻素材能传授原生动物天赋，普通合成与同种合成都保留已有副天赋。
+  if (b.q === 4 && b.s !== a.s) p.sub = b.s;
   return p;
 }
 // A token is an index in the two original skill lists (0–5 and 6–11).
 // The editor only moves tokens. Levels are read from the heroes on preview
 // and commit, so a cancelled drag or modified option cannot mint a skill.
+/** 初始化上下排技能和天赋选择。参数：a（主伙伴）、b（素材伙伴）。返回：合成草稿。 */
 function fusionRows(a, b) {
+  /** 编码一排技能来源。参数：p（伙伴）、base（来源偏移量）。返回：六格引用数组。 */
   const side = (p, base) =>
-    seq(6).map((i) => (skillList(p)[i] ? [i + base] : []));
+    seq(6).map(/* 生成技能格引用。参数：i。返回：来源下标数组，空格为[]。 */ (i) => (skillList(p)[i] ? [i + base] : []));
   return { rows: [side(a, 0), side(b, 6)], talent: false };
 }
+/** 解析技能的原始归属。参数：a（主伙伴）、b（素材伙伴）、ref（来源编号）。返回：原技能或undefined。 */
 function sourceSkill(a, b, ref) {
   if (!Number.isInteger(ref) || ref < 0 || ref >= 12) return;
   return skillList(ref < 6 ? a : b)[ref % 6];
 }
+/** 校验继承方案并预演合成。参数：g（旅程）、a（主伙伴）、b（素材伙伴）、opt（继承选项）。返回：预览伙伴和错误信息，成功时含习得与溢出信息。 */
 function plan(g, a, b, opt = {}) {
   const p = fuseBase(g, a, b);
+  /** 封装合成失败原因。参数：err（错误提示）。返回：预览伙伴与错误信息。 */
   const invalid = (err) => ({ p, err });
   let rows = opt.rows;
   // Simulation scripts may ask to learn just one specific skill.
   if (!rows) {
     rows = fusionRows(a, b).rows;
     if (opt.learn) {
-      const src = skillList(b).findIndex((s) => s.id === opt.learn);
-      const same = skillList(a).findIndex((s) => s.id === opt.learn);
+      const src = skillList(b).findIndex(/* 定位指定学习技能。参数：s。返回：是否匹配。 */ (s) => s.id === opt.learn);
+      const same = skillList(a).findIndex(/* 定位对应技能。参数：s。返回：是否匹配。 */ (s) => s.id === opt.learn);
       if (src < 0) return invalid("无法找到素材技能");
       const slot = same >= 0 ? same : (opt.slot ?? skillList(a).length);
       if (slot >= p.q + nativeCount(a) || slot < 0)
@@ -486,10 +652,11 @@ function plan(g, a, b, opt = {}) {
     !Array.isArray(rows) ||
     rows.length !== 2 ||
     rows.some(
+      /* 检查非法行。参数：r。返回：是否匹配。 */
       (r) =>
         !Array.isArray(r) ||
         r.length !== 6 ||
-        r.some((slot) => !Array.isArray(slot)),
+        r.some(/* 检查非法格。参数：slot。返回：是否匹配。 */ (slot) => !Array.isArray(slot)),
     ) ||
     (!a.path && !rows[0][0].includes(0))
   )
@@ -498,11 +665,12 @@ function plan(g, a, b, opt = {}) {
   if (
     all.length !== skillList(a).length + skillList(b).length ||
     new Set(all).size !== all.length ||
-    all.some((i) => !sourceSkill(a, b, i))
+    all.some(/* 检查无效来源。参数：i。返回：是否匹配。 */ (i) => !sourceSkill(a, b, i))
   )
     return invalid("技能来源有误");
   if (a.path) {
     const [active, passive] = rows[0].map(
+      /* 读取首个来源技能。参数：slot。返回：技能记录或空值。 */
       (slot) => sourceSkill(a, b, slot[0])?.id,
     );
     if (
@@ -519,13 +687,17 @@ function plan(g, a, b, opt = {}) {
   for (const [index, slot] of rows[0].entries()) {
     if (!slot.length) continue;
     if (index >= p.q + nativeCount(a)) return invalid("品质尚未解锁该栏");
-    const parts = slot.map((i) => sourceSkill(a, b, i));
+    const parts = slot.map(/* 读取来源技能。参数：i。返回：技能记录。 */ (i) => sourceSkill(a, b, i));
     const id = parts[0].id;
-    if (parts.some((s) => s.id !== id) || skills.some((s) => s.id === id))
+    if (parts.some(
+      /* 检查不同技能。参数：s。返回：是否匹配。 */
+      (s) => s.id !== id) || skills.some(
+        /* 检查重复技能。参数：s。返回：是否匹配。 */
+        (s) => s.id === id))
       return invalid("请把同名技能拖到一起升级");
-    const level = parts.reduce((sum, s) => sum + s.lv, 0);
+    const level = parts.reduce(/* 累加。参数：sum、s。返回：累计等级。 */ (sum, s) => sum + s.lv, 0);
     skills.push({ id, lv: Math.min(5, level) });
-    if (slot.some((i) => i >= 6)) acquired.push(SK[id].name);
+    if (slot.some((i) => i >= 6)) acquired.push(id);
     if (level > 5) overflow.push({ id, amount: level - 5 });
   }
   if (a.path) {
@@ -535,16 +707,17 @@ function plan(g, a, b, opt = {}) {
   }
   p.skills = skills;
   if (opt.talent) p.tal = b.tal;
-  if (b.q === 4 && b.s !== a.s) p.sub = b.s;
-  return { p, err: "", learn: acquired.join("、"), overflow };
+  return { p, err: "", acquired, learn: acquired.map((id) => SK[id].name).join("、"), overflow };
 }
 // Both drag directions address the same two cells. A stacked skill can be
 // split back onto a vacant lower cell before confirmation.
+/** 交换或合并上下排技能。参数：a（主伙伴）、b（素材伙伴）、rows（两排引用）、upper（上排下标）、lower（下排下标）。返回：错误提示，成功为空串。 */
 function swapFusionSkill(a, b, rows, upper, lower) {
   const top = rows[0][upper],
     bottom = rows[1][lower];
   if (!top || !bottom || upper >= Math.max(a.q, b.q) + nativeCount(a))
     return "该技能栏尚未解锁";
+  /** 读取草稿引用的技能。参数：ref（来源编号）。返回：技能记录。 */
   const read = (ref) => sourceSkill(a, b, ref);
   if (top.length === 2) {
     if (bottom.length) return "请先将升级的技能拖回下排空格";
@@ -564,27 +737,31 @@ function swapFusionSkill(a, b, rows, upper, lower) {
   }
   if (
     bottom.length &&
-    rows[0].some((s) => s.length && read(s[0]).id === read(bottom[0]).id)
+    rows[0].some(/* 检查同名技能。参数：s。返回：是否匹配。 */ (s) => s.length && read(s[0]).id === read(bottom[0]).id)
   )
     return "请拖到上排的同名技能上升级";
   [rows[0][upper], rows[1][lower]] = [bottom, top];
   return "";
 }
+/** 检查移除后能否保留常规队员。参数：g（旅程）、p（伙伴）。返回：是否允许移除。 */
 function canLose(g, p) {
   return !p.on || p.s === 7 || regular(g).length > 1;
 }
+/** 处理伙伴离队。参数：g（旅程）、p（伙伴）、reason（离队原因）。返回：无。 */
 function retire(g, p, reason) {
-  g.team = g.team.filter((x) => x.id !== p.id);
+  g.team = g.team.filter(/* 筛选其余伙伴。参数：x。返回：是否匹配。 */ (x) => x.id !== p.id);
   p.log.push(reason);
   g.retired.push(p);
   g.log.push(p.name + " · " + reason);
 }
+/** 校验方案并实际合成。参数：g（旅程）、aid（主伙伴编号）、bid（素材编号）、opt（合成选项）。返回：是否成功。 */
 function merge(g, aid, bid, opt) {
   let a = unit(g, aid),
     b = unit(g, bid);
   if (!a || !b || a === b || !canLose(g, b)) return false;
-  let { p, err, learn } = plan(g, a, b, opt);
+  let { p, err, learn, acquired } = plan(g, a, b, opt);
   if (err) return false;
+  if (!g.singleStage && g.stage <= 30) recordMentor(g, a, b, p, acquired);
   p.log.push(
     "第" +
       g.stage +
@@ -592,30 +769,39 @@ function merge(g, aid, bid, opt) {
       b.name +
       "传承" +
       (learn || "经验") +
+      (p.sub !== a.sub ? "，获得副天赋「" + RACIAL[p.sub].name + "」" : "") +
       "，升至 Lv." +
       p.lv,
   );
-  g.team[g.team.indexOf(a)] = p;
+  // 预览只改副本，提交时同步保留伙伴，避免已打开的详情仍读取合成前的数据。
+  Object.assign(a, p);
   retire(g, b, "向" + a.name + "传承后回店");
   g.mergeUsed = true;
   return true;
 }
+/** 计算送回旅店的收益。参数：g（旅程）、p（伙伴）。返回：金币数。 */
 function backPay(g, p) {
   return PAY[p.q] + (flags(g, 96) && !g.returnUsed ? 2 : 0);
 }
+/** 送回伙伴并结算收益。参数：g（旅程）、p（伙伴）。返回：是否成功。 */
 function backInn(g, p) {
-  if (!canLose(g, p)) return false;
+  if (unit(g, p.id) !== p || !canLose(g, p)) return false;
   g.gold += backPay(g, p);
   g.returnUsed = true;
   retire(g, p, "回到" + INNS[g.lodge]);
   return true;
 }
-function stats(p, g) {
+/** 汇总伙伴成长、道具与上阵加成。战斗开始时复用已校验的阵型。 */
+function stats(p, g, form = activeFormation(g)) {
   let [hp, atk, arm, mr, d, cd] = BASE[p.base],
     x = p.lv - 1,
     dist = range(p),
     on = field(g);
-  let v = [0, 0, 0, 0, 0, 0];
+  const effect = p.on && form ? form.effect : {};
+  const v = [
+    (effect.hp || 0) / 100, (effect.power || 0) / 100, (effect.rate || 0) / 100,
+    effect.defense || 0, effect.defense || 0, 0,
+  ];
   for (let i of g.items)
     if (i <= 60) {
       let j = Math.floor((i - 1) / 6),
@@ -635,8 +821,8 @@ function stats(p, g) {
   let lower = flags(g, 109) && p.q < 2 ? 0.15 : 0;
   let full = flags(g, 97) && regular(g).length === g.max ? 0.12 : 0;
   let resonance =
-    flags(g, 117) && new Set(regular(g).map((p) => p.s)).size >= 5 ? 0.15 : 0;
-  let many = flags(g, 103) && new Set(on.map((p) => p.base)).size >= 3;
+    flags(g, 117) && new Set(regular(g).map(/* 读取物种编号。参数：p。返回：物种下标。 */ (p) => p.s)).size >= 5 ? 0.15 : 0;
+  let many = flags(g, 103) && new Set(on.map(/* 读取基础职业。参数：p。返回：职业编码。 */ (p) => p.base)).size >= 3;
   return {
     max: Math.floor(hp * (1 + 0.055 * x) * (1 + v[0] + lower + full)),
     power: Math.floor(
@@ -654,16 +840,384 @@ function stats(p, g) {
     speed: v[2] + resonance + (g.boon?.rate || 0) + (many ? 0.1 : 0),
     walk:
       (dist >= 3 ? 2.2 : "SF".includes(p.base[0]) ? 3.2 : 2.5) *
-      (many ? 1.2 : 1),
-    dist,
+      (many ? 1.2 : 1) *
+      (1 + (effect.walk || 0) / 100),
+    dist: dist >= 3 ? dist + (effect.reach || 0) : dist,
     cd,
     initShield: v[5],
   };
 }
 
 
+// core/chronicle.js
+// 只收录胜局。中途读入旧存档时从当前关开始，既不补造旧战况，也不靠昵称匹配伙伴。
+function journeyNotes(g) {
+  return (g.chronicle ??= { heroes: {}, lessons: [], scenes: [] });
+}
+
+function storyActor(p) {
+  if (p.enemy) return { enemy: true, code: p.code, name: p.name };
+  const { id, name, s, base, path, lv } = p;
+  return { id, name, s, base, path, lv };
+}
+
+// 技能在合成时可能被换走或同名升级。旧传授仍保留当时的成绩，后续只记给当前来源。
+function recordMentor(g, before, donor, after, acquired) {
+  const { lessons } = journeyNotes(g);
+  const kept = skillList(after).map((s) => s.id);
+  for (const link of lessons)
+    if (link.to === after.id && (!kept.includes(link.skill) || acquired.includes(link.skill)))
+      link.closed = true;
+  for (const skill of acquired) {
+    const prior = skillList(before).find((s) => s.id === skill);
+    if (prior && prior.lv >= skillList(after).find((s) => s.id === skill).lv) continue;
+    lessons.push({
+      from: storyActor(donor), to: after.id, stage: g.stage, skill,
+      improved: !!prior, casts: 0, aids: 0,
+    });
+  }
+}
+
+function recordChapter(g, units) {
+  const notes = journeyNotes(g);
+  if (notes.last >= g.stage) return;
+  notes.first ??= g.stage;
+  if (g.stage === 1) notes.departure = units.filter((u) => !u.enemy).map((u) => u.name);
+  notes.last = g.stage;
+  for (const u of units) {
+    if (u.enemy) continue;
+    const p = unit(g, u.id);
+    if (!p?.on) continue;
+    const rec = notes.heroes[u.id] ??= {
+      start: role(u), first: g.stage, wins: 0,
+      sharedDamage: 0, healing: 0, shielding: 0, dmg: 0, kills: 0,
+    };
+    rec.wins++;
+    rec.actor = storyActor(p);
+    for (const stat of ["sharedDamage", "healing", "shielding", "dmg", "kills"])
+      rec[stat] += u[stat] || 0;
+    for (const link of notes.lessons) {
+      if (link.to !== u.id || link.closed) continue;
+      if (!skillList(u).some((s) => s.id === link.skill)) {
+        link.closed = true;
+        continue;
+      }
+      link.casts += u.casts?.[link.skill] || 0;
+      link.aids += u.urgentHeals?.[link.skill] || 0;
+    }
+  }
+  // 两段旅途各选一幕，终战另留一幕。快照中的姓名、职业和等级都停在当时。
+  const section = g.stage === 30 ? 2 : g.stage <= 12 ? 0 : 1;
+  for (const event of g.battle?.moments || []) {
+    const from = units.find((u) => u.id === event.source);
+    const to = units.find((u) => u.id === event.target);
+    if (!to || !from || from.enemy) continue;
+    let priority;
+    if (event.kind === "down" && to.enemy && to.boss)
+      priority = event.alone ? 9 : g.stage % 10 === 0 ? 4 : 2;
+    else if (event.kind === "revive" && !to.enemy) priority = 7;
+    else if (event.kind === "save" && !to.enemy) priority = 6;
+    else if (event.kind === "heal" && !to.enemy) priority = from === to ? 3 : 5;
+    else continue;
+    if (section === 2 && event.kind === "down") priority = 10;
+    if (notes.scenes[section]?.priority >= priority) continue;
+    notes.scenes[section] = {
+      priority, stage: g.stage, event, from: storyActor(from), to: storyActor(to),
+    };
+  }
+}
+
+const storyAmount = (n) => n.toLocaleString("zh-CN");
+
+function sceneCaption({ stage, from, to, event: e }, notes) {
+  const who = SPEC[from.s] + from.name;
+  if (e.kind === "heal") {
+    const helper = from.id === to.id ? "它给自己" : from.name + "为它";
+    return `${to.name}只剩 ${e.hp} 点生命。${helper}补回了 ${storyAmount(e.amount)} 点，战斗还在继续。`;
+  }
+  if (e.kind === "save")
+    return `「${e.reason}」救下了${to.name}。那一刻，它的生命只剩 ${e.hp} 点。`;
+  if (e.kind === "revive")
+    return `伙伴们又看见了${who}的身影。它带着 ${storyAmount(e.hp)} 点生命重新站了起来。`;
+  const alone = e.alone ? "伙伴中只剩" + who + "还站着。它" : who;
+  const action = e.arrow ? "一箭射倒了" : e.type === "dot" ? "留下的持续伤害击败了"
+    : e.crit ? "一记暴击打倒了" : "击败了";
+  if (stage === 30) {
+    const first = notes.heroes[from.id]?.first;
+    if (notes.first === 1 && first > 20 && !e.alone && !e.arrow)
+      return `第 ${first} 关才第一次上阵的${who}，给了${to.name}最后一击。我们可以回家了！`;
+    return alone + action + to.name + "。回旅店的路上，大家又走在了一起。";
+  }
+  if (!e.alone && !e.arrow && !e.crit && stage <= 12 && e.hp && !e.shield)
+    return `${to.name}只剩 ${storyAmount(e.hp)} 点生命。${who}打出了最后一击。`;
+  return alone + action + to.name + "。";
+}
+
+function heroPassage(rec) {
+  const p = rec.actor, job = role(p);
+  const start = rec.first === 1 ? "出发时，" : `第 ${rec.first} 关，`;
+  const intro = rec.start !== job
+    ? `${start}${p.name}还是一名${rec.start}。走到终点，它已是${job}。`
+    : `${SPEC[p.s]}${p.name}以${job}的身份陪大家赢下了 ${rec.wins} 场战斗。`;
+  const result = rec.sharedDamage
+    ? `它替同伴分担了 ${storyAmount(rec.sharedDamage)} 点伤害。`
+    : rec.shielding ? `它的护盾挡下了 ${storyAmount(rec.shielding)} 点伤害。`
+    : rec.healing ? `一路上，它恢复了 ${storyAmount(rec.healing)} 点生命。`
+    : rec.dmg ? `一路上，它打出了 ${storyAmount(rec.dmg)} 点伤害。`
+    : `回到旅店时，它已经 ${p.lv} 级了。`;
+  return { label: rec.start !== job ? "长大的尾巴" : "一路同行", actor: p, text: intro + result };
+}
+
+function legacyPassage(notes) {
+  const lesson = notes.lessons.filter((l) => notes.heroes[l.to] && (l.aids || l.casts))
+    .sort((a, b) => b.aids - a.aids || b.casts - a.casts)[0];
+  if (!lesson) return;
+  const { from, stage, skill, casts, aids, improved } = lesson;
+  const pupil = notes.heroes[lesson.to].actor.name, move = "「" + SK[skill].name + "」";
+  const lessonText = improved ? `和它一起练过的${move}` : `它传授的${move}`;
+  const effect = aids ? `，有 ${aids} 次把伙伴的生命拉回了四分之一以上。` : "。";
+  return { label: "留下的礼物", actor: from,
+    text: `第 ${stage} 关，${SPEC[from.s]}${from.name}先回了旅店。后来，${pupil}又施放了 ${casts} 次${lessonText}${effect}` };
+}
+
+function storyTitle(team, scenes, map) {
+  const tails = "零一二三四五六七八九"[team.length];
+  if (team.some((p) => p.s === 7) && team.length > 1)
+    return "零一二三四五六七八"[team.length - 1] + "条尾巴与一只卡皮巴拉";
+  const end = scenes.at(-1);
+  if (end?.stage === 30 && end.event.kind === "down") {
+    if (end.event.arrow) return SPEC[end.from.s] + "的最后一箭";
+    if (end.event.alone) return "最后站着的" + SPEC[end.from.s];
+    if (Array.from(end.from.name).length <= 4) return end.from.name + "与" + end.to.name;
+  }
+  return WORLDS[map].name + "的" + tails + "条尾巴";
+}
+
+// 返回独立、可序列化的成书内容。无尽模式改名、转职或换阵都不会改写旧页。
+function makeStory(g) {
+  const notes = journeyNotes(g);
+  const team = field(g).map(storyActor);
+  const scenes = notes.scenes.filter(Boolean).map((s) => ({
+    stage: s.stage, t: s.event.t, kind: s.event.kind, from: s.from, to: s.to, text: sceneCaption(s, notes),
+  }));
+  const heroes = team.map((p) => notes.heroes[p.id]).filter(Boolean);
+  const grew = (h) => h.start !== role(h.actor);
+  heroes.sort((a, b) => grew(b) - grew(a) || b.wins - a.wins || b.sharedDamage - a.sharedDamage || b.dmg - a.dmg);
+  const passages = [];
+  if (heroes.length) passages.push(heroPassage(heroes[0]));
+  const legacy = legacyPassage(notes);
+  if (legacy) passages.push(legacy);
+  else if (heroes.length > 1) {
+    const partner = heroes.slice(1).sort((a, b) => (b.healing + b.shielding) - (a.healing + a.shielding) || b.dmg - a.dmg)[0];
+    const { actor, healing, shielding, dmg, kills } = partner;
+    const text = healing || shielding
+      ? `${actor.name}的本领，是让大家多撑一会儿。` +
+        [healing && `恢复了 ${storyAmount(healing)} 点生命`, shielding && `用护盾抵挡了 ${storyAmount(shielding)} 点伤害`].filter(Boolean).join("，") + "。"
+      : `${SPEC[actor.s]}${actor.name}一路冲锋，造成了 ${storyAmount(dmg)} 点伤害，击败了 ${kills} 名敌人。`;
+    passages.push({ label: healing || shielding ? "身后的暖光" : "并肩作战", actor, text });
+  }
+  const { map, lodge, kills } = g;
+  const title = storyTitle(team, notes.scenes.filter(Boolean), map);
+  const first = notes.first || 30;
+  const introduction = first === 1
+    ? `旅程始于${world(g).name}。从${INNS[lodge]}出发时，第一场战斗的名单上写着${notes.departure.join("、")}。`
+    : `在${world(g).name}，我们打赢了最后一战。回到${INNS[lodge]}，翻开从第 ${first} 关开始的手记。`;
+  return { title, introduction, map, lodge, first, kills, team, passages, scenes, trial: !!g.lab };
+}
+
+
+// core/formations.js
+// need 的数字键是物种编号，职业键为基础职业。效果数值以百分数、秒和人数表示。
+const FORMATIONS = [
+  {
+    id: "sprout", name: "萌芽阵", size: 5, icon: "K1p",
+    need: { species: 4 }, effect: { hp: 6, power: 6 },
+  },
+  {
+    id: "breeze", name: "疾风阵", size: 5, icon: "R2p",
+    need: { 2: 1, 5: 1 }, effect: { rate: 12, walk: 12 },
+  },
+  {
+    id: "grove", name: "松林阵", size: 5, icon: "P1p",
+    need: { same: 2 }, effect: { defense: 12 },
+  },
+  {
+    id: "crescent", name: "月牙阵", size: 5, icon: "S1",
+    need: { 1: 1, 3: 1 }, effect: { power: 4, crit: 8 },
+  },
+  {
+    id: "firefly", name: "萤火阵", size: 5, icon: "H1",
+    need: { H0: 1, jobs: 3 }, effect: { interval: 6, targets: 1, heal: 18 },
+  },
+  {
+    id: "farSight", name: "鹰眼阵", size: 5, icon: "R1p",
+    need: { R0: 1, M0: 1 }, effect: { reach: 1 },
+  },
+  {
+    id: "snowstep", name: "踏雪阵", size: 5, icon: "S3p",
+    need: { 1: 1, 2: 1 }, effect: { firstDodge: true },
+  },
+  {
+    id: "chain", name: "连环阵", size: 5, icon: "F1p",
+    need: { splitSpecies: 1 }, effect: { every: 3, follow: 50 },
+  },
+  {
+    id: "unity", name: "同心阵", size: 6, icon: "K1",
+    need: { jobs: 5 }, effect: { hp: 9, power: 9 },
+  },
+  {
+    id: "volley", name: "连弩阵", size: 6, icon: "R1",
+    need: { R0: 2 }, effect: { rate: 18, crit: 6 },
+  },
+  {
+    id: "bulwark", name: "壁垒阵", size: 6, icon: "W2",
+    need: { W0: 1, P0: 1 }, effect: { defense: 16, shield: 12, duration: 8 },
+  },
+  {
+    id: "spark", name: "灵光阵", size: 6, icon: "M2p",
+    need: { 4: 1, 5: 1 }, effect: { power: 8, cooldown: 12 },
+  },
+  {
+    id: "rain", name: "春雨阵", size: 6, icon: "H1p",
+    need: { 6: 1, H0: 1 }, effect: { hp: 6, interval: 5, targets: 2, heal: 18 },
+    bossEffect: { heal: 6 },
+  },
+  {
+    id: "thorns", name: "荆棘阵", size: 6, icon: "P3",
+    need: { 0: 2, F0: 1 }, effect: { reflect: 45 },
+    bossEffect: { reflect: 15 },
+  },
+  {
+    id: "spring", name: "清泉阵", size: 6, icon: "P1",
+    need: { 2: 1, 4: 1, H0: 1 }, effect: { interval: 4, cleanse: 2, immunity: 2 },
+  },
+  {
+    id: "quake", name: "震地阵", size: 6, icon: "F2",
+    need: { 3: 1, F0: 2 }, effect: { every: 4, stun: 1 },
+  },
+  {
+    id: "dipper", name: "北斗阵", size: 7, icon: "K2",
+    need: { species: 6 }, effect: { hp: 12, power: 12 },
+  },
+  {
+    id: "hunt", name: "追猎阵", size: 7, icon: "S1p",
+    need: { 3: 1, S0: 2 }, effect: { crit: 12, execute: 28 },
+  },
+  {
+    id: "armor", name: "铁甲阵", size: 7, icon: "W2p",
+    need: { 0: 1, 6: 2 }, effect: { defense: 22, shield: 16, duration: 8, perWave: true },
+  },
+  {
+    id: "storm", name: "雷云阵", size: 7, icon: "M3",
+    need: { M0: 2 }, effect: { power: 12, interval: 5, targets: 2, bolt: 150 },
+  },
+  {
+    id: "bloom", name: "花海阵", size: 7, icon: "H3",
+    need: { H0: 1, P0: 1, jobs: 5 }, effect: { hp: 10, interval: 4, targets: 3, heal: 18 },
+  },
+  {
+    id: "siphon", name: "饮月阵", size: 7, icon: "S2p",
+    need: { 1: 2, 3: 1, W0: 1 }, effect: { drain: 22 },
+  },
+  {
+    id: "echo", name: "回声阵", size: 7, icon: "W3p",
+    need: { 5: 2, P0: 1 }, effect: { repeat: 40, delay: 0.5 },
+  },
+  {
+    id: "rend", name: "裂甲阵", size: 7, icon: "W1p",
+    need: { pairedJobs: 2, W0: 1 }, effect: { shred: 15, stacks: 5 },
+  },
+  {
+    id: "myriad", name: "万象阵", size: 8, icon: "K2p",
+    need: { species: 6, jobs: 6 }, effect: { hp: 16, power: 16 },
+  },
+  {
+    id: "gale", name: "风暴阵", size: 8, icon: "R3",
+    need: { R0: 2, S0: 1, F0: 1 }, effect: { rate: 28, crit: 16 },
+  },
+  {
+    id: "mountain", name: "山海阵", size: 8, icon: "P3p",
+    need: { 6: 1, P0: 2, W0: 1 }, effect: { defense: 30, shield: 24, duration: 8, perWave: true },
+  },
+  {
+    id: "tempest", name: "天雷阵", size: 8, icon: "M3p",
+    need: { 4: 2, M0: 2 }, effect: { cooldown: 18, interval: 4, targets: 3, bolt: 200 },
+    bossEffect: { bolt: 150 },
+  },
+  {
+    id: "phoenix", name: "不灭阵", size: 8, icon: "H2p",
+    need: { 7: 1, H0: 2 }, effect: { hp: 16, rescue: 60, rally: 25 },
+  },
+  {
+    id: "wildfire", name: "星火阵", size: 8, icon: "M1",
+    need: { pairedSpecies: 3 }, effect: { ignite: 6, radius: 2, blast: 200 },
+    bossEffect: { blast: 150 },
+  },
+  {
+    id: "kindred", name: "连心阵", size: 8, icon: "H3p",
+    need: { 0: 1, 6: 1, H0: 2 }, effect: { relay: 70, targets: 2 },
+  },
+  {
+    id: "cycle", name: "轮转阵", size: 8, icon: "M2",
+    need: { 7: 1, W0: 1, M0: 1, R0: 1 }, effect: { casters: 4, resets: 2 },
+  },
+];
+
+// 独立位置的卡皮巴拉也算一人。继承的副天赋和技能不改变动物或职业计数。
+function formationCounts(g) {
+  const team = field(g);
+  const counts = {
+    size: team.length, species: 0, jobs: 0, same: 0,
+    pairedSpecies: 0, pairedJobs: 0, splitSpecies: 0,
+  };
+  const jobsBySpecies = new Map();
+  for (const { s, base } of team) {
+    if (!counts[s]) counts.species++;
+    if (!counts[base]) counts.jobs++;
+    counts[s] = (counts[s] || 0) + 1;
+    counts[base] = (counts[base] || 0) + 1;
+    counts.same = Math.max(counts.same, counts[s]);
+    // 同一物种或职业即使有四人也只算一组。
+    if (counts[s] === 2) counts.pairedSpecies++;
+    if (counts[base] === 2) counts.pairedJobs++;
+    if (!jobsBySpecies.has(s)) jobsBySpecies.set(s, new Set());
+    jobsBySpecies.get(s).add(base);
+  }
+  for (const jobs of jobsBySpecies.values()) if (jobs.size >= 2) counts.splitSpecies++;
+  return counts;
+}
+
+function formationReady(form, counts) {
+  return counts.size >= form.size &&
+    Object.entries(form.need).every(([key, n]) => (counts[key] || 0) >= n);
+}
+
+// 存档仅记一个编号。开战和查看属性时重新校验，旧存档视为未选择。
+function activeFormation(g, counts) {
+  if (!g.formation) return null;
+  const form = FORMATIONS.find((f) => f.id === g.formation);
+  return form && formationReady(form, counts || formationCounts(g)) ? form : null;
+}
+
+// 只替换大首领战敌方的指定系数，整场援军沿用同一份阵型。保留原阵供我方和其他战斗使用。
+const bigBossFormations = new Map(FORMATIONS.filter((f) => f.bossEffect).map((f) =>
+  [f.id, { ...f, effect: { ...f.effect, ...f.bossEffect } }]));
+
+// 每次新建战斗都抽一次。单关挑战和旧存档从首次开战的关卡初始化独立随机流。
+function drawEnemyFormation(g) {
+  const { stage } = g;
+  if (stage < 15) return null;
+  const size = stage < 20 ? 5 : stage < 25 ? 6 : stage < 30 ? 7 : 8;
+  const pool = FORMATIONS.filter((f) => f.size === size);
+  g.rng.formation ??= encounter(g).seed ^ Math.imul(g.map, 0x9e3779b1) ^ stage;
+  const form = pick(g, pool, "formation");
+  return stage % 10 === 0 ? bigBossFormations.get(form.id) ?? form : form;
+}
+
+
 // core/summons.js
 // 判断剩余召唤类型，计算权重并生成首盘和后续召唤结果。
+/** 计算各物种的召唤权重。参数：g（旅程）、special（是否特殊召唤）、natural（是否自然召唤）。返回：物种权重数组。 */
 function weights(g, special = false, natural = true) {
   if (special) return [...Array(7).fill(106 / 875), 133 / 875];
   let cap = Math.min(
@@ -673,13 +1227,13 @@ function weights(g, special = false, natural = true) {
       (flags(g, 112) ? 0.04 : 0) +
       (natural && g.mod === "orange" ? 0.02 : 0),
   );
-  let w = seq(7).map((s) => {
+  let w = seq(7).map(/* 计算物种初始权重。参数：s。返回：调整后的权重值。 */ (s) => {
     let v =
       innWeight(g.lodge, s) *
       (flags(g, 93) && g.room?.includes(s) ? 1.35 : 1) *
       (flags(g, 113) && s === g.star ? 2 : 1) *
       (natural && s === world(g).local && g.mod === "dog" ? 1.6 : 1);
-    GROUPS.forEach((group, i) => {
+    GROUPS.forEach(/* 应用道具加权。参数：group、i。返回：无。 */ (group, i) => {
       if (flags(g, 61 + i * 3) && group.includes(s))
         v *= group.length === 1 ? 1.5 : 1.25;
     });
@@ -689,29 +1243,30 @@ function weights(g, special = false, natural = true) {
     idx = seq(7),
     out = [];
   while (idx.length) {
-    let sum = idx.reduce((n, i) => n + w[i], 0),
-      over = idx.filter((i) => (rest * w[i]) / sum > 0.3);
+    let sum = idx.reduce(/* 累加。参数：n、i。返回：可分配权重。 */ (n, i) => n + w[i], 0),
+      over = idx.filter(/* 筛选超过上限的物种。参数：i。返回：是否匹配。 */ (i) => (rest * w[i]) / sum > 0.3);
     if (!over.length) {
-      idx.forEach((i) => (out[i] = (rest * w[i]) / sum));
+      idx.forEach(/* 分摊剩余权重。参数：i。返回：赋入值。 */ (i) => (out[i] = (rest * w[i]) / sum));
       break;
     }
-    over.forEach((i) => {
+    over.forEach(/* 固定上限权重。参数：i。返回：无。 */ (i) => {
       out[i] = 0.3;
       rest -= 0.3;
     });
-    idx = idx.filter((i) => !over.includes(i));
+    idx = idx.filter(/* 筛选未封顶物种。参数：i。返回：是否匹配。 */ (i) => !over.includes(i));
   }
   return [...out, cap];
 }
+/** 按九宫格连线判定奖励。参数：board（盘面）、special（是否特殊召唤）、pair（是否启用配对规则）。返回：奖励与连线信息。 */
 function score(board, special = false, pair = false) {
-  const normals = [...new Set(board.filter((x) => x !== 7))],
+  const normals = [...new Set(board.filter(/* 筛选常规物种。参数：x。返回：是否匹配。 */ (x) => x !== 7))],
     groups = new Map(),
     lines = [];
   if (normals.length <= 1)
     return {
       lines: LINES,
       jackpot: true,
-      awards: seq(8).map(() => ({
+      awards: seq(8).map(/* 生成同色奖励。参数：无。返回：伙伴奖励对象。 */ () => ({
         s: normals[0] ?? 7,
         q: 4,
         lv: 1,
@@ -720,7 +1275,11 @@ function score(board, special = false, pair = false) {
       })),
     };
   for (const line of LINES) {
-    const tray = [...new Set(line.map((i) => board[i]).filter((x) => x !== 7))];
+    const tray = [...new Set(line.map(
+      /* 读取连线物种。参数：i。返回：格子中的物种编号。 */
+      (i) => board[i]).filter(
+        /* 筛选常规物种。参数：x。返回：是否匹配。 */
+        (x) => x !== 7))];
     if (tray.length > 1) continue;
     let s = tray[0] ?? 7;
     if (!groups.has(s)) groups.set(s, []);
@@ -730,8 +1289,8 @@ function score(board, special = false, pair = false) {
   let awards = [];
   for (let [s, v] of groups) {
     let k =
-      board.filter((a) => s === a).length +
-      (s === 7 ? 0 : new Set(v.flat().filter((i) => board[i] === 7)).size);
+      board.filter(/* 筛选相同物种。参数：a。返回：是否匹配。 */ (a) => s === a).length +
+      (s === 7 ? 0 : new Set(v.flat().filter(/* 筛选卡皮巴拉格。参数：i。返回：是否匹配。 */ (i) => board[i] === 7)).size);
     awards.push({
       s,
       q: special ? [0, 1, 3, 4, 4, 4][k - 3] : Math.min(4, k - 3),
@@ -742,16 +1301,32 @@ function score(board, special = false, pair = false) {
   }
   if (!awards.length && pair) {
     let ids = normals
-      .map((s) => board.map((x, i) => (x === s ? i : -1)).filter((i) => i >= 0))
+      .map(
+        /* 生成物种位置列表。参数：s。返回：匹配的下标数组。 */
+        (s) => board.map(
+          /* 生成对应格号。参数：x、i。返回：匹配时为下标，否则为-1。 */
+          (x, i) => (x === s ? i : -1)).filter(
+            /* 筛选有效格号。参数：i。返回：是否匹配。 */
+            (i) => i >= 0))
       .filter(
+        /* 筛选可配对组合。参数：x。返回：是否匹配。 */
         (x) =>
           x.length > 1 &&
-          LINES.some((l) => l.filter((i) => x.includes(i)).length >= 2),
+          LINES.some(
+            /* 检查连线交集。参数：l。返回：是否匹配。 */
+            (l) => l.filter(
+              /* 筛选属于组合的格子。参数：i。返回：是否匹配。 */
+              (i) => x.includes(i)).length >= 2),
       )
-      .sort((a, b) => b.length - a.length || a[0] - b[0]);
+      .sort(/* 按长度降序比较。参数：a、b。返回：排序差值。 */ (a, b) => b.length - a.length || a[0] - b[0]);
     if (ids.length) {
       lines.push(
-        LINES.map((l) => l.filter((i) => ids[0].includes(i))).find(
+        LINES.map(
+          /* 取连线与首组的交集。参数：l（连线）。返回：重叠格列表。 */
+          (l) => l.filter(
+            /* 筛选首组内的格子。参数：i。返回：是否匹配。 */
+            (i) => ids[0].includes(i))).find(
+          /* 查找两格组合。参数：l。返回：是否匹配。 */
           (l) => l.length === 2,
         ),
       );
@@ -767,6 +1342,7 @@ function score(board, special = false, pair = false) {
   }
   return { awards, lines };
 }
+/** 生成开局九宫格及职业分配。参数：g（旅程）。返回：初始盘面方案。 */
 function firstBoard(g) {
   let types, jobs;
   if (g.guide) {
@@ -781,17 +1357,18 @@ function firstBoard(g) {
         types.push(kind);
         pool[kind] = 0;
       }
-    } while (!types.some((s) => [0, 1, 3, 6].includes(s)));
+    } while (!types.some(/* 检查可用前排物种。参数：s。返回：是否匹配。 */ (s) => [0, 1, 3, 6].includes(s)));
     do {
-      jobs = types.map((s) => pick(g, POOL[s], "friend") + "0");
-    } while (!jobs.some((b) => "WPF".includes(b[0])));
+      jobs = types.map(/* 抽取随机基础职业。参数：s。返回：职业编码。 */ (s) => pick(g, POOL[s], "friend") + "0");
+    } while (!jobs.some(/* 检查前排职业。参数：b。返回：是否匹配。 */ (b) => "WPF".includes(b[0])));
   }
   let col = randomInt(g, 2);
   return {
     jobs,
-    board: seq(9).map((i) => types[col ? i % 3 : Math.floor(i / 3)]),
+    board: seq(9).map(/* 生成开局格子物种。参数：i。返回：按行或列选取的物种编号。 */ (i) => types[col ? i % 3 : Math.floor(i / 3)]),
   };
 }
+/** 按优先级检查待用召唤。参数：g（旅程）。返回：下一次召唤类型或空值。 */
 function nextRoll(g) {
   return g.clear === 0 && !g.lab && g.left
     ? "first"
@@ -803,6 +1380,7 @@ function nextRoll(g) {
           ? "free"
           : null;
 }
+/** 消耗召唤机会并将奖励加入队伍。参数：g（旅程）、bonus（是否额外召唤）。返回：召唤记录，条件不满足时为undefined。 */
 function roll(g, bonus = false) {
   if (g.phase !== "inn" && g.phase !== "camp") return;
   let kind = bonus ? (g.lucky && !nextRoll(g) ? "lucky" : null) : nextRoll(g);
@@ -817,7 +1395,9 @@ function roll(g, bonus = false) {
     starter = false;
   do {
     board =
-      fix?.board || seq(9).map(() => weighted(g, w, bonus ? "bonus" : "draw"));
+      fix?.board || seq(9).map(
+        /* 按权重抽取物种。参数：无。返回：物种编号。 */
+        () => weighted(g, w, bonus ? "bonus" : "draw"));
     if (g.guide && nat && g.clear === 4 && g.left >= 2) {
       board =
         g.left === 3
@@ -832,7 +1412,9 @@ function roll(g, bonus = false) {
       nat && g.left === 1 && !g.wins && flags(g, 111),
     );
   } while (bonus && !res.awards.length);
-  let got = res.awards.map(({ s, q, lv, pair }, i) => {
+  let got = res.awards.map(
+    /* 应用召唤加成并创建伙伴。参数：{ s, q, lv, pair }（物种、品质、等级和配对标志）、i（奖励下标）。返回：新伙伴。 */
+    ({ s, q, lv, pair }, i) => {
     if (!res.jackpot && nat && !pair) {
       if (!g.wins && !i && regular(g).length < g.max && flags(g, 107)) lv += 3;
       if (q === 1 && !g.firstRare && flags(g, 114)) {
@@ -862,7 +1444,7 @@ function roll(g, bonus = false) {
     g.lucky =
       !g.wins &&
       !g.spHit &&
-      g.round.filter((r) => r.kind === "normal").length === 3;
+      g.round.filter(/* 筛选普通召唤。参数：r。返回：是否匹配。 */ (r) => r.kind === "normal").length === 3;
   }
   if (nat) {
     g.left--;
@@ -896,20 +1478,22 @@ function roll(g, bonus = false) {
 // core/events.js
 // 生成奇遇选项，处理购买、获取道具和事件结算。
 // Keep prompts and resolved choices on the same predicates.
+/** 准备本次奇遇的随机选项。参数：g（旅程）。返回：无。 */
 function prepareEvent(g) {
   g.pending = "event";
   g.event = pick(
     g,
-    seq(10).filter((n) => !g.events.includes(n)),
+    seq(10).filter(/* 筛选未经历奇遇。参数：n。返回：是否匹配。 */ (n) => !g.events.includes(n)),
     "event",
   );
   g.events.push(g.event);
+  /** 打乱连续编号中的候选项。参数：from（起始编号）、n（范围长度）。返回：随机候选列表。 */
   const sample = (from, n) =>
     shuffle(
       g,
       seq(n)
-        .map((i) => from + i)
-        .filter((i) => !flags(g, i)),
+        .map(/* 读取候选编号。参数：i。返回：起始值加下标。 */ (i) => from + i)
+        .filter(/* 筛选未持有道具。参数：i。返回：是否匹配。 */ (i) => !flags(g, i)),
       "event",
     );
   g.prize = [
@@ -918,6 +1502,7 @@ function prepareEvent(g) {
     sample(1, 60)[0],
   ];
 }
+/** 解析奇遇分支。参数：g（旅程）、right（是否右侧选项）。返回：费用、目标和货物。 */
 function eventOffer(g, right) {
   let n = g.event,
     m = g.map,
@@ -925,14 +1510,16 @@ function eventOffer(g, right) {
     goods = null;
   let cost = right ? [0, 3, 0, 0, 4, 0, 8, 0, 0, 6][n] : 0;
   if (n === 1 && right) goods = g.prize.slice(0, 2);
-  if (n === 4 && right) targets = g.team.filter((p) => p.skills[0].lv < 5);
+  if (n === 4 && right) targets = g.team.filter(
+    /* 筛选可升级技能的伙伴。参数：p。返回：是否匹配。 */
+    (p) => p.skills[0].lv < 5);
   if (n === 5) {
     if (right) goods = [g.prize[3]];
     else targets = g.team;
   }
   if (n === 6 && right) goods = [g.prize[2]];
   if (n === 7 && right) {
-    targets = g.team.filter((p) => canLose(g, p));
+    targets = g.team.filter(/* 筛选可离队伙伴。参数：p。返回：是否匹配。 */ (p) => canLose(g, p));
     if (m === 3) goods = [g.prize[0]];
   }
   if (n === 3) {
@@ -941,6 +1528,7 @@ function eventOffer(g, right) {
       cost = { 6: 4, 9: 2, 10: 6 }[m] || 0;
       if ([2, 4, 7, 8, 9, 10].includes(m))
         targets = g.team.filter(
+          /* 筛选符合分支要求的伙伴。参数：p。返回：是否匹配。 */
           (p) =>
             ({
               2: p.s !== 7,
@@ -955,6 +1543,7 @@ function eventOffer(g, right) {
   }
   return { cost, targets, goods };
 }
+/** 校验背包并放入道具。参数：g（旅程）、id（道具编号）、replace（替换位置）、star（指定物种）。返回：是否获得道具。 */
 function acquire(g, id, replace, star) {
   if (!ITEM[id] || flags(g, id) || (id === 113 && !seq(7).includes(star)))
     return false;
@@ -972,6 +1561,7 @@ function acquire(g, id, replace, star) {
   if (id === 113) g.star = star;
   return true;
 }
+/** 购买指定货位并扣费。参数：g（旅程）、index（货位下标）、replace（替换位置）、star（指定物种）。返回：是否购买成功。 */
 function purchase(g, index, replace, star) {
   let id = g.stock?.[index],
     price = PRICE[ITEM[id]?.q];
@@ -986,6 +1576,7 @@ function purchase(g, index, replace, star) {
   g.stock[index] = null;
   return true;
 }
+/** 校验并结算奇遇选择。参数：g（旅程）、right（是否右侧选项）、heroId（伙伴编号）、itemId（道具编号）、replace（替换位置）。返回：是否触发成功。 */
 function triggerEvent(g, right, heroId, itemId, replace) {
   if (g.pending !== "event") return false;
   const offer = eventOffer(g, right),
@@ -1000,16 +1591,20 @@ function triggerEvent(g, right, heroId, itemId, replace) {
   )
     return false;
   g.gold -= offer.cost;
-  const all = (xp) => field(g).forEach((z) => gain(z, xp)),
+  /** 给所有上阵伙伴增加经验。参数：xp（经验值）。返回：无。 */
+  const all = (xp) => field(g).forEach(/* 发放经验。参数：z。返回：无。 */ (z) => gain(z, xp)),
+    /** 优先给低等级伙伴增加经验。参数：xp（经验值）、count（人数）。返回：无。 */
     low = (xp, count = 1) =>
       field(g)
-        .sort((a, b) => a.lv - b.lv || a.id - b.id)
+        .sort(/* 按等级优先比较。参数：a、b。返回：排序差值。 */ (a, b) => a.lv - b.lv || a.id - b.id)
         .slice(0, count)
-        .forEach((z) => gain(z, xp));
+        .forEach(/* 发放经验。参数：z。返回：无。 */ (z) => gain(z, xp));
+  /** 调整金币和叶子余额。参数：x（金币增量）、y（叶子增量）。返回：无。 */
   const pay = (x, y = 0) => {
       g.gold += x;
       g.leaf += y;
     },
+    /** 设置商店折扣。参数：无。返回：写入的折扣值2。 */
     discount = () => (g.discount = 2);
   switch (n) {
     case 0:
@@ -1146,18 +1741,21 @@ function triggerEvent(g, right, heroId, itemId, replace) {
 
 
 // core/trial.js
-// 创建用于指定关卡演练的旅程状态。
-// Test expedition never contributes to campaign unlocks or currency.
+// 单关挑战和自由测试共用适级队伍，演练工具与额外金币仅供自由测试使用。
 function trialGame(map, n, lodge, seed, legend = false) {
+  const g = stageParty(map, n, lodge, seed, legend, "演练集结");
+  g.lab = true;
+  g.until = 0;
+  g.gold = 100;
+  return g;
+}
+function stageParty(map, n, lodge, seed, legend = false, source = "单关集结") {
   let g = baseGame(seed, false, map, lodge);
   g.stage = n;
   g.clear = n - 1;
-  g.lab = true;
-  g.until = 0;
   g.phase = "camp";
   g.max = Math.min(8, 3 + Math.floor(g.clear / 5));
   g.left = 0;
-  g.gold = 100;
   let lv = legend ? 60 : Math.max(1, 1 + Math.floor(g.clear * 2.35));
   let builds = [
     [0, "W2"],
@@ -1190,7 +1788,7 @@ function trialGame(map, n, lodge, seed, legend = false) {
         legend ? 4 : Math.min(3, Math.floor(n / 8)),
         lv,
         k[0] + "0",
-        "演练集结",
+        source,
       );
     p.on = true;
     [p.x, p.y] = points[i];

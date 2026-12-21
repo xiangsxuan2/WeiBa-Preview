@@ -1,17 +1,24 @@
 /* 设置绘本界面的画面坐标、控件布局和视觉样式。 */
 /* Fixed painting coordinates use the full game viewport. */
-#game,
-#game button,
-#game input {
-  font-family: TailBrush, KaiTi, serif;
-  -webkit-text-stroke: 0.014em;
+/* 标题保留木牌的厚笔画，说明文字减轻描边，避免小字号时笔画相连。 */
+#game {
+  -webkit-text-stroke: 0.016em;
+}
+#game :where(button, b, strong, h4) {
+  -webkit-text-stroke: 0.025em;
+}
+#game :where(h1, h2, h3) {
+  -webkit-text-stroke: 0.033em;
+}
+#game :where(small, p, input, textarea, .desc, .signRow, .battleStats) {
+  -webkit-text-stroke: 0.012em;
 }
 #game .titleButton,
 #game .scoreAction,
 #game .taleTitle,
 #game .pathInfo,
 #game .pathCard {
-  -webkit-text-stroke: 0.024em;
+  -webkit-text-stroke: 0.034em;
 }
 #game .scoreAction.claimSummons {
   font-size: 5.5cqw;
@@ -75,13 +82,10 @@
   }
 }
 .merchantLink {
-  position: absolute;
-  z-index: 4;
-  right: 3%;
-  top: 16.4%;
+  position: relative;
   font-size: 4.4cqw;
   line-height: 1;
-  padding: 0.2cqw 2.7cqw;
+  padding: 0.2cqw 2.1cqw;
   rotate: 2deg;
 }
 .chanceLink {
@@ -160,10 +164,6 @@
   height: 14%;
   border-radius: 32%;
 }
-.artConfirm:active,
-.taleOption:active {
-  background: #ffefba38;
-}
 .jobScene,
 .jobTop,
 .inkHeadline {
@@ -199,6 +199,319 @@
   line-height: 1;
   text-shadow: 0 0 1cqw #fff;
 }
+/* 伙伴详情与一转共用全屏绘本。上半页留给职业名和透明立绘。 */
+#game .profileFolio header .arc svg {
+  display: block;
+  width: 8cqw;
+  height: 8cqw;
+  stroke-width: 3.5;
+  filter: drop-shadow(0 0 0.55cqw #fff);
+}
+.profileFolio .inkHeadline {
+  height: 9.6%;
+  background: none;
+  font-size: 10.3cqw;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  rotate: -2deg;
+}
+.profileFolio .jobScene {
+  top: 12.2%;
+  height: 30.7%;
+  padding: 0 6%;
+  object-fit: contain;
+  object-position: center bottom;
+  mask-image: none;
+  filter: drop-shadow(0 1.2cqw 0.55cqw #58341855);
+}
+.palIdentity,
+.palPanels,
+.palActions {
+  position: absolute;
+  left: 5%;
+  width: 90%;
+  display: grid;
+}
+.palIdentity {
+  top: 44.3%;
+  height: 11.4%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  padding: 0 1cqw;
+  line-height: 1;
+}
+.palName,
+.palGrowth {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 4.2cqw;
+  gap: 2cqw;
+}
+.palName .editName {
+  min-width: 0;
+  flex-shrink: 1;
+  font-size: 6.2cqw;
+}
+.palName .editName.longName {
+  font-size: 3.65cqw;
+}
+.editName b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.editName .svg {
+  flex: none;
+  width: 4.8cqw;
+}
+.palName > b {
+  color: #056551;
+  font-size: 4.9cqw;
+}
+.palName > span {
+  margin-left: auto;
+}
+.palGrowth {
+  font-size: 3.85cqw;
+  gap: 2.4cqw;
+}
+.palGrowth progress {
+  flex: 1;
+  min-width: 0;
+  height: 2.4cqw;
+  appearance: none;
+  border: 0.27cqw solid #d0a467;
+  border-radius: 2cqw;
+  overflow: hidden;
+  background: #f1dfb6;
+  accent-color: #138460;
+}
+.palGrowth progress::-webkit-progress-bar {
+  background: transparent;
+}
+.palGrowth progress::-webkit-progress-value {
+  background: #138460;
+}
+.palGrowth .promoteNow {
+  min-width: 26cqw;
+  min-height: 0;
+  height: 100%;
+  font-size: 4.5cqw;
+}
+.palPanels {
+  top: 56.7%;
+  height: 28.8%;
+  grid-template-columns: 41fr 52fr;
+  gap: 2.5cqw;
+}
+.palPanels section {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  padding: 1cqw 2.6cqw 1.8cqw;
+  background: #fff7df url(art/paper.webp) center / cover;
+  box-shadow: inset 0 0 1cqw #c883394a, 0 0.6cqw 1cqw #a15a1936;
+  border: 0.42cqw solid #c98b4b;
+  border-radius: 4cqw 3cqw 4.5cqw 3.5cqw / 3cqw 4.5cqw 3.5cqw 4cqw;
+}
+.palPanels h3 {
+  text-align: center;
+  align-self: center;
+  font-size: 5.1cqw;
+  line-height: 1.2;
+  padding-bottom: 0.55cqw;
+  border-bottom: 0.33cqw dashed #cb9657;
+}
+.palStats {
+  grid-template-rows: 1.2fr repeat(5, 1fr);
+}
+.palStats > div {
+  display: flex;
+  align-items: center;
+  font-size: 4.1cqw;
+  gap: 1.5cqw;
+  line-height: 1;
+}
+.palStats b {
+  margin-left: auto;
+  color: #412915;
+  font-size: 4.5cqw;
+}
+.palStats .heart .svg { color: #c7452b; fill: #ec754f; }
+.palStats .sword .svg { color: #b46814; }
+.palStats .shield .svg { color: #22638b; fill: #b3daf6; }
+.palStats .gem .svg { color: #775096; fill: #e4c6ff; }
+.palStats .aim .svg { color: #207962; }
+.palSkills {
+  grid-template-rows: 20% 67% 13%;
+}
+.skillGrid:last-child {
+  grid-row: 2 / -1;
+}
+.palSkills h3 span,
+.skillHint {
+  font-size: 3.65cqw;
+  color: #76532c;
+}
+.skillHint {
+  text-align: center;
+  align-self: center;
+}
+.skillGrid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-content: space-evenly;
+  flex-wrap: wrap;
+  column-gap: 2cqw;
+}
+.skillGrid .skillIcon {
+  position: relative;
+  width: min(11.8cqw, 6.6cqh);
+  aspect-ratio: 1;
+  padding: 0;
+}
+.skillGrid.few {
+  padding-bottom: 5.5cqw;
+}
+.skillGrid.few .skillIcon {
+  width: min(17cqw, 9.6cqh);
+  margin: 0 1cqw;
+}
+.skillIcon .sprite {
+  width: 100%;
+  position: absolute;
+  inset: 0;
+}
+.skillIcon b,
+.skillIcon span {
+  position: absolute;
+  bottom: -0.6cqw;
+  color: white;
+  font-size: 2.85cqw;
+  line-height: 1.2;
+  border-radius: 0.9cqw;
+  padding: 0 0.5cqw;
+  background: #145847;
+  box-shadow: 0 0.2cqw 0.5cqw #48270c51;
+}
+.skillIcon span {
+  left: -0.65cqw;
+}
+.skillIcon b {
+  right: -0.65cqw;
+  background: #7e4517;
+  color: #fff5b4;
+  min-width: 3.4cqw;
+}
+.skillIcon em {
+  position: absolute;
+  top: calc(100% + 1.6cqw);
+  white-space: nowrap;
+  font-style: normal;
+  font-size: 3.55cqw;
+}
+.few .skillIcon :is(span, b) {
+  font-size: 3.6cqw;
+}
+.palJournal {
+  position: absolute;
+  top: 85.8%;
+  height: 5.7%;
+  left: 5%;
+  width: 90%;
+  font-size: 3.9cqw;
+  gap: 1.5cqw;
+  white-space: nowrap;
+}
+.palTrait {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7cqw;
+  font-weight: bold;
+  color: #086347;
+  padding-right: 1.5cqw;
+  border-right: 1px dashed #b88548;
+}
+.palTrait + .palTrait {
+  color: #8a4264;
+}
+.palJournal .svg {
+  rotate: 180deg;
+  width: 4cqw;
+}
+.palActions {
+  grid-template-columns: 1fr 1.4fr 1fr;
+  gap: 2.4cqw;
+  bottom: 1.5%;
+  height: 7%;
+}
+.palActions button {
+  min-height: 0;
+  min-width: 0;
+  font-size: 5.4cqw;
+  padding: 0;
+}
+.palActions .paint {
+  font-size: 6.1cqw;
+}
+.palActions.onBench {
+  grid-template-columns: 1fr 1.25fr 1fr 1fr;
+}
+.palActions.resting {
+  grid-template-columns: 1fr 1.25fr;
+}
+.innSeat {
+  position: absolute;
+  z-index: 29;
+  top: 61%;
+  right: 4%;
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  padding: 0 2.5cqw;
+  min-height: 9.2cqw;
+  color: #6e3d12;
+  background: #fff4cf url(art/paper.webp) center / cover;
+  border: .38cqw solid #b76e23;
+  border-radius: 3cqw 2cqw 3.5cqw 2cqw;
+  box-shadow: inset 0 0 0 .5cqw #fff9e3, 0 .45cqw .65cqw #77441f50;
+  font-size: 4cqw;
+  line-height: 1;
+  white-space: nowrap;
+  rotate: 1.5deg;
+}
+.innSeat b, .innSeat .svg {
+  color: #086349;
+}
+.innSeat.occupied {
+  color: #fff8d7;
+  border-color: #75400e;
+  background: linear-gradient(#207954, #08563e);
+  box-shadow: inset 0 0 0 .43cqw #ffe392, 0 .45cqw .65cqw #77441f50;
+}
+.innSeat.occupied b {
+  color: #ffdf83;
+}
+.innSeat .avatar {
+  width: 10cqw;
+  margin: -.35cqw 0 -.15cqw -1.5cqw;
+  object-fit: contain;
+  filter: drop-shadow(0 .35cqw .13cqw #3f210ba6);
+}
+.camp:has(.waiting.drag) .innSeat:not(.occupied) {
+  outline: .65cqw dashed #0b7143;
+  outline-offset: .45cqw;
+}
+.seatScene img {
+  display: block;
+  width: 100%;
+  height: 27cqw;
+  border-radius: 3cqw;
+  object-fit: cover;
+  object-position: 50% 13%;
+}
+
 .pathCards {
   position: absolute;
   top: 45.15%;
@@ -520,8 +833,7 @@
 }
 .home .innName,
 .home .roadSign,
-.home .bookSign,
-.stallInn {
+.home .bookSign {
   margin: 0;
   rotate: none;
   padding: 0;
@@ -531,31 +843,25 @@
   justify-content: center;
   align-items: center;
 }
-.archName {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  color: #61290e;
-  font-size: 6.05cqw;
-  text-shadow: 0 0.3cqw 0.24cqw #ffeb92;
-  transform: translateY(-0.14em);
-  -webkit-text-stroke: 0.11cqw currentColor;
+.innLettering {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
-.home .roadSign {
-  color: #5e270b;
-  font-size: 5.02cqw;
+.innLettering .archName {
+  font: 26.8px InnSign, KaiTi, serif;
+  fill: #672e0e;
+  stroke: #672e0e;
+  stroke-width: 1.05;
+  stroke-linejoin: round;
+}
+#game .home .roadSign {
   transform: translate(-53%, -45%) rotate(-5deg);
-  text-shadow: 0 0.32cqw #ffdf8e;
-  -webkit-text-stroke: 0.14cqw currentColor;
 }
 .home .bookSign {
   transform: translate(-50%, -50%) rotate(4deg) skew(-16deg) scaleX(1.18);
-  color: #ffdf68;
-  font-size: 7.5cqw;
-  text-shadow:
-    0 0.5cqw #8f3300,
-    0.26cqw 0.6cqw 0.44cqw #652407;
-  -webkit-text-stroke: 0.12cqw currentColor;
 }
 .campFoot:has(.tool:nth-child(5)) .tool {
   width: 13.2cqw;
@@ -595,17 +901,6 @@
   min-height: 8.4cqw;
   font-size: 6cqw;
   gap: 1.5cqw;
-}
-.stallInn {
-  position: absolute;
-  left: 69.4%;
-  top: 18%;
-  width: 23%;
-  height: 4.65%;
-  transform: rotate(-2deg);
-}
-.stallInn .archName {
-  font-size: 4.35cqw;
 }
 .stallLeave {
   top: 89%;
@@ -699,11 +994,6 @@
 .displayItem:active .sprite {
   transform: translateY(-1cqw) rotate(-3deg);
 }
-.stallLeave:active,
-.stallBack:active {
-  background: #ffe1794d;
-  border-radius: 40%;
-}
 /* Two talent slots and five skills, with the full panel as the hit area. */
 .fusSwap {
   position: absolute;
@@ -732,14 +1022,42 @@
 }
 .noticePortrait {
   position: absolute;
-  left: 10%;
-  top: 38%;
-  width: 73%;
-  height: 38%;
-  border-radius: 13% 6% 10% 9%;
-  background: radial-gradient(ellipse, #ffeec2, #ffe2a8 73%, #fbd68f);
-  box-shadow: 0 0 0.7cqw 0.8cqw #fbd99c;
+  left: 11.5%;
+  top: 31%;
+  width: 70%;
+  height: 45%;
+}
+/* 用悬赏卷轴的空白纸纹盖住 fair.webp 中原有的首领画像，避开标题和两枚铆钉。 */
+.noticePortrait::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #ffeabd url(art/story/bounty.webp) center / 330% auto;
+  background-blend-mode: multiply;
+  clip-path: polygon(
+    6% 0, 100% 1%, 98% 90%, 91% 89%, 85% 93%,
+    84% 100%, 16% 99%, 11% 91%, 0 90%
+  );
+  mask-image:
+    linear-gradient(to right, transparent, #000 3% 97%, transparent),
+    linear-gradient(transparent, #000 3% 96%, transparent);
+  mask-composite: intersect;
+}
+/* 将夜间集市的照明中心和半径换算到悬赏纸纹的局部坐标。 */
+.home:has(.atNight) .noticePortrait::before {
+  background-image:
+    radial-gradient(ellipse 118% 187% at 55% 16%, #ffe6a8, #555389),
+    url(art/story/bounty.webp);
+  background-size: 100% 100%, 330% auto;
+}
+.noticePortrait img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 90%;
+  max-height: 91%;
   transform: rotate(2deg);
+  transition: filter 0.18s;
 }
 .wantedArt,
 .wantedName,
@@ -757,7 +1075,6 @@
 .wantedArt {
   top: 22%;
   height: 25%;
-  background: radial-gradient(ellipse at 50% 97%, #b1c85588, transparent 55%);
 }
 .wantedArt img {
   width: 100%;
@@ -891,6 +1208,12 @@
 .fuseCaps span:nth-child(2) {
   background: #a74f16;
   rotate: -2deg;
+}
+.fuseCaps .skillCount {
+  margin-left: 0.6cqw;
+  color: #ffdf83;
+  font-size: 0.93em;
+  font-variant-numeric: tabular-nums;
 }
 .fusSlot {
   display: flex;
@@ -1162,6 +1485,7 @@
 }
 .giftTag {
   top: 5.5%;
+  white-space: nowrap;
   font-size: 5cqw;
   z-index: 2;
   padding: 0.6cqw 6cqw;
@@ -1407,9 +1731,6 @@
   outline: 0.78cqw double #efaf24;
   filter: drop-shadow(0 0 0.7cqw #ffdb59);
 }
-.skillIcon .sprite {
-  object-fit: contain;
-}
 .jobScene.newLook {
   object-fit: contain;
   object-position: center;
@@ -1469,27 +1790,6 @@
   to {
     background-position: 100% 0;
   }
-}
-.window.opening .sprite {
-  animation: peekOut var(--rise) var(--peek) both;
-  transform-origin: 50% 100%;
-}
-@keyframes peekOut {
-  0% {
-    transform: translateY(120%) rotate(-8deg);
-  }
-  64% {
-    transform: translateY(-7%) rotate(5deg);
-  }
-  84% {
-    transform: translateY(3%) rotate(-2deg);
-  }
-  100% {
-    transform: none;
-  }
-}
-.window.opened .sprite {
-  animation: none;
 }
 .window.shaded {
   filter: brightness(0.55) saturate(0.76);
@@ -1618,8 +1918,7 @@
   background: #773a15e0;
 }
 #game button:enabled,
-#game input,
-#advice.hot {
+#game input {
   transition:
     filter 0.18s,
     scale 0.17s,
@@ -1627,34 +1926,20 @@
     background-color 0.21s;
 }
 @media (hover: hover) {
-  #game button:enabled:not(.moving, .drag, .proceed):hover,
+  #game button:enabled:not(.moving, .drag, .proceed, :has(+ .sceneOutline)):hover,
   #game input:hover,
-  #advice.hot:hover,
   #game .proceed:hover span {
     filter: brightness(1.14) saturate(1.12) drop-shadow(0 0 0.9cqw #ffe083);
     cursor: pointer;
   }
-  #game button:enabled:not(.moving, .drag, .proceed):hover,
+  #game button:enabled:not(.moving, .drag, .proceed, :has(+ .sceneOutline)):hover,
   #game .proceed:hover span {
     scale: 1.042;
-  }
-  #game button.spot:enabled:not(.proceed):hover,
-  #game .artConfirm:hover,
-  #game button:enabled:empty:hover,
-  #advice.hot:hover {
-    background-color: #fff0a83b;
-    box-shadow:
-      inset 0 0 4cqw #fff39696,
-      0 0 1.5cqw #ffcd62a3;
   }
   #game .proceed > span {
     transition:
       filter 0.2s,
       scale 0.2s;
-  }
-  #game .region:has(.picked):hover,
-  #game .camp:has(.picked) .region:hover {
-    box-shadow: inset 0 0 4cqw #ffedae99;
   }
 }
 #game button:enabled:focus-visible {
@@ -1662,13 +1947,52 @@
   outline: 0.65cqw solid #ffd857;
   outline-offset: 0.32cqw;
 }
-#game button:enabled:not(.proceed):active {
+#game button:enabled:not(.proceed, :has(+ .sceneOutline)):active {
   scale: 0.96;
   filter: brightness(1.07);
 }
 #game.still button:hover,
 #game.still .proceed:hover span {
   scale: 1 !important;
+}
+/* 原画物件的轮廓和背景共用画面坐标，透明按钮只负责命中。 */
+.sceneOutline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s;
+  fill: #fff7a506;
+  stroke: #fffde1;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.sceneOutline path {
+  filter: blur(0.85px) drop-shadow(0 0 2.7px #ffd431) drop-shadow(0 0 5px #ffac1a);
+}
+#game button:has(+ .sceneOutline):active {
+  scale: 1;
+}
+button:enabled:focus-visible + .sceneOutline,
+button:enabled:active + .sceneOutline {
+  opacity: 1;
+}
+.cover .sceneOutline {
+  animation: breatheLand 16s ease-in-out infinite alternate;
+}
+@media (hover: hover) {
+  .windTop:has(.arc:last-child:hover) + .sceneOutline,
+  button:enabled:hover + .sceneOutline {
+    opacity: 1;
+  }
+  .fairNotice:hover .noticePortrait img {
+    filter: brightness(1.12);
+  }
+}
+.fairNotice:active .noticePortrait img {
+  filter: brightness(0.9);
 }
 
 .fuseBoard,
@@ -1686,16 +2010,6 @@
 .lastBoard .light {
   color: #fffdf2;
 }
-#game .skillIcon {
-  flex-direction: column;
-  gap: 0.4cqw;
-  font-size: 3.7cqw;
-  white-space: nowrap;
-}
-#game .skillIcon small {
-  margin: 0;
-}
-
 .fusSlot .slotType {
   position: absolute;
   bottom: -0.55cqw;
@@ -1707,4 +2021,194 @@
   line-height: 1;
   font-style: normal;
   padding: 0.35cqw;
+}
+
+/* 行前整备 · 阵型旗和阵型手札 */
+.formationLink {
+  min-height: 10cqw;
+  padding: 0 1.75cqw;
+  font-size: 4.15cqw;
+  color: #674426;
+  background: #ffefc0;
+  border: 0.55cqw solid #fff9df;
+  border-radius: 2cqw 3cqw 2.4cqw 3.4cqw;
+  box-shadow: 0 0 0 0.35cqw #976331, 0 0.7cqw 1cqw #53380b5e;
+  rotate: -2deg;
+  white-space: nowrap;
+}
+.formationLink span {
+  font-size: 3.5cqw;
+}
+.formationLink.ready {
+  background: linear-gradient(#ffe887, #ffbf45);
+  color: #71300c;
+}
+.formationLink.ready .svg {
+  fill: #d95124;
+}
+.formationSheet {
+  width: 94%;
+  padding: 3cqw 3.2cqw 3.8cqw;
+}
+.formationSheet .sheetbody {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.formationSheet .sheetbody > :not(.formationCards) {
+  flex-shrink: 0;
+}
+.formationTotals,
+.formationHint {
+  text-align: center;
+  font-size: max(12px, 3.55cqw);
+}
+.formationTotals {
+  color: var(--ink);
+  font-size: max(13px, 3.9cqw);
+}
+.formationTabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.5cqw;
+  margin: 2.2cqw 0 1.5cqw;
+}
+.formationTab {
+  flex-direction: column;
+  gap: 0;
+  padding: 1cqw;
+  min-height: 11cqw;
+  color: #826442;
+  border: 1px solid #dcc599;
+  border-radius: 2.5cqw 2cqw 3cqw 1.5cqw;
+  background: #f7edd0;
+  font-size: max(11px, 3.15cqw);
+}
+.formationTab b {
+  font-size: max(15px, 4.4cqw);
+}
+.formationTab.ready {
+  background: #e1efbd;
+  color: #18573b;
+  border-color: #98b566;
+}
+.formationTab[aria-pressed="true"] {
+  background: #09634d;
+  color: #ffdf7d;
+  border-color: #09513e;
+  box-shadow: inset 0 0 0 0.45cqw #ffdf7d, 0 0.5cqw 0 #ac854e;
+}
+.formationTab[aria-pressed="true"] b {
+  color: #fffce5;
+}
+.formationCards {
+  display: grid;
+  gap: 1.8cqw;
+  margin-top: 1.6cqw;
+  padding: 0.6cqw 1.2cqw 1cqw 0.6cqw;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #be9552 #f6e7c9;
+}
+.formationCard {
+  width: 100%;
+  padding: 1.45cqw 2.2cqw;
+  gap: 2.5cqw;
+  border-radius: 3.2cqw 2.2cqw 3cqw 2cqw;
+  border: 0.44cqw solid #63a569;
+  box-shadow: inset 0 0 0 0.42cqw #ffffef, 0 0.5cqw 0 #acc081;
+  background: linear-gradient(110deg, #daefac, #f4ffdb 39%, #fcffe7);
+  font-size: max(12px, 3.55cqw);
+  line-height: 1.35;
+  color: #234933;
+  text-align: left;
+}
+.formationCard .sprite {
+  width: 12cqw;
+  border-radius: 28%;
+  box-shadow: 0 0 0 0.4cqw #f5cb63, 0 0.55cqw 1cqw #58290044;
+}
+.formationText {
+  flex: 1;
+  display: grid;
+  gap: 0.45cqw;
+}
+.formationTitle,
+.formationNeed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqw;
+}
+.formationTitle b {
+  font-size: max(16px, 4.65cqw);
+  line-height: 1.15;
+  color: #06563d;
+}
+.formationTitle > span {
+  background: #1a7952;
+  color: #fffce5;
+  border-radius: 2cqw 1cqw;
+  padding: 0.25cqw 2cqw;
+  font-size: max(11px, 3.2cqw);
+}
+.formationNeed {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0 2.4cqw;
+  color: #52713b;
+  font-size: max(11.5px, 3.4cqw);
+}
+.formationCard:disabled {
+  background: #e8e7df;
+  border-color: #c6c4b7;
+  box-shadow: inset 0 0 0 0.42cqw #f6f5ee;
+  color: #64635f;
+  opacity: 1;
+}
+.formationCard:disabled .sprite {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.formationCard:disabled b,
+.formationCard:disabled .formationNeed {
+  color: #686963;
+}
+.formationCard:disabled .formationTitle > span {
+  color: #50534e;
+  background: #d3d3ca;
+}
+.formationNeed .short {
+  color: #884a30;
+}
+.formationCard[aria-pressed="true"] {
+  background: linear-gradient(105deg, #ffd063, #fff2be 48%, #ffec9d);
+  border-color: #d2831c;
+  box-shadow: inset 0 0 0 0.45cqw #fff9dc, 0 0.5cqw #c1873b;
+}
+.formationCard[aria-pressed="true"] .formationTitle > span {
+  background: #9d450d;
+}
+@container (min-aspect-ratio: 5/9) {
+  .formationSheet {
+    max-height: 98%;
+    padding-block: 2cqw 2.7cqw;
+  }
+  .formationTabs {
+    margin: 1.5cqw 0 1cqw;
+  }
+  .formationCards {
+    gap: 1.3cqw;
+    margin-top: 1.1cqw;
+  }
+  .formationCard {
+    padding-block: 1cqw;
+  }
+  .formationText {
+    gap: 0.2cqw;
+  }
+  .scout .tag {
+    min-height: 9cqw;
+  }
 }

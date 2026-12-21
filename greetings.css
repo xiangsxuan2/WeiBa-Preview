@@ -1,0 +1,258 @@
+/* 九窗亮相。与结算立绘一样居中、顶部对齐并铺满窗格，裁切坐标相对原图。 */
+.window .windowGuest {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  translate: -50% 0;
+  height: 115%;
+  min-width: 100%;
+  aspect-ratio: var(--art-width) / 414;
+  transform-origin: 50% 72%;
+  pointer-events: none;
+}
+.windowGuest .sprite {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+}
+.windowGuest.head .body {
+  clip-path: polygon(0 100%, var(--shoulders), 100% 100%);
+}
+.windowGuest.head .joint {
+  clip-path: polygon(0 0, var(--collar), 100% 0);
+  transform-origin: var(--neck);
+}
+.windowGuest.prop .body {
+  clip-path: polygon(var(--rest));
+}
+.windowGuest.prop .joint {
+  clip-path: polygon(var(--item));
+  transform-origin: var(--pivot);
+}
+
+/* 衣领压住肩线，随身物件与握点有少量重叠，转动时不会露出底色。 */
+.windowGuest.animal0 { /* 狗 · 举剑 */
+  --art-width: 338;
+  --neck: 53% 41%;
+  --shoulders: 0 19%, 23% 19%, 26% 40%, 52% 38%, 86% 40%, 100% 40%;
+  --collar: 0 19%, 23% 19%, 27% 42%, 46% 43%, 67% 41%, 100% 43%;
+  --pivot: 27% 51%;
+  --swing: 17deg;
+  --rest: 0 0, 23% 0, 23% 35%, 30% 51%, 22% 54%, 9% 35%, 0 35%, 0 100%, 100% 100%, 100% 0;
+  --item: 0 15%, 23% 15%, 23% 35%, 31% 52%, 22% 55%, 9% 35%, 0 35%;
+}
+.windowGuest.animal1 { /* 猫 · 摇尾 */
+  --art-width: 327;
+  --neck: 56% 44%;
+  --shoulders: 0 32%, 17% 32%, 36% 43%, 63% 40%, 100% 43%;
+  --collar: 0 32%, 17% 32%, 33% 43%, 42% 46%, 59% 43%, 100% 45%;
+  --pivot: 20% 67%;
+  --swing: -15deg;
+  --rest: 0 0, 100% 0, 100% 100%, 0 100%, 0 69%, 23% 66%, 31% 54%, 30% 45%, 17% 34%, 0 34%;
+  --item: 0 34%, 17% 34%, 30% 45%, 31% 54%, 24% 71%, 0 72%;
+}
+.windowGuest.animal2 { /* 兔子 · 抖长耳 */
+  --art-width: 302;
+  --neck: 57% 51%;
+  --shoulders: 0 29%, 24% 29%, 34% 43%, 45% 50%, 77% 47%, 84% 32%, 81% 21%, 100% 21%;
+  --collar: 0 29%, 24% 29%, 34% 43%, 41% 54%, 64% 51%, 80% 50%, 85% 32%, 81% 21%, 100% 21%;
+  --pivot: 50% 26%;
+  --swing: -13deg;
+  --rest: 0 29%, 34% 29%, 46% 24%, 63% 20%, 68% 0, 100% 0, 100% 100%, 0 100%;
+  --item: 0 0, 68% 0, 63% 23%, 46% 28%, 34% 29%, 0 29%;
+}
+.windowGuest.animal3 { /* 狼 · 甩鬃毛 */
+  --art-width: 323;
+  --neck: 59% 45%;
+  --shoulders: 0 43%, 29% 46%, 41% 42%, 69% 41%, 79% 46%, 100% 47%;
+  --collar: 0 43%, 24% 48%, 45% 46%, 57% 45%, 74% 49%, 100% 48%;
+  --pivot: 43% 15%;
+  --swing: 14deg;
+  --rest: 0 39%, 19% 37%, 23% 25%, 37% 20%, 50% 13%, 60% 0, 100% 0, 100% 100%, 0 100%;
+  --item: 0 0, 60% 0, 51% 14%, 40% 22%, 23% 25%, 19% 37%, 0 39%;
+}
+.windowGuest.animal4 { /* 狐狸 · 挥星杖 */
+  --art-width: 358;
+  --neck: 56% 47%;
+  --hat: 78% 37%, 78% 30%, 80.5% 23%, 76% 17.5%, 82.5% 17%, 83% 9%;
+  --shoulders: 0 49%, 35% 46%, 56% 43%, 74% 45%, var(--hat), 100% 9%;
+  --collar: 0 49%, 32% 50%, 45% 49%, 59% 46%, 72% 49%, var(--hat), 100% 9%;
+  --pivot: 76% 55%;
+  --swing: -12deg;
+  --rest: 0 0, 83% 0, 82.5% 17%, 76% 17.5%, 80.5% 23%, 78% 30%, 76% 48%, 100% 49%, 100% 100%, 0 100%;
+  --item: 83% 0, 100% 0, 100% 49%, 76% 49%, 78% 37%, 79.5% 30%, 77% 30%, 80% 23%, 76% 17.5%, 82% 17%;
+}
+.windowGuest.animal5 { /* 猴子 · 招手举弹弓 */
+  --art-width: 337;
+  --neck: 53% 45%;
+  --shoulders: 0 47%, 30% 46%, 47% 42%, 67% 44%, 78% 31%, 74% 14%, 100% 10%;
+  --collar: 0 47%, 30% 48%, 47% 45%, 63% 47%, 78% 34%, 74% 14%, 100% 10%;
+  --pivot: 87% 32%;
+  --swing: -20deg;
+  --rest: 0 0, 74% 0, 74% 14%, 83% 31%, 100% 32%, 100% 100%, 0 100%;
+  --item: 74% 0, 100% 0, 100% 33%, 83% 32%, 74% 14%;
+}
+.windowGuest.animal6 { /* 熊猫 · 扛锤致意 */
+  --art-width: 367;
+  --neck: 53% 40%;
+  --shoulders: 0 39%, 32% 39%, 50% 37%, 68% 38%, 100% 40%;
+  --collar: 0 39%, 24% 40%, 43% 40%, 56% 41%, 69% 39%, 100% 40%;
+  --pivot: 35% 59%;
+  --swing: 17deg;
+  --rest: 0 0, 100% 0, 100% 100%, 0 100%, 0 76%, 26% 72%, 36% 61%, 34% 45%, 25% 39%, 0 39%;
+  --item: 0 39%, 25% 39%, 34% 45%, 38% 61%, 26% 72%, 0 76%;
+}
+.windowGuest.animal7 { /* 卡皮巴拉 · 摇铃 */
+  --art-width: 376;
+  --peek-x: -22%;
+  --neck: 44% 43%;
+  --shoulders: 0 42%, 22% 38%, 47% 42%, 60% 42%, 74% 23%, 100% 20%;
+  --collar: 0 44%, 22% 41%, 43% 44%, 56% 48%, 74% 23%, 100% 20%;
+  --pivot: 81% 34%;
+  --swing: 20deg;
+  --rest: 0 0, 100% 0, 100% 36%, 80% 34%, 71% 40%, 75% 63%, 100% 64%, 100% 100%, 0 100%;
+  --item: 100% 36%, 80% 32%, 71% 40%, 75% 63%, 100% 64%;
+}
+
+/* 身体、关节与手绘符号共用同一格的时钟，最后一帧回到结算站姿。 */
+.window .windowGuest,
+.windowGuest .joint,
+.window .greetingMark {
+  animation-duration: var(--rise);
+  animation-delay: var(--peek);
+  animation-fill-mode: both;
+  animation-timing-function: ease-in-out;
+}
+.windowGuest.hop { animation-name: guestHop; }
+.hop .joint { animation-name: guestRebound; }
+.windowGuest.peek { animation-name: guestPeek; }
+.peek .joint { animation-name: guestTilt; }
+.windowGuest.hide { animation-name: guestHide; }
+.hide .joint { animation-name: guestTilt; }
+.windowGuest.bow { animation-name: guestBow; }
+.bow .joint { animation-name: guestNod; }
+.windowGuest.wave {
+  --lean: 5%;
+  --tilt: 4deg;
+  animation-name: guestWave;
+}
+/* 向道具另一侧让开，挥起来也能留在窗内。 */
+.windowGuest.wave:is(.animal4, .animal5, .animal7) {
+  --lean: -8%;
+  --tilt: -5deg;
+}
+.wave .joint { animation-name: guestSwing; }
+
+/* 起跳、落地蓄力、再小跳。道具在身体落地之后才回弹。 */
+@keyframes guestHop {
+  0% { transform: translateY(90%) scale(.87, 1.12); animation-timing-function: ease-out; }
+  29% { transform: translateY(-5%) rotate(-6deg); animation-timing-function: ease-in; }
+  47% { transform: translateY(9%) scale(1.09, .85); animation-timing-function: ease-out; }
+  66% { transform: translateY(-3%) rotate(4deg) scale(.97, 1.04); animation-timing-function: ease-in; }
+  82% { transform: translateY(2%) scale(1.03, .96); }
+  100% { transform: none; }
+}
+@keyframes guestRebound {
+  0%, 43% { transform: rotate(var(--swing)); }
+  27%, 59% { transform: rotate(calc(var(--swing) * -.6)); }
+  78% { transform: rotate(calc(var(--swing) * .35)); }
+  100% { transform: none; }
+}
+/* 先从左窗框探出脸，歪头观察后迈进窗中央。 */
+@keyframes guestPeek {
+  0% { transform: translate(-135%, 28%) rotate(22deg); }
+  28%, 43% { transform: translate(var(--peek-x, -40%), 9%) rotate(19deg); }
+  55% { transform: translate(calc(var(--peek-x, -40%) - 11%), 11%) rotate(13deg); }
+  79% { transform: translate(3%, -1%) rotate(-5deg); }
+  100% { transform: none; }
+}
+/* 露出眼睛，在窗台下缩一下，再鼓起勇气站好。 */
+@keyframes guestHide {
+  0% { transform: translateY(90%); }
+  24%, 37% { transform: translate(-6%, 44%) rotate(-5deg); }
+  51% { transform: translateY(67%); }
+  76% { transform: translateY(-3%) rotate(6deg); }
+  100% { transform: none; }
+}
+@keyframes guestTilt {
+  0%, 22%, 57%, 100% { transform: none; }
+  40% { transform: translateY(4%) rotate(-10deg); }
+  78% { transform: translateY(2%) rotate(6deg); }
+}
+/* 鞠躬时先收身低头，起身后再轻点一次。 */
+@keyframes guestBow {
+  0% { transform: translateY(90%) scale(.8); }
+  27% { transform: translateY(-2%) rotate(-4deg); }
+  48%, 54% { transform: translate(-4%, 8%) rotate(9deg) scale(1.04, .84); }
+  71% { transform: translateY(-1%) rotate(-2deg); }
+  83% { transform: translateY(3%) scale(1, .95); }
+  100% { transform: none; }
+}
+@keyframes guestNod {
+  0%, 26%, 74%, 100% { transform: none; }
+  52%, 57% { transform: translate(-2%, 6%) rotate(14deg); }
+  86% { transform: translateY(2%) rotate(6deg); }
+}
+/* 站稳后连挥两下，每种动物围绕自己的支点摆动。 */
+@keyframes guestWave {
+  0% { transform: translate(23%, 94%) rotate(-15deg); }
+  32% { transform: translate(var(--lean), -5%) rotate(var(--tilt)) scale(.89); }
+  54% { transform: translate(var(--lean), -1%) rotate(calc(var(--tilt) * -.5)) scale(.86); }
+  75% { transform: translate(var(--lean), -4%) rotate(var(--tilt)) scale(.92); }
+  100% { transform: none; }
+}
+@keyframes guestSwing {
+  0%, 22%, 100% { transform: none; }
+  38%, 69% { transform: rotate(var(--swing)); }
+  53%, 84% { transform: rotate(calc(var(--swing) * -.68)); }
+}
+
+.window .greetingMark {
+  position: absolute;
+  width: 24%;
+  pointer-events: none;
+  top: 13%;
+  left: 10%;
+  fill: #ffdf63;
+  stroke: #fff5d2;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #823604);
+  animation-name: guestAccent;
+}
+.greetingMark.peek {
+  left: 62%;
+  top: 21%;
+}
+.greetingMark.hide {
+  fill: #ff7773;
+  left: 13%;
+  top: 19%;
+  animation-name: guestHeart;
+}
+.greetingMark.bow,
+.greetingMark.wave {
+  fill: none;
+  stroke-width: 3.5;
+}
+.windowGuest.wave:not(.animal4, .animal5, .animal7) + .greetingMark {
+  scale: -1 1;
+  top: 18%;
+}
+.windowGuest.wave:is(.animal4, .animal5, .animal7) + .greetingMark {
+  left: 67%;
+  top: 15%;
+}
+@keyframes guestAccent {
+  0%, 29% { transform: scale(.3) rotate(-18deg); opacity: 0; }
+  42% { transform: scale(1.1); opacity: 1; }
+  56% { transform: scale(.9); opacity: 1; }
+  74%, 100% { transform: translateY(-30%) scale(1); opacity: 0; }
+}
+@keyframes guestHeart {
+  0%, 58% { transform: translateY(90%) scale(.2); opacity: 0; }
+  75% { transform: scale(1.1) rotate(-12deg); opacity: 1; }
+  83% { transform: scale(.95) rotate(-9deg); opacity: 1; }
+  100% { transform: translateY(-58%) scale(.7); opacity: 0; }
+}
