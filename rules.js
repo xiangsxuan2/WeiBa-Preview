@@ -92,18 +92,6 @@ function weighted(g, w, k) {
 function flags(g, idx) {
   return g.items.includes(idx);
 }
-/** 匹配物种组与道具效果。参数：g（旅程）、s（物种编号）、kind（效果类别）。返回：是否获得加成。 */
-function affinity(g, s, kind) {
-  return g.items.some(
-    /* 检查匹配物种的加成道具。参数：i。返回：是否匹配。 */
-    (i) =>
-      i >= 61 &&
-      i <= 90 &&
-      (i - 61) % 3 === kind &&
-      GROUPS[Math.floor((i - 61) / 3)].includes(s),
-  );
-}
-
 // Passive skills have independent IDs without adding phantom professions to the album.
 for (const [id, skill] of Object.entries(SK)) {
   if (skill.passive)
@@ -130,6 +118,114 @@ function skillList(p) {
         ...p.skills.slice(1),
       ]
     : p.skills;
+}
+
+
+// core/items.js
+// 编号跟随存档，新增道具按品质并入商店、奇遇和图鉴，不依赖连续的编号区间。
+const itemIds = Object.keys(ITEM).map(Number);
+const itemPools = IQ.map((_, q) => itemIds.filter((id) => ITEM[id].q === q));
+
+// 整备和战斗共用的常驻加成。百分数用整数，护甲、魔抗和射程用实际增量。
+const itemBonuses = {
+  1: { hp: 12, arm: 8 }, 2: { power: 10, drain: 6 }, 3: { rate: 12, walk: 18 },
+  4: { arm: 14, recv: 15 }, 5: { mr: 12 },
+  7: { hp: 9, crit: 6 }, 8: { power: 8, crit: 9 }, 9: { walk: 20 },
+  10: { arm: 9, mr: 9, dodge: 4 },
+  13: { hp: 10, walk: 16 }, 14: { power: 9, rate: 8 },
+  16: { crit: 7, rate: 10 }, 17: { mr: 15, walk: 20 },
+  19: { hp: 10, drain: 7 }, 20: { power: 7 }, 21: { rate: 11, crit: 6 }, 23: { walk: 18 },
+  25: { hp: 8, mr: 14 }, 26: { power: 11, recv: 10 }, 28: { arm: 12, crit: 7 },
+  31: { hp: 9, arm: 6, mr: 6 }, 32: { power: 9, walk: 15 }, 33: { rate: 10 },
+  34: { crit: 8, dodge: 4 }, 35: { mr: 10, reach: 0.5 },
+  37: { hp: 11, recv: 14 }, 38: { power: 10, arm: 9 }, 39: { rate: 14, mr: 8 },
+  41: { arm: 8, mr: 16 },
+  43: { hp: 8, arm: 9 }, 44: { power: 8, drain: 5 }, 45: { walk: 15, rate: 9 },
+  47: { mr: 12, recv: 12 },
+  49: { hp: 8, dodge: 3 }, 50: { power: 7, crit: 5 }, 51: { rate: 8, reach: 0.4 },
+  53: { arm: 10, mr: 8 },
+  55: { hp: 5, recv: 6 }, 56: { power: 4, crit: 3 }, 57: { rate: 5, walk: 8 },
+  58: { arm: 6, mr: 4 }, 59: { mr: 6 },
+  61: { hp: 8 }, 64: { crit: 6 }, 67: { rate: 9 }, 70: { power: 7 },
+  73: { mr: 12 }, 76: { reach: 0.4 }, 79: { recv: 14 },
+  82: { arm: 8 }, 83: { hp: 15, drain: 12 },
+  85: { walk: 15 }, 86: { rate: 18, reach: 0.6 },
+  88: { mr: 8 }, 89: { power: 12, recv: 25 },
+  92: { hp: 20 }, 93: { power: 8 }, 97: { hp: 10, arm: 7, mr: 7 },
+  122: { power: 8, hp: 7 }, 123: { arm: 10, recv: 10 },
+};
+
+// 物种只认本体。双人徽章检查上阵名单，阵亡不撤销开战时已生效的组合。
+function itemApplies(id, p, g, party) {
+  if (id <= 42) return p.s === Math.floor((id - 1) / 6);
+  if (id <= 48) return range(p) < 3;
+  if (id <= 54) return range(p) >= 3;
+  if (id <= 60) return true;
+  if (id <= 90) {
+    const group = GROUPS[Math.floor((id - 61) / 3)];
+    return group.includes(p.s) && (![83, 86, 89].includes(id) ||
+      group.every((s) => party.some((z) => z.s === s)));
+  }
+  switch (id) {
+    case 92: return p.s === 7;
+    case 93: return g.room?.includes(p.s);
+    case 97: return regular(g).length === g.max;
+    case 122: return ["H0", "K0"].includes(p.base);
+    case 123: return ["W0", "P0"].includes(p.base);
+    default: return false;
+  }
+}
+
+function itemStats(p, g) {
+  const party = field(g);
+  const mods = { hp: 0, power: 0, arm: 0, mr: 0, crit: 0, rate: 0, walk: 0,
+    reach: 0, recv: 0, drain: 0, dodge: 0 };
+  for (const id of g.items) {
+    const bonus = itemBonuses[id];
+    if (bonus && itemApplies(id, p, g, party))
+      for (const [key, n] of Object.entries(bonus)) mods[key] += n;
+  }
+  if (flags(g, 103)) {
+    const jobs = new Set(party.map((z) => z.base)).size;
+    if (jobs >= 3) {
+      mods.walk += 18;
+      mods.rate += 10;
+    }
+    if (jobs >= 5) mods.crit += 6;
+  }
+  if (flags(g, 109) && p.q <= 2) {
+    mods.hp += p.q === 2 ? 9 : 18;
+    mods.power += p.q === 2 ? 6 : 12;
+  }
+  if (flags(g, 117)) {
+    const species = new Set(regular(g).map((z) => z.s)).size;
+    mods.power += species * 3;
+    mods.rate += species * 3;
+  }
+  return mods;
+}
+
+// 多件素材包只取最高奖励，首合的彩虹箱另外计算。预览与提交都不在此消耗次数。
+function fusionItemLevels(g, a, b) {
+  let n = 0;
+  for (const id of g.items) {
+    if (id < 63 || id > 90 || id % 3 !== 0) continue;
+    const group = GROUPS[(id - 63) / 3];
+    if (!group.includes(b.s)) continue;
+    let levels = 1;
+    switch (id) {
+      case 63: if (a.s === b.s) levels = 3; break;
+      case 72: if (b.path) levels = 3; break;
+      case 75: levels = Math.min(3, b.skills[0].lv); break;
+      case 78: if (a.base === b.base) levels = 3; break;
+      case 81: if (["H0", "P0"].includes(a.base)) levels = 3; break;
+      case 84: if (a.s !== b.s && group.includes(a.s)) levels = 3; break;
+      case 87: if (b.q >= 1) levels = 2; break;
+      case 90: if (a.s !== b.s) levels = 2; break;
+    }
+    n = Math.max(n, levels);
+  }
+  return n + (!g.mergeUsed && flags(g, 120) ? (b.q ? 4 : 2) : 0);
 }
 
 
@@ -376,8 +472,18 @@ function win(g, units) {
     return true;
   }
   const boss = isBoss(g.stage);
-  const gold = boss ? (g.stage % 10 ? 6 : 10) : 3 + Number(flags(g, 94)),
-    xp = boss ? 280 : 210;
+  const big = g.stage % 10 === 0, xp = boss ? 280 : 210;
+  let gold = big ? 10 : boss ? 6 : 3;
+  if (flags(g, 94)) gold += boss ? (g.innGuest ? 3 : 0) : 1;
+  if (boss && flags(g, 115)) {
+    g.tickets++;
+    if (big) gold += 3;
+  }
+  if (g.innGuest) {
+    if (flags(g, 125)) gold++;
+    const rest = (flags(g, 99) ? 100 : 0) + (flags(g, 125) ? 60 : 0);
+    if (rest) gain(g.innGuest, rest);
+  }
   g.clear = g.stage;
   g.gold += gold;
   g.undo = null;
@@ -389,7 +495,7 @@ function win(g, units) {
   for (const p of field(g)) {
     const u = units?.find(/* 查找对应战斗单位。参数：a。返回：是否匹配。 */ (a) => a.id === p.id);
     g.last.levels[p.id] = p.lv;
-    gain(p, xp + (flags(g, 99) && poorest.includes(p) ? 50 : 0));
+    gain(p, xp + (flags(g, 99) && poorest.includes(p) ? 60 : 0));
     p.dmg += u?.dmg || 0;
     p.kills += u?.kills || 0;
     g.kills += u?.kills || 0;
@@ -399,10 +505,7 @@ function win(g, units) {
     g.max++;
     g.last.slotAdded = true;
   }
-  if (!(g.stage % 10)) {
-    if (flags(g, 115)) g.tickets++;
-    if (flags(g, 113)) g.newStar = true;
-  }
+  if (big && flags(g, 113)) g.newStar = true;
   return true;
 }
 /** 推进关卡并处理无尽阶段。参数：g（旅程）。返回：无。 */
@@ -431,13 +534,8 @@ function shopRoll(g) {
     [32, 40, 21, 7],
   ][segment];
   for (let j = 0; j < 4; j++) {
-    let sets = seq(4).map(/* 生成品质候选池。参数：q。返回：可选道具编号数组。 */ (q) =>
-      seq(120)
-        .map(/* 读取道具编号。参数：i。返回：从1开始的道具序号。 */ (i) => i + 1)
-        .filter(
-          /* 筛选指定品质且可售的道具。参数：k。返回：是否匹配。 */
-          (k) => ITEM[k].q === q && !flags(g, k) && !stock.includes(k)),
-    );
+    const sets = itemPools.map((pool) =>
+      pool.filter((k) => !flags(g, k) && !stock.includes(k)));
     let w = table.map(/* 计算可用抽取权重。参数：n、i。返回：无候选时为0，否则为原权重。 */ (n, i) => (sets[i].length ? n : 0));
     if (j === 3 && !stock.some(/* 检查低阶商品。参数：k。返回：是否匹配。 */ (k) => ITEM[k].q < 2) && (w[0] || w[1]))
       w[2] = w[3] = 0;
@@ -450,7 +548,7 @@ function shopRoll(g) {
 function refreshCost(g) {
   return (!g.refresh && flags(g, 95)) || g.tickets
     ? 0
-    : Math.max(0, (g.refresh + 1) * 2 - (g.discount || 0));
+    : Math.max(0, (g.refresh + 1) * 2 - (g.discount || 0) - Number(flags(g, 95)));
 }
 /** 检查支付条件并刷新商店。参数：g（旅程）。返回：是否刷新成功。 */
 function restock(g) {
@@ -611,10 +709,7 @@ function advance(p, path) {
 /** 计算合成后的基础成长。参数：g（旅程）、a（主伙伴）、b（素材伙伴）。返回：合成预览伙伴。 */
 function fuseBase(g, a, b) {
   let p = copy(a),
-    reward =
-      LEVEL[b.q] +
-      Number(affinity(g, b.s, 2)) +
-      (!g.mergeUsed && b.q > 0 && flags(g, 120) ? 2 : 0);
+    reward = LEVEL[b.q] + fusionItemLevels(g, a, b);
   p.lv = Math.min(200, Math.max(p.lv + reward, Math.floor(b.lv * 0.8)));
   p.q = Math.max(p.q, b.q);
   // 只有梦幻素材能传授原生动物天赋，普通合成与同种合成都保留已有副天赋。
@@ -788,8 +883,9 @@ function merge(g, aid, bid, opt) {
   return true;
 }
 /** 计算送回旅店的收益。参数：g（旅程）、p（伙伴）。返回：金币数。 */
-function backPay(g, p) {
-  return PAY[p.q] + (flags(g, 96) && !g.returnUsed ? 2 : 0);
+function backPay(g, p, first = !g.returnUsed) {
+  const gift = first && flags(g, 96) ? (p.q ? 4 : 2) : 0;
+  return PAY[p.q] + gift + Number(p.s === 1 && flags(g, 66));
 }
 /** 送回伙伴并结算收益。参数：g（旅程）、p（伙伴）。返回：是否成功。 */
 function backInn(g, p) {
@@ -801,58 +897,26 @@ function backInn(g, p) {
 }
 /** 汇总伙伴成长、道具与上阵加成。战斗开始时复用已校验的阵型。 */
 function stats(p, g, form = activeFormation(g)) {
-  let [hp, atk, arm, mr, d, cd] = BASE[p.base],
-    x = p.lv - 1,
-    dist = range(p),
-    on = field(g);
+  const [hp, atk, arm, mr, , cd] = BASE[p.base];
+  const x = p.lv - 1, dist = range(p), item = itemStats(p, g);
   const effect = p.on && form ? form.effect : {};
-  const v = [
-    (effect.hp || 0) / 100, (effect.power || 0) / 100, (effect.rate || 0) / 100,
-    effect.defense || 0, effect.defense || 0, 0,
-  ];
-  for (let i of g.items)
-    if (i <= 60) {
-      let j = Math.floor((i - 1) / 6),
-        type = (i - 1) % 6;
-      if (
-        (j === p.s && j < 7) ||
-        (j === 7 && dist < 3) ||
-        (j === 8 && dist >= 3) ||
-        j === 9
-      )
-        v[type] += (
-          j === 9
-            ? [0.07, 0.06, 0.07, 10, 10, 0.07]
-            : [0.16, 0.14, 0.16, 22, 22, 0.16]
-        )[type];
-    }
-  let lower = flags(g, 109) && p.q < 2 ? 0.15 : 0;
-  let full = flags(g, 97) && regular(g).length === g.max ? 0.12 : 0;
-  let resonance =
-    flags(g, 117) && new Set(regular(g).map(/* 读取物种编号。参数：p。返回：物种下标。 */ (p) => p.s)).size >= 5 ? 0.15 : 0;
-  let many = flags(g, 103) && new Set(on.map(/* 读取基础职业。参数：p。返回：职业编码。 */ (p) => p.base)).size >= 3;
+  const growth = Math.floor(x / 4) + (effect.defense || 0);
+  const power = (item.power + (effect.power || 0)) / 100 +
+    (g.boon?.power || 0) + (g.boon?.hero === p.id ? EVENT_REWARDS.领队.hero : 0);
   return {
-    max: Math.floor(hp * (1 + 0.055 * x) * (1 + v[0] + lower + full)),
-    power: Math.floor(
-      atk *
-        (1 + 0.042 * x) *
-        (1 +
-          v[1] +
-          lower +
-          resonance +
-          (g.boon?.power || 0) +
-          (g.boon?.hero === p.id ? EVENT_REWARDS.领队.hero : 0)),
-    ),
-    arm: arm + Math.floor(x / 4) + v[3],
-    mr: mr + Math.floor(x / 4) + v[4],
-    speed: v[2] + resonance + (g.boon?.rate || 0) + (many ? 0.1 : 0),
-    walk:
-      (dist >= 3 ? 2.2 : "SF".includes(p.base[0]) ? 3.2 : 2.5) *
-      (many ? 1.2 : 1) *
-      (1 + (effect.walk || 0) / 100),
-    dist: dist >= 3 ? dist + (effect.reach || 0) : dist,
+    max: Math.floor(hp * (1 + 0.055 * x) * (1 + (item.hp + (effect.hp || 0)) / 100)),
+    power: Math.floor(atk * (1 + 0.042 * x) * (1 + power)),
+    arm: arm + growth + item.arm,
+    mr: mr + growth + item.mr,
+    speed: (item.rate + (effect.rate || 0)) / 100 + (g.boon?.rate || 0),
+    walk: (dist >= 3 ? 2.2 : "SF".includes(p.base[0]) ? 3.2 : 2.5) *
+      (1 + item.walk / 100) * (1 + (effect.walk || 0) / 100),
+    dist: Math.round((dist + item.reach + (dist >= 3 ? effect.reach || 0 : 0)) * 10) / 10,
     cd,
-    initShield: v[5],
+    itemCrit: item.crit / 100,
+    itemDodge: item.dodge / 100,
+    itemDrain: item.drain / 100,
+    itemRecv: item.recv / 100,
   };
 }
 
@@ -1243,7 +1307,7 @@ function weights(g, special = false, natural = true) {
       (natural && s === world(g).local && g.mod === "dog" ? 1.6 : 1);
     GROUPS.forEach(/* 应用道具加权。参数：group、i。返回：无。 */ (group, i) => {
       if (flags(g, 61 + i * 3) && group.includes(s))
-        v *= group.length === 1 ? 1.5 : 1.25;
+        v *= group.length === 1 ? 1.45 : 1.25;
     });
     return v;
   });
@@ -1341,7 +1405,7 @@ function score(board, special = false, pair = false) {
       awards.push({
         s: board[ids[0][0]],
         lv: 1,
-        q: 0,
+        q: 1,
         k: 2,
         lines: 1,
         pair: true,
@@ -1423,10 +1487,14 @@ function roll(g, bonus = false) {
   let got = res.awards.map(
     /* 应用召唤加成并创建伙伴。参数：{ s, q, lv, pair }（物种、品质、等级和配对标志）、i（奖励下标）。返回：新伙伴。 */
     ({ s, q, lv, pair }, i) => {
+    if (!res.jackpot && kind === "free") lv += 4;
     if (!res.jackpot && nat && !pair) {
-      if (!g.wins && !i && regular(g).length < g.max && flags(g, 107)) lv += 3;
+      if (s === 2 && flags(g, 69)) lv += 3;
+      if (s === g.star && flags(g, 113)) lv += 3;
+      if (!g.wins && regular(g).length < g.max && flags(g, 107)) lv += i ? 2 : 4;
       if (q === 1 && !g.firstRare && flags(g, 114)) {
         q = 2;
+        lv += 2;
         g.firstRare = true;
       }
     }
@@ -1440,6 +1508,12 @@ function roll(g, bonus = false) {
       special ? "特殊召唤" : bonus ? "保底召唤" : INNS[g.lodge],
     );
   });
+  // 竿钓来的伙伴不产生新连线，也不消耗或领取自然盘的升品、等级奖励。
+  if (nat && !g.wins && !res.jackpot && got.length && !res.awards[0].pair && flags(g, 138)) {
+    const s = got[0].s;
+    res.awards.push({ s, q: 1, lv: 1, k: 0, lines: 0, item: 138 });
+    got.push(makeHero(g, s, 1, 1, "", ITEM[138].name));
+  }
   if (first) {
     startSlots(g, got);
     g.left = 0;
@@ -1490,22 +1564,20 @@ function prepareEvent(g) {
   g.event = pick(g, pool, "event");
   g.events.push(g.event);
 
-  // 优先给出队内已有伙伴能用的行装和稀有道具，同等条件下随机。
+  // 同品质优先匹配队内伙伴。同行的备战成员也能换上场或作为合成素材。
   function useful(id) {
-    if (id > 60) return GROUPS[Math.floor((id - 61) / 3)].some(s => g.team.some(p => p.s === s));
-    const group = Math.floor((id - 1) / 6);
-    if (group === 9) return true;
-    if (group === 7) return g.team.some(p => range(p) < 3);
-    if (group === 8) return g.team.some(p => range(p) >= 3);
-    return g.team.some(p => p.s === group);
+    if (id === 121) return g.team.some(p => p.s === 7);
+    if (id === 124) return g.team.some(p => ["F0", "S0"].includes(p.base));
+    if (id === 125) return !!g.innGuest;
+    if (id >= 126 && id <= 130) return true;
+    return g.team.some(p => itemApplies(id, p, g, g.team));
   }
-  function sample(from, count) {
-    const ids = seq(count).map(i => from + i).filter(i => !flags(g, i));
-    return shuffle(g, ids, "event");
+  function sample(q) {
+    return shuffle(g, itemPools[q].filter(id => !flags(g, id)), "event");
   }
   const pair = ids => ids.sort((a, b) => Number(useful(b)) - Number(useful(a))).slice(0, 2);
   // 前四个位置兼容旧档。重开页面不重抽，不补抽旧档缺少的第二件普通道具。
-  g.prize = [...pair(sample(61, 30)), sample(91, 20)[0], ...pair(sample(1, 60))];
+  g.prize = [...pair(sample(1)), sample(2)[0], ...pair(sample(0))];
 }
 
 const xpRoom = p => (200 - p.lv) * 100 - p.xp;

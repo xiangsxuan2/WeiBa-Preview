@@ -1991,7 +1991,9 @@ function odds(sp = false, current = true, back = close) {
     `<p>当前旅店 · ${sp ? "特殊召唤" : "普通召唤"}单格概率</p><div class="grid4">${w.map(
       /* 生成物种概率。参数：n、i。返回：HTML 字符串。 */
       (n, i) => `<div>${draw("front", i, "13cqw")}<b>${SPEC[i]}</b><small>${(n * 100).toFixed(2)}%</small></div>`).join("")}</div>
- <p>卡皮巴拉能替代同一条线上的任一常规动物。同类多线只收一位，计算九窗内原生格及参与连线的万能格，至少两条线再加等级。</p>
+ <p>卡皮巴拉能替代同一条线上的任一常规动物。同类多线只计一位，计算九窗内原生格及参与连线的万能格，至少两条线再加等级。</p>
+ ${!sp && current && g ? [91, 111, 138].filter((id) => flags(g, id))
+   .map((id) => "<p>" + ITEM[id].name + " · " + ITEM[id].desc + "</p>").join("") : ""}
  <p>${sp ? "3 格普通，4 格稀有，5 格传奇，6 格起梦幻。" : "3 格普通，4 格稀有，5 格史诗，6 格传奇，7 格起梦幻。"}九格同类含万能可获得八位梦幻伙伴。</p>` +
       line(
         lite(sp ? "看普通召唤" : "看特殊召唤", () => odds(!sp, current, back)),
@@ -2068,9 +2070,9 @@ function explain(r, back = close) {
         /* 生成连线样式。参数：l。返回：HTML 字符串。 */
         (l) => lines[LINES.findIndex(
           /* 定位相同连线。参数：row。返回：是否匹配。 */
-          (row) => row.join() == l.join())] || "第三扇窗补线").join("、") : "未形成连线。三次普通召唤都落空且首领赠铃也未命中时，可选保底。"}</p>${r.got.map(
+          (row) => row.join() == l.join())] || ITEM[111].name + "补线").join("、") : "未形成连线。三次普通召唤都落空且首领赠铃也未命中时，可选保底。"}</p>${r.got.map(
             /* 生成奖励说明。参数：p、i。返回：HTML 字符串。 */
-            (p, i) => `<p>${sn(p)}　${Q[p.q]} · ${role(p)} Lv.${p.lv}　${r.awards[i].k} 格</p>`).join("")}` +
+            (p, i) => `<p>${sn(p)}　${Q[p.q]} · ${role(p)} Lv.${p.lv}　${r.awards[i].item ? ITEM[r.awards[i].item].name + "赠礼" : r.awards[i].k + " 格"}</p>`).join("")}` +
       btn("知道了", back),
     back,
   );
@@ -2285,9 +2287,7 @@ function arrange() {
         lite("自行安排", close),
         btn("全部回店", /* 准备批量送回。参数：无。返回：无。 */ () => {
           let list = bench(g),
-            sum =
-              list.reduce(/* 累加。参数：n、v。返回：送回总收益。 */ (n, v) => n + PAY[v.q], 0) +
-              (flags(g, 96) && !g.returnUsed ? 2 : 0);
+            sum = list.reduce((n, v, i) => n + backPay(g, v, !i && !g.returnUsed), 0);
           ask(
             "送回旅店",
             list.map(sn).join("、") +
@@ -3309,7 +3309,9 @@ function bindFusionDrag(cells, drop) {
 // 展示商店、道具和奇遇选项，处理玩家选择。
 /** 显示道具详情。参数：n（道具编号）。返回：HTML 字符串。 */
 function itemInfo(n) {
-  return `<div class="pair">${itemIcon(n, "12cqw")}<div><b class="q${[0, 1, 3, 4][ITEM[n].q]}">${IQ[ITEM[n].q]} · ${ITEM[n].name}</b><small>${ITEM[n].desc}</small></div></div>`;
+  const chosen = n === 93 ? g.room : n === 113 && g.star != null ? [g.star] : null;
+  const selection = chosen?.length ? "<small>已选 · " + chosen.map((s) => SPEC[s]).join("、") + "</small>" : "";
+  return `<div class="pair">${itemIcon(n, "12cqw")}<div><b class="q${[0, 1, 3, 4][ITEM[n].q]}">${IQ[ITEM[n].q]} · ${ITEM[n].name}</b><small>${ITEM[n].desc}</small>${selection}</div></div>`;
 }
 /** 打开物种多选面板。参数：count（需要数量）、done（完成回调）、selected（已选物种）。返回：无。 */
 function chooseSpecies(count, done, selected = []) {
@@ -5009,6 +5011,7 @@ function challengeParty() {
     max: g.max,
     formation: g.formation,
     items: [...g.items],
+    room: g.room?.slice(),
     boon: { ...g.boon },
   };
 }
@@ -5174,8 +5177,8 @@ const statusSigns = {
   sun: ["暖阳", "sun", "暖阳光环提高攻速"],
   steady: ["安定", "ward", "异常持续时间缩短"],
   banner: ["护旗", "flag", "护甲增加15点"],
-  lamp: ["长明", "flame", "受到的治疗提高25%"],
-  bath: ["云浴", "drop", "受到的伤害降低10%"],
+  lamp: ["问诊", "flame", "受到的治疗提高20%，低于半血时改为提高40%"],
+  bath: ["柚子汤", "drop", "受到的伤害降低10%，受到的治疗提高15%"],
   wall: ["护身", "ward", (q) => q ? `减伤增加${q}个百分点` : "减少受到的伤害"],
   retinue: ["众志成城", "guard", bossPassives.B2[1]],
   daybreak: ["破晓", "sun", bossPassives.B3[1]],
@@ -5187,8 +5190,8 @@ const statusSigns = {
   breeze: ["轻步", "wind", (q) => q ? `移速提高${q}%` : "提高移速"],
   drum: ["鼓点", "note", (q) => q ? `攻速提高${q}%（${q / 4}/6层）` : TAL[112].desc],
   veil: ["云团", "moon", TAL[96].desc],
-  plank: ["铁木", "guard", "前3次直接受击减伤40%"],
-  alarm: ["闹钟", "clock", "首次主动技能冷却缩短30%"],
+  plank: ["圆盾", "guard", "前4次直接受击减伤30%，第4次后若存活回复生命上限的10%"],
+  alarm: ["早铃", "clock", "首次主动技冷却缩短25%，施放后攻速提高25%，持续5秒"],
 };
 const negativeSigns = new Set([...impairments, "poison", "burn", "marked", "airborne", "dusk"]);
 const timedSigns = [
@@ -5207,7 +5210,7 @@ function activeSigns(b, u) {
   if (u.tal === 96 && b.t < veilDuration) keys.push("veil");
   if (!u.enemy) {
     if (b.jobs.some((j) => j.kind === "prayer" && j.v === u.id)) keys.push("prayer");
-    if (flags(b, 100) && u.dist < 3 && u.taken < 3) keys.push("plank");
+    if (flags(b, 100) && u.dist < 3 && u.taken < 4) keys.push("plank");
     if (flags(b, 104) && !u.hasCast) keys.push("alarm");
   }
   return keys.concat(u.auras || []);
@@ -5695,7 +5698,7 @@ const signIds = Object.keys(statusSigns);
 const catalogIds = [
   seq(8),
   null,
-  seq(120).map(/* 读取道具编号。参数：i。返回：从1开始的道具序号。 */ (i) => i + 1),
+  itemPools.flat(),
   WORLDS.slice(1).flatMap(/* 展开条目。参数：m、i。返回：地图怪物键列表。 */ (m, i) =>
     Object.keys(m.monsters).map(/* 生成怪物复合键。参数：k。返回：地图号与怪物编码的组合。 */ (k) => i + 1 + "/" + k),
   ),
@@ -5707,6 +5710,10 @@ const catalogIds = [
 ];
 // 分区筛选与卡片副标题共用名称，0 始终代表全部。
 const catalogFilters = {
+  2: {
+    title: "按道具品质查看", labels: ["全部品质", ...IQ],
+    group: (id) => ITEM[id].q + 1,
+  },
   3: {
     title: "按地图查看", labels: ["全部地图", ...WORLDS.slice(1).map((world) => world.name)],
     group: (id) => +id.split("/")[0],
@@ -5774,7 +5781,7 @@ function catalogEntry(section, id) {
       caption = IQ[item.q];
       /** 生成道具图标。参数：h（高度）。返回：HTML 字符串。 */
       image = (h) => itemIcon(id, h);
-      description = `<p>${item.desc}</p><h4>旅行商人</h4><p>售价 ${gold(PRICE[item.q])}</p>`;
+      description = `<p>${item.desc}</p><h4>获取方式</h4><p>旅行商人 · ${gold(PRICE[item.q])}${item.q < 3 ? "，也可在奇遇中获得" : ""}</p>`;
       break;
     }
     case 3: {
@@ -5897,7 +5904,7 @@ function catalog(section, index = 0, cue = "", group = 0) {
        ${
          section === 1
            ? "<small>" + caption + " · " + state + "</small>"
-           : section >= 3
+           : section >= 2
              ? "<small>" + (section === 4 ? talentGrade(id) : caption) + "</small>"
              : ""
        }
@@ -7567,6 +7574,7 @@ function drawResult() {
     '<div class="peekBanner"><span>' +
     label +
     (r.lines.length ? " · " + r.lines.length + "条连线" : "") +
+    (r.awards?.some((z) => z.item === 138) ? " · " + ITEM[138].name + "赠礼" : "") +
     "</span><div>" +
     receipt +
     "</div></div>" +
@@ -11923,7 +11931,7 @@ function battleDetails(u, back = close) {
       row("有效护盾", u.shielding) +
       "</dl>" +
       (d
-        ? "<small>中毒、灼烧和蚀心计入持续伤害。镜匣、焰种等状态触发的伤害，以及易伤和碎冰锤带来的额外伤害，计入异常伤害。承伤包含自身护盾抵挡量，有效护盾按实际抵挡量计给施盾者。</small>"
+        ? "<small>中毒、灼烧和蚀心计入持续伤害。镜匣、焰种等状态触发的伤害，以及易伤、「" + ITEM[106].name + "」和「" + ITEM[133].name + "」带来的额外伤害，计入异常伤害。承伤包含自身护盾抵挡量，有效护盾按实际抵挡量计给施盾者。</small>"
         : "<small>旧战报未记录伤害分类和有效护盾，合计仅含有效治疗。</small>"),
     back,
   );
