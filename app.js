@@ -1881,10 +1881,6 @@ function positioned(html, fn, label, x, y, w, h, cls = "", extra = "") {
 function dismiss(fn = hub) {
   return btn("‹", fn, "goBack", "返回");
 }
-/** 生成页面标题栏。参数：title（标题）、fn（返回回调）、right（右侧内容）。返回：HTML 字符串。 */
-function titleBar(title, fn = hub, right = "") {
-  return `<div class="toprow">${dismiss(fn)}<h2>${title}</h2>${right || "<span></span>"}</div>`;
-}
 
 
 // ui/outlines.js
@@ -1896,7 +1892,8 @@ function sceneOutline(path, height = 800) {
 
 const innSigns = {
   name: "M119 182Q122 174 132 174Q150 161 183 158Q198 141 215 158Q243 159 264 176Q284 177 274 196Q268 216 250 210Q199 189 145 209Q129 215 124 198Z",
-  sign: "M298 271Q300 260 312 260L400 256L401 245Q404 242 410 248L446 280L409 321Q402 327 402 310L304 317Q294 316 298 296Z",
+  // 选地图时也沿这条边裁出木牌，保留左上角的藤叶。
+  sign: "M299 261Q292 263 293 275L299 270L297 285L300 292L298 300L297 311Q296 317 302 318L342 312L366 311L382 310L399 306V318Q400 324 409 320L444 285Q447 281 444 279L409 247Q406 244 403 247Q397 245 397 250V257L351 258L353 256Q346 256 338 255L334 256Q329 253 324 255Q318 250 313 252L314 255Q308 253 303 257Q297 255 293 259Z",
   book: "M45 707L97 602L106 594L121 568L132 565L315 580Q324 582 314 606L326 621L292 763L133 748L125 763L111 749L92 759L96 743L59 740Q42 736 45 707Z",
   bell: "M62 120Q54 138 62 145Q43 140 34 151Q21 172 35 178L23 198L31 197L34 209L27 233Q26 246 55 249Q66 259 76 249Q113 246 113 232L106 207L110 196L118 196L103 176Q117 169 103 148Q99 139 81 146Q87 131 78 119Z",
 };
@@ -4252,12 +4249,23 @@ function lodgePicker(all, chosen, done, back = close) {
     back,
   );
 }
+/** 直接取旅店门口的手绘路牌。沿纵向校平字的基线，保持竖画直立。 */
+function mapTitle() {
+  if (lab) return '<h2 class="crumb">自由测试</h2>';
+  const art = db.night ? "windInnNight" : "windInn";
+  return `<h2><svg class="departureSign" viewBox="289 244 159 82" preserveAspectRatio="none" role="img">
+    <title>出发去冒险</title>
+    <clipPath id="departureEdge"><path d="${innSigns.sign}"/></clipPath>
+    <image href="art/story/${art}.webp" width="450" height="800" preserveAspectRatio="none"
+      clip-path="url(#departureEdge)" transform="translate(0 -23) skewY(3.55)"/>
+  </svg></h2>`;
+}
 /** 生成地图列表。参数：无。返回：HTML 字符串。 */
 function maps() {
   return (
     backArt("map" + (g?.map || 1)) +
     air() +
-    titleBar(lab ? "自由测试" : "出发去冒险") +
+    `<div class="toprow">${btn(svg("back"), hub, "goBack", "返回")}${mapTitle()}</div>` +
     `<article class="page pageMap">${line(
       lite(INNS[chosenLodge] + " ›", /* 打开旅店选择。参数：无。返回：无。 */ () =>
         lodgePicker(lab, chosenLodge, /* 更新所选旅店。参数：i。返回：无。 */ (i) => {

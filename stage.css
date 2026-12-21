@@ -166,7 +166,6 @@ button:disabled {
   gap: 1.6cqw;
 }
 .crumb,
-.toprow h2,
 .benchSpot span,
 .bellTarget.glint,
 .stall span,
@@ -279,19 +278,25 @@ button:disabled {
   background: transparent;
   box-shadow: none;
 }
+.toprow {
+  top: env(safe-area-inset-top);
+  height: 12%;
+  justify-content: center;
+}
 .toprow .goBack {
-  position: relative;
   left: 0;
   top: auto;
+  font-size: 5.6cqw;
 }
-.toprow h2 {
-  position: relative;
+.toprow .crumb {
   font-size: 7.8cqw;
   padding: 1.8cqw 5cqw;
-  rotate: -2deg;
 }
-.toprow > span:empty {
-  width: 11cqw;
+.departureSign {
+  display: block;
+  width: min(48cqw, 27cqh);
+  height: min(22cqw, 11.2cqh);
+  filter: drop-shadow(0 0.5cqw 0.35cqw #5429056e);
 }
 .page,
 .resultSlip,
@@ -325,7 +330,8 @@ button:disabled {
 .pageMap {
   display: flex;
   flex-direction: column;
-  height: 84%;
+  top: calc(12% + env(safe-area-inset-top));
+  bottom: 4%;
   gap: 1.5cqw;
 }
 .pageMap > .row {
