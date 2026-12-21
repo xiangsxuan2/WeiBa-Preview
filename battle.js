@@ -60,11 +60,13 @@ const impairments = [
 const intensity = (u, key, t) => u[key] > t ? u[key + "By"] : 0;
 
 /** 同名取强，等强刷新。持续结算沿用下次触发时间，避免频繁施加推迟首跳。 */
-function enchant(b, z, q, secs, harm = false, source = z, pool = harm ? hexPool : giftPool) {
+function enchant(b, z, q, secs, harm = false, source = z, pool = harm ? hexPool : giftPool, count = 1) {
   if (!alive(z) || (harm && z.immune > b.t)) return;
-  const key = battlePick(b, pool);
   const end = b.t + Math.max(1, Math.round(20 * secs * (harm ? z.resist || 1 : 1)));
-  return applyEnchantment(b, z, key, q, end, source);
+  if (count === 1) return applyEnchantment(b, z, battlePick(b, pool), q, end, source);
+  // 多项减益不重复抽取。已有更强的同名效果时，另一项仍独立结算。
+  for (const key of randomTargets(b, pool, count))
+    applyEnchantment(b, z, key, q, end, source);
 }
 
 function applyEnchantment(b, z, key, q, end, source) {
@@ -186,6 +188,10 @@ function advancedAuras(b, u, friends) {
   if (u.iron > t) {
     u.armor += 35;
     u.res += 35;
+  }
+  if (u.roarGuard > t) {
+    u.armor += u.roarGuardBy;
+    u.res += u.roarGuardBy;
   }
   if (u.combo > t) u.rate += u.comboBy;
   const focus =
@@ -1653,6 +1659,35 @@ function bestLine(u, group) {
       gap(u, v),
   )[0];
 }
+// 瞄准和结算共用同一条贯穿带。沿箭路投影判断前后，避免误伤首目标侧前方的敌人。
+function pierceTargets(u, v, group) {
+  const distance = gap(u, v);
+  if (distance < 0.001) return [];
+  const dx = (v.x - u.x) / distance, dy = (v.y - u.y) / distance;
+  const depth = (z) => (z.x - v.x) * dx + (z.y - v.y) * dy;
+  const d = tuning(u, "R2");
+  const behind = group.filter((z) => {
+    const along = depth(z);
+    return along > 1e-9 && distance + along <= 16 + 1e-9 &&
+      Math.abs((z.x - v.x) * dy - (z.y - v.y) * dx) <= d.width / 2 + 1e-9;
+  });
+  return by(behind, depth).slice(0, d.n);
+}
+// 首目标必须在普攻射程内，身后的贯穿目标可以在射程外。等分时优先最近者。
+function crossbowAim(u, sorted, reach) {
+  const limit = tuning(u, "R2").n;
+  let best = sorted[0], score = -1;
+  for (const target of sorted) {
+    if (gap(u, target) > reach + 0.01) break;
+    const hits = pierceTargets(u, target, sorted).length;
+    if (hits > score) {
+      best = target;
+      score = hits;
+      if (hits === limit) break;
+    }
+  }
+  return best;
+}
 /** 查找射线上的首个拦截者。参数：b（战场）、u（攻击者）、v（原目标）。返回：拦截者或原目标。 */
 function firstBlock(b, u, v) {
   return near(u, live(b, true)).find(/* 查找首个阻挡单位。参数：z。返回：是否匹配。 */ (z) => inline(u, v, z, 0.8)) || v;
@@ -1747,10 +1782,7 @@ function afterAttack(b, u, v, aim) {
         }
         break;
       case "R2": {
-        const end = lineTo(u, v, 16);
-        for (const z of near(u, live(b, true))
-          .filter(/* 筛选后方目标。参数：z。返回：是否匹配。 */ (z) => gap(u, z) > gap(u, v) && inline(u, end, z, 0.95))
-          .slice(0, d.n)) {
+        for (const z of pierceTargets(u, v, live(b, true))) {
           hit(b, u, z, p);
           fx(b, "arrow", v, z, "", 7);
         }
@@ -1782,9 +1814,7 @@ function afterAttack(b, u, v, aim) {
         }
         break;
       case "M3": {
-        const cut = 20 + (p > 0 && rnd(b, "r") < p ? 10 : 0);
-        for (const id in u.cds)
-          if (u.cds[id] > t) u.cds[id] = Math.max(t, u.cds[id] - cut);
+        shortenSkills(b, u, p > 0 && rnd(b, "r") < p ? 20 : 10);
         break;
       }
       case "H1": {
@@ -2756,6 +2786,7 @@ function move(u, p, d) {
   u.x = clamp(z.x, 0.35, 8.65);
   u.y = clamp(z.y, 0.4, 11.65);
 }
+const basicReach = (u, t) => u.dist + 5 * intensity(u, "giftReach", t);
 /** 按锁定状态和职业策略选敌。参数：b（战场）、u（行动单位）、enemies（敌人列表）。返回：攻击目标或null。 */
 function selectTarget(b, u, enemies) {
   let list = near(u, enemies);
@@ -2770,7 +2801,9 @@ function selectTarget(b, u, enemies) {
   }
   let job = u.job,
     old = fetchU(b, u.target);
+  const piercing = job === "R2" && passiveLevel(u, "R2");
   if (
+    !(piercing && u.atkAt <= b.t) &&
     enemies.includes(old) &&
     (u.lock > b.t || ["F0", "F1", "W1"].includes(job))
   )
@@ -2784,7 +2817,8 @@ function selectTarget(b, u, enemies) {
   if (job === "K2") target = by(list, /* 计算攻击降序。参数：v。返回：排序分值。 */ (v) => -v.atk)[0];
   if (job === "S1") target = weakest(list);
   if (job === "S3") target = by(list, /* 计算纵坐标。参数：z。返回：排序分值。 */ (z) => z.y)[0];
-  if (["F3", "R2", "R3"].includes(job)) target = bestLine(u, list);
+  if (piercing) target = crossbowAim(u, list, basicReach(u, b.t));
+  else if (["F3", "R2", "R3"].includes(job)) target = bestLine(u, list);
   if (job === "F2")
     target = list.find(/* 查找高生命目标。参数：z。返回：是否匹配。 */ (z) => ratio(z) > 0.5 && gap(u, z) < 3) || target;
   if (job === "S2")
@@ -2874,13 +2908,11 @@ function startSkill(b, u, s) {
     k = SK[id],
     t = b.t;
   if (!k.type.startsWith("主动") || u.cds[id] > t) return false;
-  let r = +k.range,
+  let r = +skillRange(id, skillTier(u, id)),
     e = near(u, within(u, r, live(b, true))),
     f = by(within(u, r, live(b, false)), ratio),
     v = e[0];
   const data = k.tuning ? tuning(u, id) : null;
-  if (id === "W1" || id === "W2" || id === "P2" || id === "P3")
-    v = near(u, within(u, data.radius, live(b, true)))[0];
   if (id === "H0" || id === "P0")
     v = f.find(
       /* 查找需要治疗的目标。参数：z。返回：是否匹配。 */
@@ -3045,15 +3077,23 @@ function cast(b, u) {
       fx(b, "whirl", u, null, d.radius, 14);
       for (const z of within(u, d.radius, E)) doHit(z, a);
       break;
-    case "W2":
+    case "W2": {
       fx(b, "roar", u, null, d.radius, 18);
-      for (const z of within(u, d.radius, E))
+      let resisted = false;
+      for (const z of within(u, d.radius, E)) {
         if (control(b, z, "taunt", Math.round(20 * d.secs * amp))) {
           z.target = z.from = u.id;
           z.lock = 0;
           fx(b, "curse", z, null, "嘲讽");
-        }
+        } else resisted = true;
+      }
+      // 混合敌群仍能嘲讽普通敌人。多个免控目标只刷新一次自身防御。
+      if (resisted) {
+        u.roarGuard = t + 80;
+        u.roarGuardBy = d.defense * amp;
+      }
       break;
+    }
     case "W3": {
       const elem = battlePick(b, ["火焰剑", "冰冻剑", "闪电剑"]);
       fx(b, "bladeFan", u, v, 1.65, 11).element = elem;
@@ -3114,15 +3154,20 @@ function cast(b, u) {
       doHit(v, a);
       break;
     }
-    case "S2":
+    case "S2": {
+      // 起手后目标可能移出范围。分击完毕后只能回投给圈内仍存活的目标。
+      const struck = new Set();
       for (let i = 0; i < 3; i++) {
-        const target = E[i] || v;
-        if (!alive(target)) continue;
+        const targets = within(u, +SK.S2.range, E).filter(alive);
+        const target = targets.find((z) => !struck.has(z)) || (targets.includes(v) ? v : targets[0]);
+        if (!target) break;
+        struck.add(target);
         doHit(target, a);
         afflict(b, u, target, k + i, (d.burn * m) / 100);
         fx(b, "venom", u, target, "", 7 + i * 2);
       }
       break;
+    }
     case "S3":
       u.stealth = t + 20;
       u.ambush = a * m;
@@ -3216,18 +3261,28 @@ function cast(b, u) {
       }
       break;
     }
-    case "H3":
-      for (let z of by(
+    case "H3": {
+      const pair = by(
         F,
         /* 计算治疗优先级。参数：x。返回：排序分值。 */
         (x) => ratio(x) - (x.dist < 3 ? 0.45 : 0) - (x.hp < x.max ? 1 : 0),
-      ).slice(0, 2))
-        doShield(z, a, d.secs * 20);
+      ).slice(0, 2);
+      for (const z of pair) doShield(z, a, d.secs * 20);
+      if (d.rescue) {
+        const critical = F.filter((z) => !pair.includes(z) && ratio(z) < 0.7 &&
+          !z.sh.some((s) => s.name === k && s.end > t));
+        const third = by(critical, ratio)[0];
+        if (third) doShield(third, d.rescue / 100, d.secs * 20);
+      }
       break;
+    }
     case "K1":
     case "K2":
-      for (let z of randomTargets(b, k === "K1" ? F : E, 3))
-        enchant(b, z, a * amp, d.secs, k === "K2", u);
+      for (const z of randomTargets(b, k === "K1" ? F : E, 3)) {
+        if (k === "K2" && E.length === 1)
+          enchant(b, z, a * amp, d.secs, true, u, hexPool, 2);
+        else enchant(b, z, a * amp, d.secs, k === "K2", u);
+      }
       break;
   }
 
@@ -3465,7 +3520,9 @@ function step(b) {
       }
       u.flank = false;
     }
-    if (!e.includes(v) || t % 5 === 0 || u.hexCompass > t) v = selectTarget(b, u, e);
+    const aimPierce = u.job === "R2" && t >= u.atkAt && passiveLevel(u, "R2");
+    if (!e.includes(v) || t % 5 === 0 || u.hexCompass > t || aimPierce)
+      v = selectTarget(b, u, e);
     if (!v) continue;
     if (u.enemy && tryTrick(b, u, v)) continue;
     if (
@@ -3483,7 +3540,7 @@ function step(b) {
       continue;
     let d = gap(u, v);
     // 长臂只延伸普攻，保留原始职业的远近判定及技能半径。
-    const reach = u.dist + 5 * intensity(u, "giftReach", t);
+    const reach = basicReach(u, t);
     if (d <= reach + 0.01 && t >= u.atkAt) {
       basic(b, u, v);
       continue;

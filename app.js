@@ -5192,6 +5192,7 @@ const statusSigns = {
   airborne: ["击飞", "wing", "被摔到空中"],
   dusk: ["薄暮", "moon", "薄暮光环降低移速"],
   iron: ["护甲扣", "guard", "双防各增加35点"],
+  roarGuard: ["战吼", "guard", (q) => q ? "护甲和魔抗各增加" + q + "点" : "嘲讽被抵抗时，自身双防提高4秒"],
   combo: ["连击", "haste", "攻速提高"],
   immune: ["免疫", "ward", "免疫控制和异常"],
   chorus: ["赞歌", "note", "攻击和双防提高"],
@@ -5231,7 +5232,7 @@ const statusSigns = {
 };
 const negativeSigns = new Set([...impairments, "poison", "burn", "marked", "airborne", "dusk"]);
 const timedSigns = [
-  ...impairments, ...giftPool, "poison", "burn", "airborne", "iron", "combo",
+  ...impairments, ...giftPool, "poison", "burn", "airborne", "iron", "roarGuard", "combo",
   "immune", "chorus", "frenzy", "chase", "horn", "bondEnd", "evade", "stealth", "hidden",
 ];
 /** 查出单位真实携带的状态。施法后摇、冷却、天赋触发记录不当作状态展示。 */
@@ -5320,6 +5321,7 @@ const signSources = {
   burn: "焰术师的引燃、敌方战技「火油」", marked: "狼的动物天赋「群猎」",
   airborne: "摔跤手的远掷摔", dusk: "暮雾使的薄暮光环",
   iron: TAL[98].name + " · " + TAL[98].desc, combo: "连拳手的疾风三连",
+  roarGuard: "盾卫的震地战吼，多个敌人抵抗时不叠加",
   immune: "清泉阵净化成功后生效，持续 2 秒", chorus: "吟游者的英雄赞歌",
   frenzy: [62, 65, 80, 89].map((id) => TAL[id].name).join("、"),
   chase: TAL[100].name + " · " + TAL[100].desc,
@@ -5385,6 +5387,7 @@ function statusReport(b) {
             k === "giftComet" ? "已走 " + u.cometDistance.toFixed(1) + "/1.5 格" : "";
           const info = progress ? `<span class="signProgress">${progress}<br>${time}</span>` : time;
           const value = k === "drum" ? Math.min(6, u.hits) * 4 :
+            k === "roarGuard" ? u.roarGuardBy :
             talentBonuses[u.tal]?.[1][k] ?? (u[k + "By"] || 0) * 100;
           return signRow(k, value, info, end === PERMANENT);
         }).join("");
@@ -5644,7 +5647,7 @@ function skillDetail(k, lv, back, t = 1) {
   let s = SK[k];
   modal(
     s.job + " · " + s.name,
-    `<div class="profile">${skillArt(k, "25cqw")}<b>${s.type}　Lv.${lv}<small>${s.type.startsWith("主动") ? "射程 · " + s.range + "格" : "自动触发"}</small></b></div>
+    `<div class="profile">${skillArt(k, "25cqw")}<b>${s.type}　Lv.${lv}<small>${s.type.startsWith("主动") ? "射程 · " + skillRange(k, t) + "格" : "自动触发"}</small></b></div>
  <p>${s.texts ? "一转 · " : ""}${s.desc}</p><p class="soft">${s.note}</p>
  ${s.up ? `<h4>${s.up} · 30 级${t >= 2 ? "" : "（本职）"}</h4><p>${s.texts?.[1] || s.next}</p><h4>${s.final} · 50 级${t >= 3 ? "" : "（本职）"}</h4><p>${s.texts?.[2] || s.last}</p>` : ""}<small>以上为技能 Lv.1 基准，同名合并最高五级。每级伤害、治疗与护盾量加15%，增益类强度加8%。继承只取一转效果。</small>` +
       poolDetails(k, lv, t) +
@@ -5859,7 +5862,7 @@ function catalogEntry(section, id) {
         (skill.passive
           ? `<h4>${skill.passive.name} · 被动</h4><p>${skill.passive.texts[stage - 1]}</p>`
           : "") +
-        `<h4>${skill.name} · ${skill.type}</h4><p>射程 · ${skill.range}</p><p>${skill.texts?.[stage - 1] || skill.desc}</p><p class="soft">${skill.note}</p>` +
+        `<h4>${skill.name} · ${skill.type}</h4><p>射程 · ${skillRange(key, stage)}</p><p>${skill.texts?.[stage - 1] || skill.desc}</p><p class="soft">${skill.note}</p>` +
         (skill.up
           ? `<h4>30 级 · ${skill.up}</h4><p>${skill.next}</p>
           <h4>50 级 · ${skill.final}</h4><p>${skill.last}</p>

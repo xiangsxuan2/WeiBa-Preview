@@ -118,6 +118,9 @@ const passiveId = (p) => (p.path ? p.passiveId || p.path + "p" : null);
 /** 确定技能享受的转职阶段。参数：p（伙伴）、id（技能编号）。返回：本职阶段或默认1。 */
 const skillTier = (p, id) =>
   p.path && id.slice(0, 2) === p.path ? tier(p) : 1;
+// 贴身范围技按当前转职半径起手，远程技能的选敌射程和落点半径独立。
+const skillRange = (id, stage = 1) => ["W1", "W2", "P2", "P3"].includes(id)
+  ? SK[id].tuning[Math.max(0, stage - 1)].radius : SK[id].range;
 /** 把被动插入技能栏顺序。参数：p（伙伴）。返回：完整技能列表。 */
 function skillList(p) {
   return p.path
