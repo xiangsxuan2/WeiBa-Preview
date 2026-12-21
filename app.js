@@ -6088,7 +6088,7 @@ function decorate() {
 
 
 // ui/bellPartners.js
-// 三位伙伴使用同一套关节坐标。每一行是时间（秒）、握柄 x/y、铃身角、头部角（度）、
+// 伙伴使用同一套关节坐标。每一行是时间（秒）、握柄 x/y、铃身角、头部角（度）、
 // 下蹲高度、表情、向前伸出的倍率。末尾有音高的三帧同时驱动铃舌、声波和开窗。
 const BellPartners = (() => {
   const rest = [0, 375, 213, -10, 0, 0, 0, 1];
@@ -6108,6 +6108,50 @@ const BellPartners = (() => {
     };
   }
   const cast = {
+    wolf: [
+      // 收拳时缩短前景，直拳向镜头伸出。第三拳在换气后加重。
+      motion("疾风连拳", 1, [
+        [.14, 420, 179, 6, -5, 14, 1, .85],
+        [.31, 360, 246, -19, -8, 26, 0, 1.18, 1319],
+        [.45, 432, 224, -1, 2, 2, 1, .88],
+        [.62, 459, 252, 14, 5, 18, 0, 1.17, 1480],
+        [.89, 429, 187, 9, -3, 34, 1, .82],
+        [1.13, 359, 229, -10, -11, 2, 0, 1.44, 1976],
+      ]),
+      motion("潜身挑铃", 2, [
+        [.19, 407, 202, 11, 4, 28, 1, .96],
+        [.48, 357, 371, -28, 8, 133, 1, .97, 988],
+        [.78, 445, 455, 14, -1, 254, 2, .85, 1175],
+        [.96, 430, 485, -2, -5, 282, 1, .86],
+        [1.32, 317, 108, -34, -16, 0, 0, 1.02, 1976],
+        [1.48, 372, 158, -13, -7, 19, 2, 1],
+      ]),
+      motion("回旋扫铃", 4, [
+        [.24, 329, 211, -30, -9, 8, 1, .95],
+        [.52, 451, 299, 23, 6, 33, 0, 1, 1568],
+        [.75, 415, 330, 31, 4, 39, 1, 1.12],
+        [1.04, 310, 230, -42, -13, 14, 2, 1.03, 1175],
+        [1.26, 379, 119, -14, -6, 0, 1, .89],
+        [1.59, 461, 248, 22, 5, 11, 0, 1.06, 1760],
+      ]),
+      motion("仰天长啸", 3, [
+        [.21, 403, 244, 9, 4, 22, 1, .91],
+        [.45, 354, 295, -31, 5, 45, 1, 1, 1109],
+        [.75, 436, 232, 16, -8, 14, 0, .96, 1397],
+        [1.08, 418, 196, -4, -19, 1, 2, .92],
+        [1.43, 389, 183, -12, -20, 0, 2, .94],
+        [1.74, 330, 126, -28, -13, 3, 0, 1.06, 2217],
+      ]),
+      motion("擂台重击", 0, [
+        [.23, 401, 146, 8, -7, 0, 1, .88],
+        [.49, 381, 385, -19, 7, 55, 0, 1.07, 1480],
+        [.70, 376, 166, -10, -7, 0, 1, .97],
+        [.94, 428, 383, 17, 10, 58, 0, 1.07, 1319],
+        [1.29, 363, 101, -7, -14, 0, 1, .93],
+        [1.57, 391, 357, -11, 6, 65, 2, 1.16, 988],
+        [1.71, 358, 275, -17, 2, 35, 0, 1.09],
+      ]),
+    ],
     cat: [
       motion("踮爪轻敲", 1, [
         [.15, 382, 247, 8, 5, 18, 1, 1],
@@ -6272,6 +6316,13 @@ const BellPartners = (() => {
   // 每张透明图集上排是三帧表情。下排按肩关节、手腕和铃口定位。
   // body 和 head 为源矩形及在 540×960 场景中的目标矩形。
   const rigs = {
+    wolf: {
+      body: [24, 438, 594, 532, 32, 343, 364, 325],
+      neck: [220, 343], nodLimit: 8, leanFactor: .07,
+      head: [28, 0, 478, 396, 56, 125, 316, 262], stride: 480,
+      arm: [620, 469, 158, 455], joints: [694, 879, 676, 494],
+      bell: [1171, 401, 335, 576], grip: [1330, 549], rim: 926,
+    },
     cat: {
       body: [54, 453, 685, 552, -2, 367, 371, 299],
       head: [32, 0, 484, 436, 1, 113, 344, 315], stride: 497,
@@ -6292,15 +6343,18 @@ const BellPartners = (() => {
     },
   };
 
-  function headPosition(p) {
-    const lean = p.tilt * .18;
-    const nod = Math.min(24, p.dip * .7);
+  // 颈部支点随躯干转动。头和发扣都绕同一个支点旋转。
+  const defaultNeck = [172, 369];
+  function headPosition(p, { neck = defaultNeck, nodLimit = 24, leanFactor = .18 } = {}) {
+    const [neckX, neckY] = neck;
+    const lean = p.tilt * leanFactor;
+    const pivotY = neckY + Math.min(nodLimit, p.dip * .7);
     const drop = Math.max(0, p.dip - 38);
-    const x = 172 - 105, y = 369 + nod - 653;
+    const x = neckX - 105, y = pivotY - 653;
     return {
       x: 105 + x * Math.cos(lean) - y * Math.sin(lean),
       y: 653 + drop + x * Math.sin(lean) + y * Math.cos(lean),
-      angle: lean + p.tilt, lean, drop,
+      angle: lean + p.tilt, lean, drop, pivotY,
     };
   }
 
@@ -6333,17 +6387,74 @@ const BellPartners = (() => {
     ctx.restore();
   }
 
+  // 发扣固定在耳后。发梢滞后于转头和起落，每次出拳后短暂回摆。
+  function ponytail(ctx, image, style, t, head) {
+    const past = headPosition(pose(style, Math.max(0, t - .115)), rigs.wolf);
+    let swing = (past.angle - head.angle) * .75 + (head.y - past.y) * .002;
+    for (const hit of style.hits) {
+      const age = t - hit;
+      if (age > 0) swing += .26 * Math.sin(22 * age) * Math.exp(-7 * age);
+    }
+    ctx.save();
+    ctx.translate(head.x, head.y);
+    ctx.rotate(head.angle);
+    ctx.translate(-67, -181);
+    ctx.rotate(-.24 + swing);
+    ctx.drawImage(image, 778, 400, 382, 579, -156, -85, 190, 295);
+    ctx.restore();
+  }
+
+  // 颈后接赤色鬃毛，颈前沿衣领收拢。低头时下颌阴影跟随头部下移。
+  function wolfNeck(ctx, image, { pivotY, angle }) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(164, pivotY - 36);
+    ctx.lineTo(278, pivotY - 36);
+    ctx.quadraticCurveTo(262, 342, 271, 355);
+    ctx.lineTo(267, 352);
+    ctx.quadraticCurveTo(268, 363, 276, 372);
+    ctx.strokeStyle = "#702e1599";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.lineTo(282, 380);
+    ctx.lineTo(260, 374);
+    ctx.lineTo(265, 382);
+    ctx.lineTo(233, 372);
+    ctx.lineTo(238, 381);
+    ctx.quadraticCurveTo(207, 365, 178, 359);
+    ctx.lineTo(187, 353);
+    ctx.lineTo(167, 358);
+    ctx.lineTo(177, 345);
+    ctx.lineTo(163, 351);
+    ctx.lineTo(174, 334);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(image, 143, 193, 168, 110, 129, 284, 159, 104);
+    const shade = ctx.createLinearGradient(185, pivotY - 3, 200 - 48 * angle, 377);
+    shade.addColorStop(0, "#5b2111dd");
+    shade.addColorStop(.64, "#b4612b57");
+    shade.addColorStop(1, "#bc652600");
+    ctx.fillStyle = shade;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function clipCounter(ctx, drop) {
+    ctx.beginPath();
+    ctx.rect(0, 0, 540, 660 - Math.min(22, drop));
+    ctx.clip();
+  }
+
   function draw(ctx, image, style, t, p) {
     const rig = rigs[style.actor];
-    const head = headPosition(p);
+    const neck = rig.neck ?? defaultNeck;
+    const head = headPosition(p, rig);
     const { lean, drop } = head;
     const sx = 288 + 160 * lean, sy = 478 + drop;
     const arm = Math.atan2(p.bx - sx, sy - p.by);
     const length = Math.hypot(p.bx - sx, p.by - sy);
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, 540, 660 - Math.min(22, drop));
-    ctx.clip();
+    clipCounter(ctx, drop);
     // 投影固定在柜台上。袖子的上端藏在握铃爪下，另一端在披风后。
     ctx.save();
     ctx.translate(184, 645);
@@ -6362,22 +6473,35 @@ const BellPartners = (() => {
     ctx.rotate(-Math.atan2(wx - ax, ay - wy));
     ctx.drawImage(image, ...rig.arm, rig.arm[0] - ax, rig.arm[1] - ay, rig.arm[2], rig.arm[3]);
     ctx.restore();
+    if (style.actor === "wolf") ponytail(ctx, image, style, t, head);
     ctx.save();
     ctx.translate(105, 653 + drop);
     ctx.rotate(lean);
     ctx.translate(-105, -653);
+    if (style.actor === "wolf") ctx.drawImage(image, 30, 198, 261, 186, 79, 263, 166, 120);
     ctx.drawImage(image, ...rig.body);
+    if (style.actor === "wolf") wolfNeck(ctx, image, head);
     ctx.restore();
+    // 狼的长吻位于蝴蝶结前方。铃铛下摆可以越过柜台。
+    if (style.actor === "wolf") {
+      ctx.restore();
+      drawBell(ctx, image, rig, p);
+      ctx.save();
+      clipCounter(ctx, drop);
+    }
     ctx.save();
     ctx.translate(head.x, head.y);
     ctx.rotate(head.angle);
-    ctx.translate(-172, -369);
+    ctx.translate(-neck[0], -neck[1]);
     const [x, ...rect] = rig.head;
     ctx.drawImage(image, x + p.expression * rig.stride, ...rect);
     ctx.restore();
     if (style.actor === "capybara") orange(ctx, image, style, t, head);
     ctx.restore();
+    if (style.actor !== "wolf") drawBell(ctx, image, rig, p);
+  }
 
+  function drawBell(ctx, image, rig, p) {
     ctx.save();
     ctx.translate(p.bx, p.by);
     ctx.rotate(p.turn);
@@ -6393,7 +6517,7 @@ const BellPartners = (() => {
 
 
 // ui/bellStage.js
-// 四位摇铃伙伴共用舞台、铃声和开窗时间轴，时间单位为秒。
+// 摇铃伙伴共用舞台、铃声和开窗时间轴，时间单位为秒。
 const BellStage = (() => {
   const choices = [
     { title: "歪头三摇", hits: [0.42, 0.76, 1.1], go: 1.27, span: 0.64,
@@ -6789,7 +6913,7 @@ const BellStage = (() => {
     c.restore();
   }
 
-  // 月牙、五角星和花瓣分别取自围巾、帽檐和浴袍。
+  // 伙伴各自的铃花，随三次撞铃散开。
   function charm(actor, x, y, size, angle) {
     c.save();
     c.translate(x, y);
@@ -6807,6 +6931,14 @@ const BellStage = (() => {
         const a = j * PI / 5, r = j % 2 ? .48 : 1;
         c.lineTo(r * sin(a), -r * cos(a));
       }
+    } else if (actor === "wolf") {
+      c.fillStyle = "#ff982e";
+      for (let j = -1; j <= 1; j++) {
+        const x = j * .48, h = 1 - .25 * abs(j);
+        c.moveTo(x - .55, h);
+        c.quadraticCurveTo(x + .15, 0, x + .55, -h);
+        c.quadraticCurveTo(x + .58, 0, x - .55, h);
+      }
     } else {
       c.fillStyle = "#91c3ff";
       for (let j = 0; j < 5; j++) {
@@ -6822,6 +6954,40 @@ const BellStage = (() => {
     c.restore();
   }
 
+  // 重击的波纹留在落点，连拳的光线向画面边缘放射。
+  function wolfImpact(style, hit, u) {
+    const q = BellPartners.pose(style, hit);
+    const [x, y] = point(q.bx, q.by, q.turn, 227 * q.scale);
+    c.save();
+    c.translate(x, style.index === 0 ? 642 : y - 82);
+    c.shadowBlur = 9;
+    c.shadowColor = "#ff5a16";
+    c.strokeStyle = "#fff5a5";
+    if (style.index === 0) {
+      for (let j = 0; j < 2; j++) {
+        const radius = (50 + 270 * u) * (1 - .32 * j);
+        c.lineWidth = 5 - j * 3;
+        c.beginPath();
+        c.ellipse(0, 0, radius, radius * .17, 0, 0, TAU);
+        c.stroke();
+      }
+    } else {
+      c.fillStyle = "#fff5a5";
+      for (let j = 0; j < 14; j++) {
+        c.rotate(TAU / 14);
+        if (j >= 6 && j <= 8) continue; // 为狼的眼睛和口鼻留白。
+        const r = 128 + u * 195 + 52 * rand(j);
+        const tip = r + 116 * (1 - u);
+        c.beginPath();
+        c.moveTo(r, 0);
+        c.lineTo(tip, 4);
+        c.lineTo(tip, -4);
+        c.fill();
+      }
+    }
+    c.restore();
+  }
+
   function bellSparkles(style, t, p) {
     const { actor, index: i } = style;
     c.save();
@@ -6830,7 +6996,8 @@ const BellStage = (() => {
       c.restore();
       return;
     }
-    if ((i === 3 || p.throwing || (actor === "cat" && i === 0)) && t > 0) {
+    const wolfTrail = actor === "wolf" && (i === 4 || (i === 2 && t > style.hits[1]));
+    if ((i === 3 || p.throwing || (actor === "cat" && i === 0) || wolfTrail) && t > 0) {
       c.save();
       c.lineCap = "round";
       let previous;
@@ -6841,7 +7008,7 @@ const BellStage = (() => {
           [xx, yy] = point(q.bx, q.by, q.turn, q.scale * 211);
         const a = 1 - j / 17;
         c.globalAlpha = a;
-        glow(xx, yy, 28, actor === "cat" ? "#63ffe6" : "#ffe96d", .8);
+        glow(xx, yy, 28, actor === "cat" ? "#63ffe6" : wolfTrail ? "#ff8b2b" : "#ffe96d", .8);
         if (j % 3 === 0) star(xx, yy, 10 * a + 2, t * 3 + j, '#fff9ba');
         if (previous) {
           c.lineWidth = 4 * a;
@@ -6861,6 +7028,7 @@ const BellStage = (() => {
       c.save();
       c.globalAlpha = (1 - u) ** .83;
       c.lineCap = 'round';
+      if (actor === "wolf" && i <= 1) wolfImpact(style, hit, u);
       glow(x, y, 115, '#ffd844', actor === "husky" ? .78 : .54);
       c.save();
       c.translate(x, y);
@@ -6881,7 +7049,7 @@ const BellStage = (() => {
         let xx = x + cos(a) * d,
           yy = y + sin(a) * d * .82;
         if (actor !== "husky" && j % 4 === 0) {
-          glow(xx, yy, 34, actor === "fox" ? "#ce81ff" : "#76fff0", .86);
+          glow(xx, yy, 34, actor === "fox" ? "#ce81ff" : actor === "wolf" ? "#ff7226" : "#76fff0", .86);
           charm(actor, xx, yy, 12 + 9 * u, .5 * sin(a + t * 3));
         } else {
           glow(xx, yy, 17, '#ffe53a', .8);
@@ -7008,6 +7176,18 @@ const BellStage = (() => {
       if (i === 3 && t > 0) {
         c.fillStyle = 'rgba(25,21,85,' + (.62 * span(t, 0, .55)) + ')';
         c.fillRect(0, 0, W, H);
+        if (sel.actor === "wolf") {
+          c.save();
+          c.globalAlpha = span(t, .24, .92);
+          c.translate(425, 96 - 24 * span(t, .24, sel.hits[2]));
+          glow(0, 0, 120, "#ffdf88", .94);
+          disk(0, 0, 48, "#ffedab");
+          disk(-4, -4, 43, "#fffbd6");
+          disk(13, 21, 9, "#fff1c2");
+          disk(25, 9, 5, "#fff1c2");
+          star(-34, -31, 13, .1, "#ffffff");
+          c.restore();
+        }
         for (let j = 1; j < 43; j++) {
           const x = rand(j + 9) * W,
             y = rand(j + 200) * H;
