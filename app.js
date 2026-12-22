@@ -2473,24 +2473,41 @@ function rewardBtn(kind, title) {
 /** 启动激励流程。参数：kind（奖励类型）。返回：无。 */
 function reward(kind) {
   if (!eligible(kind)) return;
-  if (rewardState().until > Date.now()) return give(kind);
-  let text = {
-    lucky: "额外摇一次，保证自然连线。",
+  const lucky = kind === "lucky";
+  const direct = rewardState().until > Date.now();
+  // 结果页会主动询问，即使免广告也要等玩家确认才摇铃。
+  if (direct && (!lucky || mode === "inn")) return give(kind);
+  const board = g.board;
+  function confirm() {
+    if (!eligible(kind) || (lucky && g.board !== board)) return;
+    // 保护在弹窗期间到期时，重新询问，不能把直接领取当作同意看广告。
+    if (direct && rewardState().until <= Date.now()) return reward(kind);
+    if (!direct) rewardState().until = Date.now() + 30000;
+    give(kind);
+  }
+  if (lucky) {
+    function skip() {
+      if (g.board === board && eligible("lucky")) afterSummons();
+    }
+    const question = direct
+      ? "保护期内免广告，再摇一次保证连线。"
+      : "是否观看广告？<br>此次为保底召唤必召唤成功。";
+    return modal(
+      "保底召唤",
+      `<div class="center">${icon(7, "23cqw")}</div><p>${question}</p>` +
+        line(lite("去整备", skip), btn(direct ? "直接领取" : "观看广告", confirm)),
+      skip,
+    );
+  }
+  const text = {
     retry: "重排队伍，再战同一批敌人。",
     double: "再领 " + (g.ending?.base || 0) + " 片纪念叶。",
   };
   modal(
     "模拟激励 · " +
-      { lucky: "保底召唤", retry: "再战一次", double: "旅途留念" }[kind],
+      { retry: "再战一次", double: "旅途留念" }[kind],
     `<div class="center">${icon(7, "23cqw")}</div><p>${text[kind]}</p><p>测试版不播放商业广告。模拟完播后 30 秒内，有资格的奖励可以直接领取。</p>` +
-      line(
-        lite("取消", close),
-        btn("模拟完播", /* 复核领奖资格。参数：无。返回：无。 */ () => {
-          if (!eligible(kind)) return;
-          rewardState().until = Date.now() + 30000;
-          give(kind);
-        }),
-      ),
+      line(lite("取消", close), btn("模拟完播", confirm)),
   );
 }
 /** 检查奖励领取条件。参数：k（奖励类型）。返回：是否可领取。 */
@@ -4850,7 +4867,7 @@ function endJourneyButton() {
 function howTo() {
   modal(
     "旅人手札",
-    "<p>点路牌选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续，最后一次轻触回到旅店门口。首领关在第三次普通召唤后再送一次特殊召唤。没有连线也能继续。</p><p>点长椅上动物的脸和它们打招呼，点座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按拖动随机天赋和主动或被动技能到上排。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>主动送回旅店才有金币，备战区清空后出发。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
+    "<p>点路牌选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按拖动随机天赋和主动或被动技能到上排。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>主动送回旅店才有金币，备战区清空后出发。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
       "<p>结束旅程会重置队伍和关卡，赠送一次三人开局召唤。打赢第 30 关首领后，可以带原队伍继续无尽，等结束旅程时再解锁下一张地图。</p>" +
       "<p>最后一张地图通关后自动进入无尽模式。战败或撤退后可在原关卡反复挑战。想从头开始，在「菜单 → 更多」中选择「手动重置旅程」。</p>" +
       "<p>在整备页把备战伙伴拖到「旅店留座」就能让它休息。留座免费，不占上阵位置，也不参加战斗。本次旅程中，点备战席右上角的留座头像即可接回伙伴。接回后还能再留座。</p>" +
@@ -7999,7 +8016,7 @@ function inn() {
     ) +
     `<div class="rollBar"><h3>${title}</h3>${r ? btn("摇铃召唤",
       /* 执行召唤。参数：无。返回：无。 */
-      () => ring()) : g.lucky ? rewardBtn("lucky", "保底召唤") : btn("回到旅店", afterSummons)}${line(
+      () => ring()) : g.lucky ? rewardBtn("lucky", "保底召唤") : btn("前往整备", afterSummons)}${line(
       lite("召唤概率", /* 查看对应概率。参数：无。返回：无。 */ () => odds(r === "boss")),
       lite(
         g.board ? "上次结果" : "回到旅店",
@@ -8253,7 +8270,8 @@ function windows(r, beats) {
 /** 组装召唤结果页。参数：无。返回：HTML 字符串。 */
 function drawResult() {
   const r = g.board,
-    again = nextRoll(g);
+    again = nextRoll(g),
+    offer = !again && g.lucky;
   const label = {
     first: "初次集结",
     boss: "特殊召唤",
@@ -8261,22 +8279,20 @@ function drawResult() {
     free: "免费召唤",
     lucky: "保底召唤",
   }[r.kind];
-  const next =
-    again === "boss"
-      ? "首领赠礼 · 特殊召唤"
-      : again === "free"
-        ? "免费召唤"
-        : again
-          ? "下一次召唤 · 余 " + g.left + " 次"
-          : g.farewell
-            ? "旅途留念"
-            : "回到旅店";
-  /** 动画结束后继续召唤或回到旅店。参数：无。返回：无。 */
+  const next = {
+    normal: "下一次召唤 · 余 " + g.left + " 次",
+    boss: "首领赠礼 · 特殊召唤",
+    free: "免费召唤",
+  }[again] || (offer ? "保底召唤" : g.farewell ? "旅途留念" : "前往整备");
+  /** 普通、首领赠礼和道具赠摇全部揭晓后，才询问是否领取保底。 */
   function advanceBoard() {
-    if (mode !== "roll" || g.board !== r || anim) return;
-    if (again) ring();
-    else afterSummons();
+    if (mode !== "roll" || g.board !== r || anim || layer.innerHTML) return;
+    if (again) return ring();
+    if (offer) return reward("lucky");
+    afterSummons();
   }
+  // 留出查看结果的时间，也允许轻触提前打开。切页或下次摇铃会清除计时。
+  if (offer) gate = setTimeout(advanceBoard, 1200);
   const title = r.got.length
     ? rewardArt(r)
     : '<b class="giftTag">' + label + " · 未连线</b>";
@@ -8296,8 +8312,8 @@ function drawResult() {
               "</b>",
           )
           .join("　")
-    : g.lucky
-      ? "回到旅店后仍可保底召唤"
+    : offer
+      ? "还有一次保底召唤机会"
       : "风铃轻响，等下一位伙伴";
   return (
     backArt("windows") +
@@ -8323,7 +8339,6 @@ function drawResult() {
     (!again
       ? '<div class="lastBoard">' +
         lite("查看连线", /* 解释本盘。参数：无。返回：无。 */ () => explain(r)) +
-        (g.lucky ? lite("保底召唤", /* 申请幸运召唤。参数：无。返回：无。 */ () => reward("lucky")) : "") +
         "</div>"
       : "")
   );
@@ -12813,10 +12828,10 @@ function afterSummons() {
   const enterEndless = g.atSummit && finalEndless();
   if (enterEndless) g.atSummit = false;
   if (g.farewell && !finalEndless()) return settle(true);
-  // 回到旅店时一并保存已读状态，保底召唤或再次摇铃不会重复提示。
+  // 进入整备时一并保存已读状态，稍后再领保底也不会重复提示。
   const slotAdded = g.last?.slotAdded;
   if (slotAdded) delete g.last.slotAdded;
-  visit("home");
+  visit("camp");
   if (enterEndless) note("已进入无尽模式 · 第 31 关");
   else if (slotAdded) note("可编入队员最大数量增加1");
   if (g.atSummit) {
