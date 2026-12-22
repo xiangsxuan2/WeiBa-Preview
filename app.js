@@ -6385,7 +6385,7 @@ function skillDialog(cls, title, label, content) {
 }
 
 function showSkillEffects(id, lv, rank, stage) {
-  const dialog = skillDialog("skillEffects", SK[id].name + " · 效果详解", "效果详解", `
+  const dialog = skillDialog("skillEffects", SK[id].name + " · 详细效果", "详细效果", `
     <div class="effectPaper">
       <div class="detailTitle"><h3 class="inkHeadline">${SK[id].name}</h3></div>
       <div class="effectStage">${stage} · Lv.${lv}</div>
@@ -6449,19 +6449,18 @@ function skillDetail(k, lv, rank = 1) {
   const pools = poolDetails(k, lv, rank);
   const dialog = skillDialog("skillWindow", job + " · " + s.name, "技能详情", `
     <div class="skillCard ${skillTypes[k]}" style="--letters:${s.name.length}">
-      <div class="detailTitle"><h2 class="inkHeadline">${s.name}</h2></div>
-      <div class="skillPortrait">${skillArt(k, "100%")}</div>
-      <div class="skillFacts">
-        <b>${job}</b><span>${s.type}</span><span>${trigger}</span><b>Lv.${lv}</b>
+      <div class="skillHero">
+        <div class="detailTitle"><h2 class="inkHeadline">${s.name}</h2></div>
+        <div class="skillPortrait">${skillArt(k, "100%")}</div>
+        <div class="skillFacts">
+          <b>${job}</b><span>${s.type}</span><span>${trigger}</span><b>Lv.${lv}</b>
+        </div>
       </div>
       <div class="skillRead">
         <button class="skillNote" aria-haspopup="dialog">
-          <span class="skillNoteHead">
-            <span class="inkHeadline">当前效果</span>
-            <span class="effectLink">效果详解${svg("back")}</span>
-          </span>
           <span class="skillDesc">${currentSkillText(k, lv, rank)}</span>
           ${s.texts ? "" : `<span class="skillLimit">${s.note}</span>`}
+          <span class="effectLink">详细效果${svg("back")}</span>
         </button>
         ${pools ? `<div class="skillPools">${pools}</div>` : ""}
       </div>

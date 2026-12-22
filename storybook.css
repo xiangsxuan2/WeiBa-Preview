@@ -438,19 +438,24 @@
   grid-template-columns: 1fr 1.25fr;
 }
 
-/* 技能窗保留原页作为背景，便签和插图按窗内尺寸排版。 */
+/* 上半幅的构图独立于正文行数，便签与整窗随内容增高。 */
 .skillWindow {
   width: 91cqw;
-  height: min(76cqh, 138cqw);
-  container-type: size;
+  container-type: inline-size;
 }
 .skillCard {
-  position: relative;
-  height: 100%;
+  display: flex;
+  flex-direction: column;
+  max-height: 84cqh;
   overflow: hidden;
   border-radius: 6% 5% 6% 4% / 4% 3% 4% 3%;
   background: #fff8e6 url(art/story/profile.webp) center / 100% 100%;
   box-shadow: 0 0 0 .7cqw #fff8db, 0 0 0 1.1cqw #c48a42;
+}
+.skillHero {
+  position: relative;
+  flex: none;
+  height: min(38cqh, 76cqw);
 }
 .skillCard.physical {
   --skill-scene: url(art/story/skill-physical.webp);
@@ -462,11 +467,10 @@
   --skill-scene: url(art/story/skill-support.webp);
 }
 /* 上半幅独立换景，标题和关闭键下方提亮，底部淡入原来的纸面。 */
-.skillCard::before {
+.skillHero::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto;
-  height: 49.8%;
+  inset: 0;
   pointer-events: none;
   background:
     radial-gradient(ellipse 40% 25% at 50% 10%, #fffcf5cf 5%, #fffcf589 53%, transparent),
@@ -476,12 +480,12 @@
     var(--skill-scene) center / var(--scene-size, 101% 100%) no-repeat;
   mask-image: linear-gradient(#000 94%, transparent);
 }
-.skillCard::after {
+.skillHero::after {
   content: "";
   position: absolute;
   pointer-events: none;
   left: 50%;
-  top: 10.35%;
+  top: 20.7%;
   width: min(60cqw, 19cqw + var(--letters) * 8cqw);
   height: 3.35cqw;
   transform: translateX(-50%) rotate(-1deg);
@@ -489,8 +493,8 @@
   background: url(assets/skillUnderline.svg) center / 100% 100% no-repeat;
 }
 .skillCard .detailTitle {
-  height: 11.6%;
-  font-size: min(11cqw, 6.65cqh, 54cqw / var(--letters));
+  height: 23.2%;
+  font-size: min(11cqw, 5cqh, 54cqw / var(--letters));
   filter: drop-shadow(0 0 2px #fffcf4) drop-shadow(0 0 6px #fffbebb8);
 }
 .skillWindow .effectClose {
@@ -501,14 +505,13 @@
   line-height: 1;
 }
 .skillPortrait,
-.skillFacts,
-.skillRead {
+.skillFacts {
   position: absolute;
   width: 100%;
 }
 .skillPortrait {
-  top: 15.1%;
-  height: 25.1%;
+  top: 30.2%;
+  height: 50.2%;
   display: flex;
   justify-content: center;
   filter: drop-shadow(0 0 2px #fff6c6) drop-shadow(0 2px 6px #fff7c993) drop-shadow(0 .8cqw .5cqw #71370655);
@@ -523,8 +526,8 @@
   position: relative;
 }
 .skillFacts {
-  top: 41.1%;
-  height: 7%;
+  top: 82.2%;
+  height: 14%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -546,11 +549,10 @@
 }
 /* 长说明与随机效果表在纸面内滚动。 */
 .skillRead {
-  top: 49%;
-  bottom: 3%;
+  margin: 1cqw 0 5cqw;
   display: flex;
   flex-direction: column;
-  justify-content: space-evenly;
+  gap: 1cqw;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -562,8 +564,7 @@
   flex: none;
 }
 .skillRead:has(.skillPools) .skillNote {
-  min-height: 26cqh;
-  font-size: min(4.6cqw, 3cqh);
+  font-size: min(4.6cqw, 2.3cqh);
   line-height: 1.3;
 }
 /* 转职原画的胶带便签 (12, 900, 786, 327)。 */
@@ -571,44 +572,31 @@
   width: calc(100% - 3cqw);
   color: inherit;
   margin: 0 1.5cqw;
-  padding: min(11cqw, 7.5cqh) 6.5cqw 5cqw;
+  padding: 13cqw 6.5cqw 5.5cqw;
   background: url(art/story/job.webp) center 80.86% / 103.05% 440.37% no-repeat;
   border-radius: 8%;
   mask-image: linear-gradient(transparent, #000 5% 94%, transparent),
     linear-gradient(to right, transparent, #000 2% 98%, transparent);
   mask-composite: intersect;
-  min-height: 39cqh;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  justify-content: center;
   gap: 1.6cqw;
-  font-size: min(5.3cqw, 3.5cqh);
+  font-size: min(5.3cqw, 2.65cqh);
   line-height: 1.42;
   text-wrap: balance;
 }
-/* 文字和限制都在点按范围内，右侧保留明确的入口。 */
-.skillNoteHead {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-}
-.skillNoteHead .inkHeadline {
-  grid-column: 2;
-  font-family: var(--brush-font);
-  line-height: 1.15;
-  font-size: min(8cqw, 5.1cqh);
-}
+/* 整张便签都能点按，详细效果入口在正文和限制下方靠右。 */
 #game .skillDesc {
   -webkit-text-stroke: .012em;
 }
 .effectLink {
-  justify-self: end;
+  align-self: flex-end;
   display: inline-flex;
   align-items: center;
   gap: .4cqw;
   color: #84440d;
-  font-size: min(4cqw, 2.7cqh);
+  font-size: min(3.6cqw, 1.85cqh);
   border-bottom: .35cqw dashed #c08236;
 }
 .effectLink .svg {
@@ -658,7 +646,7 @@
 .skillPools .signPool[open] {
   flex-basis: 100%;
 }
-/* 两层弹窗共用遮罩与关闭键，效果详解始终比技能窗小。 */
+/* 两层弹窗共用遮罩与关闭键。 */
 .skillWindow,
 .skillEffects {
   max-width: none;
@@ -693,57 +681,58 @@
 @media (max-height: 550px) and (orientation: landscape) {
   .skillWindow {
     width: min(88vw, 440px);
-    height: 84dvh;
   }
   .skillCard {
     background: #fff8e6 url(art/story/job.webp) center 79.5% / 126% 650%;
   }
-  .skillCard::before {
+  .skillHero {
+    height: 29dvh;
+  }
+  .skillHero::before {
     --scene-size: cover;
-    height: 34%;
     mask-image: linear-gradient(#000 48%, #0004 73%, transparent 94%);
   }
-  .skillCard::after {
-    top: 18%;
+  .skillHero::after {
+    top: 53%;
     left: 56.5%;
     width: min(44cqw, 12cqw + var(--letters) * 6cqw);
     height: 2cqw;
   }
   .skillCard .detailTitle {
-    top: 2%;
+    top: 6%;
     left: 22%;
     width: 69%;
-    height: 18%;
-    font-size: min(8.5cqw, 10cqh);
+    height: 53%;
+    font-size: min(8.5cqw, 8.4cqh);
   }
   .skillPortrait {
-    top: 1%;
+    top: 3%;
     left: 3%;
     width: 20%;
-    height: 21%;
+    height: 62%;
     background: radial-gradient(ellipse, #fff8dfd9, transparent 72%);
   }
   .skillFacts {
-    top: 24%;
-    height: 9%;
+    top: 70%;
+    height: 26%;
   }
   .skillRead {
-    top: 34%;
+    margin-block: 0 2.5cqh;
   }
   .skillNote,
   .skillRead:has(.skillPools) .skillNote {
-    padding-block: 7cqh 4cqh;
-    font-size: min(4.6cqw, 5.4cqh);
+    padding-block: 9.5cqh 4.5cqh;
+    font-size: min(4.6cqw, 4.5cqh);
     line-height: 1.32;
   }
   .skillRead:has(.skillPools) .skillNote {
-    font-size: min(4.2cqw, 5cqh);
+    font-size: min(4.2cqw, 4.2cqh);
   }
-  .skillNoteHead .inkHeadline {
-    font-size: min(7cqw, 8cqh);
+  .effectLink {
+    font-size: min(3.6cqw, 3.8cqh);
   }
-  .effectLink, .skillPools summary {
-    font-size: min(4cqw, 5cqh);
+  .skillPools summary {
+    font-size: min(4cqw, 4.2cqh);
   }
   .skillEffects {
     width: min(78vw, 350px);
