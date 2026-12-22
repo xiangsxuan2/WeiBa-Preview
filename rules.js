@@ -552,8 +552,8 @@ function win(g, units) {
     return true;
   }
   const boss = isBoss(g.stage), reserves = bench(g);
-  // 每五关全勤共 800 经验，合成、奇遇和道具的额外成长另算。
-  const big = g.stage % 10 === 0, xp = boss ? 192 : 152;
+  // 每五关全勤共 720 经验，合成、奇遇和道具的额外成长另算。
+  const big = g.stage % 10 === 0, xp = boss ? 172.8 : 136.8;
   // 第 19 关后累计 5 + 16×2 + 2×5 + 9 = 56 枚，够买七件稀有道具。
   let gold = big ? 9 : boss ? 5 : 2;
   if (flags(g, 94)) gold += boss ? (reserves.length ? 3 : 0) : 1;
@@ -754,11 +754,13 @@ function startSlots(g, units) {
     ][i];
   });
 }
+// 经验按十分之一点做整数运算，避免累计误差影响升级。存档仍用经验点数。
+const xpTenths = xp => Math.round(xp * 10);
 /** 累加经验并处理升级。参数：p（伙伴）、xp（经验值）。返回：无。 */
 function gain(p, xp) {
-  let e = p.xp + xp;
-  p.lv = Math.min(200, p.lv + Math.floor(e / 100));
-  p.xp = p.lv === 200 ? 0 : e % 100;
+  const total = xpTenths(p.xp + xp);
+  p.lv = Math.min(200, p.lv + Math.floor(total / 1000));
+  p.xp = p.lv === 200 ? 0 : (total % 1000) / 10;
 }
 /** 列出基础职业可选分支。参数：p（伙伴）。返回：路线编号数组。 */
 function pathOptions(p) {
@@ -1670,17 +1672,23 @@ const xpRoom = p => (200 - p.lv) * 100 - p.xp;
 
 // 按固定总量分配，临近满级的伙伴先取能用的份额，余数给低等级伙伴。
 function eventShares(g, reward) {
-  let left = reward.shared || reward.low;
+  let left = xpTenths(reward.shared || reward.low);
   const members = field(g).filter(p => xpRoom(p) > 0)
     .sort((a, b) => a.lv - b.lv || a.xp - b.xp || a.id - b.id);
   if (reward.low) members.splice(2);
+  let capacity = members.reduce((sum, p) => sum + xpTenths(xpRoom(p)), 0);
+  if (capacity < left) return [];
   const shares = [];
   for (let i = members.length - 1; i >= 0; i--) {
-    const p = members[i], xp = Math.min(xpRoom(p), Math.floor(left / (i + 1)));
-    shares.push({ p, xp });
+    const p = members[i], room = xpTenths(xpRoom(p));
+    capacity -= room;
+    // 照常按整点均分，其他人装不下的零头也分给当前伙伴。
+    const share = Math.floor(left / 10 / (i + 1)) * 10;
+    const xp = clamp(share, left - capacity, room);
+    shares.push({ p, xp: xp / 10 });
     left -= xp;
   }
-  return left ? [] : shares;
+  return shares;
 }
 
 // 预览时就折算不能生效的奖励。满级或空阵时仍能完成两种委托。
