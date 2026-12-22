@@ -250,7 +250,16 @@
                                               -1 -1 -1 1 0" />
           <feComposite in="SourceGraphic" in2="matte" operator="arithmetic" k2="1" k3="-1" />
         </filter>
-        <!-- 技能小图标共用一套笔触，颜色由各自的技能类型指定。 -->
+        <!-- 共用手绘笔触，职业技能按类型着色，随机天赋按品质着色。 -->
+        <linearGradient id="dreamRing" gradientUnits="userSpaceOnUse" x1="12" y1="8" x2="88" y2="92">
+          <stop stop-color="#f45991"/>
+          <stop offset=".18" stop-color="#ff993e"/>
+          <stop offset=".31" stop-color="#ffda44"/>
+          <stop offset=".46" stop-color="#35ca97"/>
+          <stop offset=".62" stop-color="#389cfa"/>
+          <stop offset=".80" stop-color="#9952e9"/>
+          <stop offset="1" stop-color="#ff67ad"/>
+        </linearGradient>
         <g id="skillBrush" fill="var(--ring-color)">
           <path d="M86 26C67 -4 22 0 9 35C-2 66 23 98 55 93C82 90 105 58 86 26" fill="none" stroke="var(--ring-edge)" stroke-width="2.9" opacity=".78"/>
           <path d="M92 43Q90 29 78 18Q53 -2 27 16L30 12Q1 28 10 62C5 48 9 27 22 18L18 20C42 -6 89 6 92 43Z" fill="var(--ring-edge)" opacity=".72"/>
@@ -299,7 +308,7 @@
         const files = [
           "style.css", "stage.css", "review.css", "journey.css", "storybook.css",
           "greetings.css", "settings.css", "inn.css", "cover.css", "story.css", "camp.css",
-          "atlas.js", "data.js?v=6cfbe24d962d", "rules.js?v=5002607278c2", "battle.js?v=fbbbe517a45a", "lineShow.js?v=b1e2ebd16733", "app.js?v=2a9c9c52edbc",
+          "atlas.js", "data.js?v=6cfbe24d962d", "rules.js?v=5002607278c2", "battle.js?v=fbbbe517a45a", "lineShow.js?v=b1e2ebd16733", "app.js?v=d828f85f624f",
         ];
         let loaded = 0;
         window.gameBoot = {};

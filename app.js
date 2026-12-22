@@ -1817,13 +1817,49 @@ function art(k, h, alt = "", cls = "") {
 const talentTier = (id) => talentTiers.indexOf(TAL[id].q);
 const rarityFrame = (tier) => "rarityFrame " + ["common", "rare", "legendary", "dream"][tier];
 
-// 整张卡片已有品质边框时，插画不再重复加框。
+// 道具卡片已有品质边框时，插画不再重复加框。
 function itemIcon(id, h, framed = true) {
   const item = ITEM[id];
   return art("g" + id, h, item.name, framed ? rarityFrame(item.q) : "");
 }
-function talentIcon(id, h, framed = true) {
-  return art("t" + id, h, TAL[id].name, framed ? rarityFrame(talentTier(id)) : "");
+// 技能与天赋共用手绘墨圈。图片中心的横、纵坐标及边长均为墨圈直径的百分比。
+function inkRing(cls, h, passive, [x, y, size = 69], image) {
+  return `<span class="skillRing ${cls}"${passive ? " data-passive" : ""} style="height:${h};--skill-x:${x}%;--skill-y:${y}%">
+    ${image(size + "%")}
+    <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#skillBrush"/></svg>
+  </span>`;
+}
+// 按 t 编号记录可见图案的居中位置和尺寸，给斜向突出的剑尖和羽翼留白。
+const talentIconLayout = {
+  1: [51, 50, 77], 2: [51, 50, 62], 3: [51, 50, 61], 4: [51, 49, 71], 5: [51, 48, 75], 6: [51, 48, 76],
+  7: [51, 50, 78], 8: [51, 51, 62], 9: [51, 50, 57], 10: [50, 49, 67], 11: [50, 48, 74], 12: [51, 48, 74],
+  13: [51, 50, 79], 14: [51, 51, 63], 15: [51, 51, 56], 16: [50, 49, 67], 17: [51, 48, 74], 18: [51, 49, 74],
+  19: [51, 50, 78], 20: [50, 51, 66], 21: [50, 51, 57], 22: [50, 49, 67], 23: [51, 48, 74], 24: [51, 49, 71],
+  25: [50, 50, 73], 26: [51, 51, 60], 27: [51, 50, 65], 28: [50, 50, 70], 29: [51, 48, 74], 30: [51, 49, 75],
+  31: [51, 50, 78], 32: [51, 51, 62], 33: [51, 50, 58], 34: [51, 49, 74], 35: [51, 48, 74], 36: [51, 50, 68],
+  37: [51, 50, 77], 38: [51, 51, 59], 39: [51, 51, 59], 40: [51, 49, 72], 41: [51, 48, 74], 42: [51, 49, 75],
+  43: [51, 50, 78], 44: [51, 50, 62], 45: [51, 51, 61], 46: [50, 49, 68], 47: [51, 47, 74], 48: [51, 48, 74],
+  49: [51, 50, 78], 50: [51, 50, 61], 51: [51, 51, 55], 52: [51, 49, 69], 53: [51, 48, 74], 54: [51, 48, 73],
+  55: [51, 50, 78], 56: [51, 50, 60], 57: [51, 51, 60], 58: [51, 49, 69], 59: [51, 48, 74], 60: [51, 49, 75],
+  61: [50, 49, 74], 62: [52, 50, 60], 63: [50, 49, 65], 64: [51, 50, 72], 65: [51, 50, 63], 66: [51, 49, 72],
+  67: [51, 50, 74], 68: [51, 50, 65], 69: [51, 47, 73], 70: [51, 49, 71], 71: [51, 51, 63], 72: [51, 48, 65],
+  73: [51, 50, 73], 74: [51, 51, 63], 75: [51, 49, 69], 76: [51, 50, 64], 77: [51, 50, 62], 78: [51, 48, 71],
+  79: [51, 49, 70], 80: [51, 51, 60], 81: [51, 49, 73], 82: [51, 50, 69], 83: [51, 50, 60], 84: [51, 49, 70],
+  85: [51, 50, 69], 86: [51, 49, 61], 87: [51, 49, 73], 88: [51, 50, 68], 89: [51, 49, 59], 90: [51, 49, 73],
+  91: [51, 50, 64], 92: [51, 49, 73], 93: [51, 50, 65], 94: [51, 49, 64], 95: [53, 49, 74], 96: [51, 50, 68],
+  97: [51, 49, 64], 98: [51, 50, 74], 99: [51, 49, 68], 100: [50, 51, 74], 101: [51, 51, 64], 102: [51, 49, 73],
+  103: [51, 49, 65], 104: [49, 48, 82], 105: [48, 47, 82], 106: [49, 46, 73], 107: [51, 47, 82], 108: [53, 46, 79],
+  109: [52, 49, 82], 110: [51, 49, 79], 111: [50, 50, 81], 112: [51, 50, 75], 113: [53, 49, 78], 114: [50, 49, 71],
+  115: [52, 49, 66], 116: [51, 48, 79], 117: [52, 50, 73], 118: [52, 50, 71], 119: [49, 50, 77], 120: [51, 53, 76],
+  121: [53, 52, 82], 122: [52, 52, 70], 123: [53, 53, 72],
+};
+function talentIcon(id, h) {
+  return inkRing(rarityFrame(talentTier(id)), h, true, talentIconLayout[id],
+    size => art("t" + id, size, TAL[id].name, "spellArt"));
+}
+function animalTalentIcon(s, h, secondary) {
+  return inkRing(secondary ? "animalTrait secondary" : "animalTrait", h, true, [51, 50, 63],
+    size => draw("front", s, size, "spellArt"));
 }
 function rarityRow(tier, icon, title, desc, extra = "") {
   return `<div class="pair ${rarityFrame(tier)}">${icon}<div><b>${title}</b><small>${desc}</small>${extra}</div></div>`;
@@ -2892,8 +2928,8 @@ function detail(p, back = close) {
       </div>
     </div>
     <div class="palPanels">${profileStats(p)}${skillButtons(p)}</div>
-    ${btn(animalTalents(p).map((s) =>
-      `<span class="palTrait">${draw("front", s, "6.8cqw")}${RACIAL[s].name}</span>`).join("") +
+    ${btn(animalTalents(p).map((s, i) =>
+      `<span class="palTrait">${animalTalentIcon(s, "6.8cqw", i)}${RACIAL[s].name}</span>`).join("") +
       talentIcon(p.tal, "7cqw") + "天赋与旅程" + svg("back"),
       () => palJournal(p, refresh), "palJournal")}
     <div class="palActions${resting ? " resting" : p.on ? "" : " onBench"}">${controls}</div>`,
@@ -2904,7 +2940,7 @@ function detail(p, back = close) {
 /** 显示已计入梦幻倍率的数值，分别标出动物天赋的来源。 */
 function animalTalentRows(p) {
   return animalTalents(p).map((s, i) =>
-    `<div class="pair">${draw("front", s, "10cqw")}<div>
+    `<div class="pair">${animalTalentIcon(s, "10cqw", i)}<div>
       <b>${i ? "副天赋" : "主天赋"} · ${SPEC[s]}</b>
       <small>${racialText(s, p)}</small></div></div>`
   ).join("");
@@ -2916,7 +2952,7 @@ function echoSkills(p) {
 }
 function talentInfo(id) {
   const { q, name, desc } = TAL[id];
-  return rarityRow(talentTier(id), talentIcon(id, "12cqw", false), q + " · " + name, desc);
+  return rarityRow(talentTier(id), talentIcon(id, "12cqw"), q + " · " + name, desc);
 }
 /** 保留完整的天赋说明和旅程记录，长记录可独立滚动。 */
 function palJournal(p, back) {
@@ -3051,7 +3087,6 @@ function skillArt(id, h) {
     id.endsWith("p") ? "spellArt passiveArt" : "spellArt",
   );
 }
-// 图片中心的横、纵坐标及可选边长，均为墨圈直径的百分比。
 // 内圈中心约在 (51, 50)，按去底、裁边后的可见轮廓校正留白，斜向长兵器另给尖端留空。
 const skillIconLayout = {
   W0: [50, 49, 62], P0: [51, 50], S0: [52, 49, 60], F0: [52, 50],
@@ -3074,13 +3109,9 @@ const skillIconLayout = {
 };
 /** 小图标共用手绘圆框，技能详情的大图保留原画。 */
 function skillIcon(id, h) {
-  const [x, y, size = 69] = skillIconLayout[id];
   // 按合成时的分类给被动和常驻光环加底，基础技能也适用。
-  const passive = SK[id].type.startsWith("主动") ? "" : " data-passive";
-  return `<span class="skillRing ${skillTypes[id]}"${passive} style="height:${h};--skill-x:${x}%;--skill-y:${y}%">
-    ${skillArt(id, size + "%")}
-    <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#skillBrush"/></svg>
-  </span>`;
+  return inkRing(skillTypes[id], h, !SK[id].type.startsWith("主动"), skillIconLayout[id],
+    size => skillArt(id, size));
 }
 /** 生成职业或技能徽章。参数：id（编号）、h（高度）。返回：HTML 字符串。 */
 function badge(id, h) {
@@ -3738,7 +3769,7 @@ function dreamNotice(a, c, p) {
     : "额外获得动物天赋 · " + RACIAL[p.sub].name +
       (a.sub != null ? "（替换原副天赋）" : "");
   return btn(
-    draw("front", c.s, "8cqw") + message,
+    animalTalentIcon(c.s, "8cqw", c.s === p.sub) + message,
     /* 显示种族说明。参数：无。返回：无。 */
     () => note(animalTalents(p).map((s) => racialText(s, p)).join("\n")),
     "dreamTrait",
@@ -6708,7 +6739,7 @@ function catalogEntry(section, id) {
       let talent = TAL[id];
       name = talent.name;
       /** 生成天赋插图。参数：h（高度）。返回：HTML 字符串。 */
-      image = (h, framed) => talentIcon(id, h, framed);
+      image = (h) => talentIcon(id, h);
       caption = talent.q;
       const tier = talentTier(id);
       description = "<h4>天赋效果</h4><p>" + talent.desc + "</p>" + talentPoolDetails(id) +

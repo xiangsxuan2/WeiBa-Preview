@@ -1651,8 +1651,7 @@
   -webkit-touch-callout: none;
 }
 .fusSlot:has(> .rarityFrame) {
-  background: #fffbef;
-  box-shadow: 0 0.3cqw 0.45cqw #60360242;
+  border-radius: 50%;
 }
 .fusSlot > * {
   pointer-events: none;
@@ -2199,18 +2198,45 @@
   background: #fff9df99;
   border-radius: 4cqw;
 }
-.dreamTrait .art {
-  flex-shrink: 0;
-}
 .skillRing {
   position: relative;
   display: inline-block;
   flex: none;
   aspect-ratio: 1;
+  vertical-align: middle;
   pointer-events: none;
 }
 .skillRing[data-passive] {
   background: url(assets/passiveWash.svg) center / contain no-repeat;
+}
+/* 只有随机天赋和动物天赋用天蓝底，职业被动保留灰底。 */
+.skillRing.rarityFrame,
+.skillRing.animalTrait {
+  background-image: url(assets/talentWash.svg);
+}
+/* 品质色只画在笔触上，图鉴卡片和说明行保留原来的品质底色。 */
+.skillRing.rarityFrame {
+  border: 0;
+  box-shadow: none;
+  --ring-color: var(--grade-edge);
+  --ring-edge: var(--grade-ink);
+  --ring-shine: #fff;
+}
+.skillRing.common > svg {
+  filter: drop-shadow(0 0 0.8px #714822);
+}
+.skillRing.dream {
+  --ring-color: url(#dreamRing);
+}
+.skillRing.animalTrait {
+  --ring-color: #086347;
+  --ring-edge: #064735;
+  --ring-shine: #cdffea;
+}
+.skillRing.animalTrait.secondary {
+  --ring-color: #8a4264;
+  --ring-edge: #602544;
+  --ring-shine: #ffdaee;
 }
 .skillRing.physical {
   --ring-color: #e34137;
