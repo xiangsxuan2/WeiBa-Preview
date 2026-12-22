@@ -1616,7 +1616,7 @@ function roll(g, bonus = false) {
     g.left--;
     if (got.length && !res.awards[0].pair) g.wins++;
     if (g.mod) {
-      // A choice made after the automatic draw still applies to three natural summons.
+      // 只有普通召唤会消耗奇遇加成的次数。
       g.modLeft = (g.modLeft ?? g.left + 1) - 1;
       if (g.modLeft <= 0) {
         g.mod = null;

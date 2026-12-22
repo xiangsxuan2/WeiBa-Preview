@@ -2161,7 +2161,7 @@ const Transition = (() => {
     const f = movingInn ? { type: "breeze", ms: 335 } : Flow.route(from, to);
     if (f.sound) sound(f.sound);
     if (!f.ms) return panel("");
-    // 领奖后自动摇铃，两次同步绘制只需一次入场。
+    // 玩家在柜台入场途中就摇铃时，沿用正在播放的入场转场。
     if (from === "vBell" && to === "vIntro" && past && !layer.firstChild) return;
     stop();
     if (actorReveal || reduce() || !view.firstChild || !context) {
@@ -13540,7 +13540,7 @@ function summary() {
     )
   );
 }
-/** 应用胜利进度并启动下一轮召唤。参数：无。返回：无。 */
+/** 结算胜利并保留全部召唤次数，等玩家在柜台摇铃。参数：无。返回：无。 */
 function finishLevel() {
   if (g.phase !== "win") return;
   if (pendingBossItems(g)) return showBossItem();
@@ -13572,10 +13572,9 @@ function readAtInn() {
   }, true);
 }
 function continueSummons() {
-  g.phase = "inn";
-  paint();
-  // The draw itself saves immediately. Further taps cannot re-claim this victory.
-  ring();
+  visit("inn");
+  // 领奖和摇铃按钮位置重叠，防止快速连点领奖时误触首抽。
+  gateClick = performance.now() + 200;
 }
 /** 处理召唤后的成长与旅程分支。参数：无。返回：无。 */
 function afterSummons() {
