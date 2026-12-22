@@ -223,8 +223,7 @@ button:disabled {
   padding: 1.8cqw 5cqw;
 }
 .page,
-.resultSlip,
-.rollBar {
+.resultSlip {
   background: linear-gradient(
     114deg,
     #ffefbbfa,
@@ -365,23 +364,173 @@ button:disabled {
 .sequence > .bellActor {
   z-index: 20;
 }
-.rollBar {
-  width: 73%;
-  left: 13.5%;
-  bottom: max(2.7%, env(safe-area-inset-bottom));
-  padding: 2.8cqw;
+/* 摇铃伙伴在柜台上方说话。右上角的两个入口避开金铃拖动区。 */
+.inn > .goBack, .bellTools {
+  top: max(2.2%, env(safe-area-inset-top));
 }
-.rollBar h3,
+.inn > .goBack {
+  left: 4.2%;
+  width: 11.6cqw;
+  height: 11.6cqw;
+  background: #fff9df;
+  color: #2a644f;
+  box-shadow: 0 .72cqw #c78947, 0 1cqw 1.5cqw #66311073;
+}
+.inn > .goBack .svg {
+  width: 6cqw;
+  height: 6cqw;
+  stroke-width: 3.2;
+}
+.bellTools {
+  position: absolute;
+  right: 3.3%;
+  display: flex;
+  gap: 1.65cqw;
+}
+.bellTools button {
+  flex-direction: column;
+  font-size: 3.8cqw;
+  line-height: 1.15;
+  color: #533016;
+  gap: 1.6cqw;
+}
+.bellTools span {
+  background: #fff5d7;
+  border-radius: 3cqw;
+  padding: .75cqw 1.7cqw;
+  box-shadow: 0 .4cqw .47cqw #6226067a;
+}
+.bellTools :is(i, .svg) {
+  width: 10.4cqw;
+  height: 10.4cqw;
+  color: #9b4228;
+  filter: drop-shadow(.32cqw 0 #fffcde) drop-shadow(-.32cqw 0 #fffcde)
+    drop-shadow(0 -.32cqw #fffcde) drop-shadow(0 .32cqw #fffcde) drop-shadow(0 .68cqw .6cqw #5a280f99);
+}
+.bellOdds i {
+  background: url(assets/bellDice.svg) center / contain no-repeat;
+  rotate: -11deg;
+}
+.bellHistory .journal {
+  width: 9.3cqw;
+  rotate: 10deg;
+}
+.bellChat {
+  position: absolute;
+  left: 5%;
+  width: 90%;
+  height: clamp(34.6cqw, 21.3%, 42cqw);
+  bottom: max(6.6%, calc(env(safe-area-inset-bottom) + 4cqw));
+  filter: drop-shadow(0 1.1cqw 1.1cqw #69300e7d);
+  white-space: nowrap;
+}
+.bellChat::before, .bellChat::after {
+  content: "";
+  position: absolute;
+  background: #fff9e7;
+}
+.bellChat::before {
+  inset: 0;
+  border-radius: 16% 12% 15% 14% / 32% 37% 30% 30%;
+  box-shadow: inset 0 -1cqw #f2d8a7;
+  rotate: -1deg;
+}
+.bellChat::after {
+  left: 43%;
+  top: -9%;
+  width: 13%;
+  height: 17%;
+  clip-path: polygon(0 0, 100% 85%, 23% 100%);
+}
+.bellName {
+  position: absolute;
+  top: -11.6%;
+  left: 6%;
+  display: flex;
+  align-items: center;
+  gap: 1.4cqw;
+  padding: 1.65cqw 4cqw;
+  color: #66411f;
+  background: #f9c852;
+  box-shadow: 0 .7cqw #d68b31;
+  border-radius: 10cqw;
+  rotate: -5deg;
+  font-size: 4.25cqw;
+  line-height: 1.15;
+}
+.bellName svg {
+  width: 4.65cqw;
+  rotate: -14deg;
+}
+.bellWords {
+  position: absolute;
+  left: 9%;
+  top: clamp(7cqw, 50% - 10.5cqw, 9.6cqw);
+  rotate: -1deg;
+}
+.bellWords h3 {
+  color: #264c3a;
+  font: 6.4cqw/1.2 var(--body-font);
+  letter-spacing: .015em;
+}
+.bellWords p {
+  color: #805d3c;
+  font-size: 4.4cqw;
+  line-height: 1.32;
+  margin: 1.65cqw 0 0;
+}
+.bellTracks {
+  position: absolute;
+  right: 5%;
+  top: 12%;
+  rotate: 20deg;
+  color: #efdfb9;
+}
+.bellTracks svg { display: block; width: 8cqw; }
+.bellTracks svg + svg { width: 6cqw; margin-left: -3cqw; rotate: -34deg; }
+.bellAction {
+  position: absolute;
+  right: 2.5%;
+  bottom: -4.9cqw;
+  width: 57.5%;
+  height: 14.9cqw;
+  flex-direction: column;
+  gap: .35cqw;
+  padding-right: 2.5cqw;
+  border-radius: 13cqw;
+  color: #fffceb;
+  background: #167d64;
+  box-shadow: 0 .95cqw #155d4e, 0 1.5cqw 1.4cqw #60290559;
+  rotate: -2.6deg;
+  font-size: 6.1cqw;
+  line-height: 1.08;
+  letter-spacing: .035em;
+}
+.bellAction::before {
+  content: "";
+  position: absolute;
+  inset: 1.1cqw;
+  border: .3cqw dashed #ace0b9;
+  border-radius: inherit;
+}
+.bellAction::after {
+  content: "";
+  position: absolute;
+  right: 8.3cqw;
+  width: 1.8cqw;
+  height: 1.8cqw;
+  border: solid #fff1a2;
+  border-width: .6cqw .6cqw 0 0;
+  rotate: 45deg;
+}
+.bellAction .adtime {
+  font-size: 3.35cqw;
+  line-height: 1.12;
+  letter-spacing: 0;
+  color: #fff1b5;
+}
 .resultSlip h3 {
   margin: 0 auto 1.7cqw;
-}
-.rollBar > .paint,
-.rollBar > .light {
-  width: 90%;
-  font-size: 6cqw;
-}
-.rollBar .row {
-  margin: 1.1cqw auto 0;
 }
 .bonus {
   display: inline-flex;

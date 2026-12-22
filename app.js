@@ -2472,8 +2472,8 @@ function rewardState() {
   }
   return db;
 }
-/** 生成领奖按钮。参数：kind（奖励类型）、title（按钮标题）。返回：HTML 字符串。 */
-function rewardBtn(kind, title) {
+/** 生成领奖按钮。参数：kind（奖励类型）、title（按钮标题）、cls（按钮样式）。返回：HTML 字符串。 */
+function rewardBtn(kind, title, cls = "light bonus") {
   let left = Math.ceil((rewardState().until - Date.now()) / 1000);
   return btn(
     title +
@@ -2484,7 +2484,7 @@ function rewardBtn(kind, title) {
       "</small>",
     /* 申请奖励。参数：无。返回：无。 */
     () => reward(kind),
-    "light bonus",
+    cls,
   );
 }
 /** 启动激励流程。参数：kind（奖励类型）。返回：无。 */
@@ -8462,39 +8462,89 @@ const BellStage = (() => {
 const pickBellMotion = BellStage.picker();
 // 预取和待机使用同一位伙伴；只有真正播放时才推进动作池。
 let nextBellMotion = pickBellMotion();
+// 使用待机画面的伙伴和当前可用次数。重绘界面不重抽伙伴，也不推进旅程随机数。
+const bellGreetings = {
+  husky: {
+    name: "哈士奇",
+    first: "汪！三位新伙伴，跟我来！",
+    normal: "听！我的尾巴也在打拍子！",
+    boss: "首领的礼物！我闻到啦！",
+    free: "汪！这次可以免费摇！",
+    lucky: "再摇一次，这回一定有人来！",
+    done: "伙伴们在营地等你啦！",
+  },
+  cat: {
+    name: "橘猫",
+    first: "喵，给三位新朋友留好座啦。",
+    normal: "嘘，窗后有小爪子在动呢。",
+    boss: "首领的礼物！盒子能给我吗？",
+    free: "再免费摇一次？喵，我来！",
+    lucky: "这次一定连线，拉爪为定！",
+    done: "喵，我去背包里打个盹。",
+  },
+  fox: {
+    name: "魔法狐",
+    first: "三颗星，带来三位旅伴。",
+    normal: "念出愿望，让铃声替你传话。",
+    boss: "首领的赠礼，藏在星光里。",
+    free: "帽子里还藏着一次免费召唤！",
+    lucky: "这一次，星星一定会连成线。",
+    done: "星光收好，下一站见！",
+  },
+  wolf: {
+    name: "赤狼",
+    first: "三位新兵，列队出发！",
+    normal: "站稳了！听我一声铃响！",
+    boss: "赢来的赠礼，收下吧！",
+    free: "还有一回！再练一招！",
+    lucky: "这回必定连线，看我的！",
+    done: "系紧护腕，整队出发！",
+  },
+  capybara: {
+    name: "卡皮巴拉",
+    first: "三位新朋友，先分个橘子吧。",
+    normal: "慢慢摇，别惊动头顶的橘子。",
+    boss: "首领送的呀？泡完温泉再拆。",
+    free: "睡醒一看，还能免费摇一次。",
+    lucky: "放心摇吧，这次一定连得上。",
+    done: "橘子带上了，慢慢走吧。",
+  },
+};
+
 /** 生成旅店召唤界面。参数：无。返回：HTML 字符串。 */
 function inn() {
-  let r = nextRoll(g),
-    title =
-      {
-        first: "初次集结 · 三位伙伴",
-        boss: "特殊召唤 · 额外一次",
-        normal: "普通召唤 · 余 " + g.left + " 次",
-        free: "普通召唤 · 免费一次",
-      }[r] || "本轮召唤结束";
+  const r = nextRoll(g);
+  const state = r || (g.lucky ? "lucky" : "done");
+  const speaker = bellGreetings[nextBellMotion.actor];
+  const title = {
+    first: "初次集结 · 三位伙伴",
+    boss: "特殊召唤 · 额外一次",
+    normal: "普通召唤 · 余 " + g.left + " 次",
+    free: "普通召唤 · 免费一次",
+  }[r] || "本轮召唤结束";
+  const primary = r
+    ? btn("摇铃召唤", () => ring(), "bellAction")
+    : g.lucky
+      ? rewardBtn("lucky", "保底召唤", "bellAction")
+      : btn("前往整备", afterSummons, "bellAction");
+  const history = g.board
+    ? btn(innTile("journal") + "<span>上次结果</span>", () => explain(g.board), "bellHistory")
+    : btn(svg("home") + "<span>回到旅店</span>", hub, "bellHome");
+
   return (
     BellStage.scene(nextBellMotion) +
-    dismiss(previousPage) +
-    positioned(
-      "",
-      r ? /* 执行召唤。参数：无。返回：无。 */ () => ring() : null,
-      "摇铃",
-      73,
-      34,
-      48,
-      44,
-      "",
-      'id="bell"',
-    ) +
-    `<div class="rollBar"><h3>${title}</h3>${r ? btn("摇铃召唤",
-      /* 执行召唤。参数：无。返回：无。 */
-      () => ring()) : g.lucky ? rewardBtn("lucky", "保底召唤") : btn("前往整备", afterSummons)}${line(
-      lite("召唤概率", /* 查看对应概率。参数：无。返回：无。 */ () => odds(r === "boss")),
-      lite(
-        g.board ? "上次结果" : "回到旅店",
-        g.board ? /* 查看上一盘。参数：无。返回：无。 */ () => explain(g.board) : hub,
-      ),
-    )}</div>`
+    btn(svg("back"), previousPage, "goBack", "返回") +
+    (r ? positioned("", () => ring(), "摇铃", 73, 35, 48, 42, "", 'id="bell"') : "") +
+    '<div class="bellTools">' +
+      btn('<i aria-hidden="true"></i><span>召唤概率</span>', () => odds(r === "boss"), "bellOdds") +
+      history +
+    '</div>' +
+    `<section class="bellChat">
+      <div class="bellName">${pawPrint}${speaker.name}</div>
+      <div class="bellWords"><h3>${title}</h3><p>${speaker[state]}</p></div>
+      <i class="bellTracks" aria-hidden="true">${pawPrint}${pawPrint}</i>
+      ${primary}
+    </section>`
   );
 }
 const rewardCues = ["reward", "rare", "epic", "legend", "dream"];

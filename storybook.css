@@ -25,9 +25,6 @@
   letter-spacing: 0;
   white-space: nowrap;
 }
-#game .roll .rollBar > .paint {
-  font-size: 5.2cqw;
-}
 #game .eventDoor {
   flex-direction: column;
   gap: 0;
