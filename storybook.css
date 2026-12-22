@@ -849,6 +849,11 @@
 .effectBody p {
   margin: 0;
 }
+.effectBody .fusWarning {
+  margin: 1.6cqw auto;
+  text-align: center;
+  text-wrap: balance;
+}
 .effectChoices {
   display: flex;
   justify-content: center;

@@ -3550,7 +3550,8 @@ function fusionQuality(before, after) {
 function fusion(a, c, back = close) {
   if (a === c || !canLose(g, c)) return note("请保留一名常规伙伴上阵");
   const draft = fusionRows(a, c);
-  const capacity = Math.max(a.q, c.q) + nativeCount(a);
+  const base = fuseBase(g, a, c);
+  const capacity = base.q + nativeCount(a);
 
   const pair = [a, c]
     .map(
@@ -3575,10 +3576,37 @@ function fusion(a, c, back = close) {
       : to.skill ? "swap" : "place";
     return { kind, rows, upper: up.i };
   }
-  /** 松手时才把所选落点的结果写入草稿。 */
+  /** 两个拖动方向都检查交换后进入保留栏的新技能。 */
+  function meleeWarning(move) {
+    if (move.kind !== "place" && move.kind !== "swap") return;
+    const id = sourceSkill(a, c, move.rows[0][move.upper][0])?.id;
+    if (!id || !SK[id].type.startsWith("主动") || a.skills.some(s => s.id === id)) return;
+    const attack = range(base), cast = +skillRange(id, skillTier(base, id));
+    if (attack >= 3 && cast < 3) return { name: SK[id].name, attack, cast };
+  }
+  /** 仅在松手后询问，确认前不写入草稿。 */
   function choose(move) {
     if (!move) return;
     if (move.err) return note(move.err);
+    const warning = meleeWarning(move);
+    if (!warning) return applyMove(move);
+    const { name, attack, cast } = warning;
+    const token = revision;
+    const dialog = skillDialog("skillEffects", "学习" + name, "学习提示", `
+      <div class="effectPaper">
+        <div class="detailTitle"><h3 class="inkHeadline">${name}</h3></div>
+        <div class="effectStage">普攻射程 ${attack} 格 · 技能射程 ${cast} 格</div>
+        <div class="effectBody"><p class="fusWarning">此技能为近战技能，远距离时无法施放，是否继续学习？</p></div>
+        <form method="dialog" class="row">
+          <button class="light" value="cancel">否</button>
+          <button class="paint" value="learn">是</button>
+        </form>
+      </div>`);
+    dialog.addEventListener("close", () => {
+      if (dialog.returnValue === "learn" && !finished && token === revision) applyMove(move);
+    });
+  }
+  function applyMove(move) {
     if (move.kind === "talent") draft.talent = !draft.talent;
     else draft.rows = move.rows;
     if (move.kind === "upgrade") {
@@ -3632,7 +3660,7 @@ function fusion(a, c, back = close) {
             key: r + "s" + i,
             skill,
             changed,
-            rank: skill ? skillTier(r ? c : fuseBase(g, a, c), skill.id) : 1,
+            rank: skill ? skillTier(r ? c : base, skill.id) : 1,
             locked: !r && ((!a.path && i === 0) || i >= capacity),
             tag: !r
               ? parts.length === 2
@@ -3735,7 +3763,7 @@ function fusion(a, c, back = close) {
       : "";
     modal(
       "伙伴合成",
-      heading(fuseBase(g, a, c)) +
+      heading(base) +
         swap +
         `<div class="fuseBoard"><div class="fuseLine fuseCaps"><span></span><span>天赋</span><span>技能 <b class="skillCount" aria-live="polite">${used}/${capacity}</b></span></div>` +
         grid +
