@@ -1339,8 +1339,11 @@
 .displayItem > .sprite {
   position: absolute;
   bottom: 35%;
-  width: 88%;
-  left: 6%;
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 24% 19% 23% 17%;
+  padding: 0.65cqw;
+  border-width: max(2px, 0.85cqw);
   max-height: 64%;
   filter: drop-shadow(0.4cqw 0.8cqw 0.45cqw #7b3a1677);
 }

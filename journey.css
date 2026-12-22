@@ -210,7 +210,7 @@
   line-height: 1.18;
   touch-action: pan-y;
 }
-.thumb.known {
+.thumb.known:not(.rarityFrame) {
   background: linear-gradient(160deg, #fffef0b0, #e6eec3);
   border-color: #8a9d51;
   color: #084e34;
@@ -304,6 +304,9 @@
 }
 .thumbName.longName {
   font-size: 4.05cqw;
+}
+.rarityFrame .thumbName {
+  font-size: min(4.8cqw, 23.6cqw / var(--letters));
 }
 .thumb small {
   font-size: 3.65cqw;

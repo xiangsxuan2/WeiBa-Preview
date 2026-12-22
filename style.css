@@ -648,6 +648,74 @@ b {
 .q4 {
   color: #b42864;
 }
+/* 天赋和道具共用四档底色和边框。白边外的细线让普通档在浅色纸面上也清晰可见。 */
+.rarityFrame.common {
+  --grade-fill: linear-gradient(150deg, #fff 42%, #f1f1ee);
+  --grade-edge: #fff;
+  --grade-ink: #584635;
+}
+.rarityFrame.rare {
+  --grade-fill: linear-gradient(150deg, #f3fcff, #c1e6ff);
+  --grade-edge: #328be1;
+  --grade-ink: #10558c;
+}
+.rarityFrame.legendary {
+  --grade-fill: linear-gradient(150deg, #fff8e5, #ffcf91);
+  --grade-edge: #f57d1b;
+  --grade-ink: #8c3906;
+}
+.rarityFrame.dream {
+  --grade-fill: linear-gradient(135deg, #ffe0ef, #fff5bf 29%, #cefaec 51%, #dceaff 70%, #f8d9ff);
+  --grade-edge: linear-gradient(135deg, #f45991, #ff993e 18%, #ffda44 31%, #35ca97 46%, #389cfa 62%, #9952e9 80%, #ff67ad);
+  --grade-ink: #813276;
+}
+.rarityFrame,
+.thumb.rarityFrame {
+  border: max(2px, 0.72cqw) solid transparent;
+  background: var(--grade-fill) padding-box, var(--grade-edge) border-box;
+  box-shadow:
+    0 0 0 1px #693d1f45,
+    inset 0 0 0 1px #ffffffad,
+    0 0.5cqw 0.55cqw #61350b30;
+}
+.sprite.rarityFrame {
+  aspect-ratio: 1;
+  border-radius: 20%;
+}
+.rarityLabel {
+  display: inline-block;
+  color: var(--grade-ink);
+  text-shadow: none;
+  line-height: 1.15;
+  padding: 0.06em 0.32em;
+  border-width: max(1px, 0.45cqw);
+  border-radius: 0.45em;
+  box-shadow: 0 0 0 1px #693d1f38;
+}
+.pair.rarityFrame,
+.gradeFilter {
+  padding: 1.8cqw 2.5cqw;
+  border-radius: 3.4cqw 2.1cqw 3.7cqw 2.4cqw;
+}
+.pair.rarityFrame {
+  margin-block: 2cqw;
+  gap: 2cqw;
+}
+.pair.rarityFrame b,
+.thumb.rarityFrame small,
+.gradeFilter {
+  color: var(--grade-ink);
+  font-weight: bold;
+}
+.gradeFilter {
+  min-height: clamp(42px, 12cqw, 70px);
+  font-size: clamp(16px, 4.5cqw, 26px);
+}
+.itemChoice .rarityFrame {
+  width: 100%;
+  margin: 0;
+  line-height: 1.45;
+}
 .promopic {
   width: 100%;
   height: min(35cqw, 22cqh);

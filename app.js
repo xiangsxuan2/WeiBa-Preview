@@ -1813,6 +1813,25 @@ const picture = (key) => cachedImage(artUrl(key));
 function art(k, h, alt = "", cls = "") {
   return `<img class="sprite ${cls}" src="art/${k}.webp" alt="${alt}" draggable="false" style="height:${h}">`;
 }
+// 天赋的「独特」和道具的「传奇」同属第三档。伙伴另有五档品质。
+const talentTier = (id) => talentTiers.indexOf(TAL[id].q);
+const rarityFrame = (tier) => "rarityFrame " + ["common", "rare", "legendary", "dream"][tier];
+
+// 整张卡片已有品质边框时，插画不再重复加框。
+function itemIcon(id, h, framed = true) {
+  const item = ITEM[id];
+  return art("g" + id, h, item.name, framed ? rarityFrame(item.q) : "");
+}
+function talentIcon(id, h, framed = true) {
+  return art("t" + id, h, TAL[id].name, framed ? rarityFrame(talentTier(id)) : "");
+}
+function rarityRow(tier, icon, title, desc, extra = "") {
+  return `<div class="pair ${rarityFrame(tier)}">${icon}<div><b>${title}</b><small>${desc}</small>${extra}</div></div>`;
+}
+// 状态来源、奇遇和摇铃结果里的短名称也沿用品质色。
+const rarityLabel = (tier, text) => `<b class="rarityLabel ${rarityFrame(tier)}">${esc(text)}</b>`;
+const itemLabel = (id) => rarityLabel(ITEM[id].q, ITEM[id].name);
+const talentLabel = (id) => rarityLabel(talentTier(id), TAL[id].name);
 const newLooks = new Set("P3 S1 S2 S3 F3 R2 R3 M3 H1 H3".split(" "));
 /** 场景原画保留在一转页。整备、资料和战斗共用对应阶段的透明立绘。 */
 function portrait(p) {
@@ -2363,7 +2382,7 @@ function odds(sp = false, current = true, back = close) {
       (n, i) => `<div>${draw("front", i, "13cqw")}<b>${SPEC[i]}</b><small>${(n * 100).toFixed(2)}%</small></div>`).join("")}</div>
  <p>卡皮巴拉能替代同一条线上的任一常规动物。同类多线只计一位，计算九窗内原生格及参与连线的万能格，至少两条线再加等级。</p>
  ${!sp && current && g ? [91, 111, 138].filter((id) => flags(g, id))
-   .map((id) => "<p>" + ITEM[id].name + " · " + ITEM[id].desc + "</p>").join("") : ""}
+   .map(itemInfo).join("") : ""}
  <p>${sp ? "3 格普通，4 格稀有，5 格传奇，6 格起梦幻。" : "3 格普通，4 格稀有，5 格史诗，6 格传奇，7 格起梦幻。"}九格同类含万能可获得八位梦幻伙伴。</p>` +
       line(
         lite(sp ? "看普通召唤" : "看特殊召唤", () => odds(!sp, current, back)),
@@ -2440,9 +2459,9 @@ function explain(r, back = close) {
         /* 生成连线样式。参数：l。返回：HTML 字符串。 */
         (l) => lines[LINES.findIndex(
           /* 定位相同连线。参数：row。返回：是否匹配。 */
-          (row) => row.join() == l.join())] || ITEM[111].name + "补线").join("、") : "未形成连线。三次普通召唤都落空且首领赠铃也未命中时，可选保底。"}</p>${r.got.map(
+          (row) => row.join() == l.join())] || itemLabel(111) + "补线").join("、") : "未形成连线。三次普通召唤都落空且首领赠铃也未命中时，可选保底。"}</p>${r.got.map(
             /* 生成奖励说明。参数：p、i。返回：HTML 字符串。 */
-            (p, i) => `<p>${sn(p)}　${Q[p.q]} · ${role(p)} Lv.${p.lv}　${r.awards[i].item ? ITEM[r.awards[i].item].name + "赠礼" : r.awards[i].k + " 格"}</p>`).join("")}` +
+            (p, i) => `<p>${sn(p)}　${Q[p.q]} · ${role(p)} Lv.${p.lv}　${r.awards[i].item ? itemLabel(r.awards[i].item) + "赠礼" : r.awards[i].k + " 格"}</p>`).join("")}` +
       btn("知道了", back),
     back,
   );
@@ -2852,7 +2871,7 @@ function detail(p, back = close) {
     <div class="palPanels">${profileStats(p)}${skillButtons(p, refresh)}</div>
     ${btn(animalTalents(p).map((s) =>
       `<span class="palTrait">${draw("front", s, "6.8cqw")}${RACIAL[s].name}</span>`).join("") +
-      art("t" + p.tal, "7cqw") + "天赋与旅程" + svg("back"),
+      talentIcon(p.tal, "7cqw") + "天赋与旅程" + svg("back"),
       () => palJournal(p, refresh), "palJournal")}
     <div class="palActions${resting ? " resting" : p.on ? "" : " onBench"}">${controls}</div>`,
     back,
@@ -2867,11 +2886,9 @@ function animalTalentRows(p) {
       <small>${racialText(s, p)}</small></div></div>`
   ).join("");
 }
-// 天赋的独特档用紫色，梦幻档与伙伴的梦幻色共用。
-function talentGrade(id) {
-  const q = TAL[id].q;
-  const color = q === "梦幻" ? 4 : talentTiers.indexOf(q);
-  return `<b class="q${color}">${q}</b>`;
+function talentInfo(id) {
+  const { q, name, desc } = TAL[id];
+  return rarityRow(talentTier(id), talentIcon(id, "12cqw", false), q + " · " + name, desc);
 }
 /** 保留完整的天赋说明和旅程记录，长记录可独立滚动。 */
 function palJournal(p, back) {
@@ -2879,7 +2896,7 @@ function palJournal(p, back) {
     "天赋与旅程",
     `<div class="profile">${hero(p, "18cqw")}<div>${sn(p)} · ${role(p)}<small>${SPEC[p.s]}　编号 ${p.id}</small></div></div>
      <h4>动物天赋</h4>${animalTalentRows(p)}
-     <h4>随机天赋 · ${talentGrade(p.tal)}</h4><p>${TAL[p.tal].name} · ${TAL[p.tal].desc}</p>${talentPoolDetails(p.tal)}
+     <h4>随机天赋</h4>${talentInfo(p.tal)}${talentPoolDetails(p.tal)}
      <h4>旅程</h4>${p.log.map(announce).join("")}`,
     back,
   );
@@ -3390,7 +3407,7 @@ function fusion(a, c, back = close) {
     modal(
       cell.title,
       '<div class="center">' +
-        cell.img +
+        talentIcon(cell.tal, "28cqw") +
         "</div><p>" +
         cell.desc +
         "</p>" + talentPoolDetails(cell.tal) +
@@ -3408,8 +3425,8 @@ function fusion(a, c, back = close) {
     const random = (who) => ({
       title: TAL[who.tal].name,
       tal: who.tal,
-      desc: talentGrade(who.tal) + "天赋 · " + TAL[who.tal].desc,
-      img: art("t" + who.tal, "100%"),
+      desc: TAL[who.tal].q + "天赋 · " + TAL[who.tal].desc,
+      img: talentIcon(who.tal, "100%"),
     });
     const traits = [
       [random(draft.talent ? c : a)],
@@ -3479,6 +3496,7 @@ function fusion(a, c, back = close) {
     const unavailable = !row && cell.group === "skill" && i >= capacity;
     const label =
       (row ? "素材" : tag === "保留技能" ? "" : "保留") +
+      (cell.tal ? TAL[cell.tal].q : "") +
       tag +
       " " +
       (title || (unavailable ? "未解锁" : "空位"));
@@ -3753,9 +3771,10 @@ function bindFusionDrag(cells, drop) {
 // 展示商店、道具和奇遇选项，处理玩家选择。
 /** 显示道具详情。参数：n（道具编号）。返回：HTML 字符串。 */
 function itemInfo(n) {
+  const { q, name, desc } = ITEM[n];
   const chosen = n === 93 ? g.room : n === 113 && g.star != null ? [g.star] : null;
   const selection = chosen?.length ? "<small>已选 · " + chosen.map((s) => SPEC[s]).join("、") + "</small>" : "";
-  return `<div class="pair">${itemIcon(n, "12cqw")}<div><b class="q${[0, 1, 3, 4][ITEM[n].q]}">${IQ[ITEM[n].q]} · ${ITEM[n].name}</b><small>${ITEM[n].desc}</small>${selection}</div></div>`;
+  return rarityRow(q, itemIcon(n, "12cqw", false), IQ[q] + " · " + name, desc, selection);
 }
 /** 打开物种多选面板。参数：count（需要数量）、done（完成回调）、selected（已选物种）。返回：无。 */
 function chooseSpecies(count, done, selected = []) {
@@ -3780,10 +3799,6 @@ function chooseSpecies(count, done, selected = []) {
   );
 }
 
-/** 生成道具图标。参数：n（道具编号）、h（高度）。返回：HTML 字符串。 */
-function itemIcon(n, h) {
-  return art("g" + n, h, ITEM[n].name);
-}
 /** 处理道具领取和替换。参数：id（道具编号）、done（完成回调）、back（返回回调）。返回：无。 */
 function selectItem(id, done, back = close, ending = "") {
   /** 确定替换位置并处理物种选择。参数：replace（替换位置）。返回：无。 */
@@ -3814,14 +3829,14 @@ function selectItem(id, done, back = close, ending = "") {
               () =>
                 ask(
                   "换下" + ITEM[n].name,
-                  "得到" + ITEM[id].name + "，原道具效果消失。",
+                  itemInfo(n) + "<h4>替换后，原道具效果消失</h4>" + itemInfo(id),
                   "替换",
                   /* 领取并替换。参数：无。返回：无。 */
                   () => collect(n),
                   /* 返回道具选择。参数：无。返回：无。 */
                   () => selectItem(id, done, back, ending),
                 ),
-              "option",
+              "itemChoice",
             ),
           )
           .join(""),
@@ -3862,7 +3877,7 @@ function shop() {
               (replace, star) => purchase(g, i, replace, star)),
         ),
       cls,
-      name + " · " + cost + " 金币",
+      IQ[q] + " · " + name + " · " + cost + " 金币",
     );
   }
   /** 刷新货架，沿用原有的费用、刷新券和次数限制。 */
@@ -3917,7 +3932,7 @@ function eventPage() {
     const why = g.gold < o.cost ? `还差${o.cost - g.gold}金币` : "";
     const label = [choice.action, o.summary, why].filter(Boolean).join(" · ");
     return btn(
-      `<span>${esc(choice.action)}</span><small>${esc(o.summary)}</small>` +
+      `<span>${esc(choice.action)}</span><small>${o.goods ? rarityLabel(o.item, o.summary) : esc(o.summary)}</small>` +
         (why ? `<small>${why}</small>` : ""),
       why ? null : () => resolveOffer(i, o),
       "taleOption opt" + i,
@@ -3963,7 +3978,7 @@ function resolveOffer(right, o) {
                 close,
                 o.ending,
               ),
-              "option",
+              "itemChoice",
             ),
           )
           .join(""),
@@ -5754,11 +5769,11 @@ const signSources = {
   chill: "霜法师的被动「寒意」", poison: "毒刀的淬毒、敌方战技「毒雾」",
   burn: "焰术师的引燃、敌方战技「火油」", marked: "狼的动物天赋「群猎」",
   airborne: "摔跤手的远掷摔", dusk: "暮雾使的薄暮光环",
-  iron: TAL[98].name + " · " + TAL[98].desc, combo: "连拳手的疾风三连",
+  iron: talentLabel(98) + " · " + TAL[98].desc, combo: "连拳手的疾风三连",
   roarGuard: "盾卫的震地战吼，多个敌人抵抗时不叠加",
   immune: "清泉阵净化成功后生效，持续 2 秒", chorus: "吟游者的英雄赞歌",
-  frenzy: [62, 65, 80, 89].map((id) => TAL[id].name).join("、"),
-  chase: TAL[100].name + " · " + TAL[100].desc,
+  frenzy: [62, 65, 80, 89].map(talentLabel).join(" "),
+  chase: talentLabel(100) + " · " + TAL[100].desc,
   horn: "敌方战技「鼓舞」", stealth: "忍者的遁影", hidden: "潜伏兵种入场后绕至后排",
   shield: "圣骑士的守誓、壁垒阵、铁甲阵和山海阵",
   ambush: "忍者的遁影", flank: "忍者的侧翼疾行", prayer: "圣职者的春潮祷告",
@@ -5766,11 +5781,11 @@ const signSources = {
   focus: "盾卫的众矢之盾", sun: "暖阳使的暖阳光环", steady: "卡皮巴拉的动物天赋「情绪稳定」",
   banner: "敌方旗手周围 2 格内的友军", retinue: "第二位大首领的被动「众志成城」",
   daybreak: "第三位大首领的被动「破晓」",
-  lamp: ITEM[102].name, bath: ITEM[112].name, plank: ITEM[100].name, alarm: ITEM[104].name,
-  veil: TAL[96].name, drum: TAL[112].name,
+  lamp: itemLabel(102), bath: itemLabel(112), plank: itemLabel(100), alarm: itemLabel(104),
+  veil: talentLabel(96), drum: talentLabel(112),
   ...Object.fromEntries(["wall", "edge", "feather", "stone", "spring", "ember", "breeze"].map((key) =>
     [key, Object.entries(talentBonuses).filter(([, entry]) => entry[1][key])
-      .map(([id]) => TAL[id].name).join("、") + "等天赋，数值随天赋变化。"])),
+      .map(([id]) => talentLabel(id)).join(" ") + "等天赋，数值随天赋变化。"])),
 };
 function signGuide(key) {
   const harmful = negativeSigns.has(key);
@@ -5806,7 +5821,7 @@ function signGuide(key) {
     <p class="guideNote">实际强度和时长由来源决定。同名效果保留较强的一项，强度相同时刷新持续时间。</p>
     <h4>随机施加该状态的技能</h4><p>${sources.join("、")}</p>` +
     (fixed ? "<h4>指定来源</h4><p>" + fixed + "</p>" : "") +
-    (harmful ? "" : `<h4>随机天赋</h4><p>${TAL[119].name} · ${TAL[119].desc}</p>`) + permanent + cleanse;
+    (harmful ? "" : "<h4>随机天赋</h4>" + talentInfo(119)) + permanent + cleanse;
 }
 
 /** 暂停时查看所有状态，包括画布上轮换显示的图标。 */
@@ -6437,7 +6452,7 @@ const catalogFilters = {
   },
   4: {
     title: "按天赋品质查看", labels: ["全部品质", ...talentTiers],
-    group: (id) => talentTiers.indexOf(TAL[id].q) + 1,
+    group: (id) => talentTier(id) + 1,
   },
   6: {
     title: "按人数查看", labels: ["全部人数", "5人阵", "6人阵", "7人阵", "8人阵"],
@@ -6497,7 +6512,7 @@ function catalogEntry(section, id) {
       name = item.name;
       caption = IQ[item.q];
       /** 生成道具图标。参数：h（高度）。返回：HTML 字符串。 */
-      image = (h) => itemIcon(id, h);
+      image = (h, framed) => itemIcon(id, h, framed);
       description = `<p>${item.desc}</p><h4>获取方式</h4><p>旅行商人 · ${gold(PRICE[item.q])}${item.q < 3 ? "，也可在奇遇中获得" : ""}</p>`;
       break;
     }
@@ -6523,9 +6538,9 @@ function catalogEntry(section, id) {
       let talent = TAL[id];
       name = talent.name;
       /** 生成天赋插图。参数：h（高度）。返回：HTML 字符串。 */
-      image = (h) => art("t" + id, h, talent.name);
+      image = (h, framed) => talentIcon(id, h, framed);
       caption = talent.q;
-      const tier = talentTiers.indexOf(talent.q);
+      const tier = talentTier(id);
       description = "<h4>天赋效果</h4><p>" + talent.desc + "</p>" + talentPoolDetails(id) +
         `<p class="guideNote">所有动物都能抽到。新伙伴有${talentWeights[tier]}%的机会获得${talent.q}天赋，该档${talentPools[tier].length}项等概率。</p>`;
       break;
@@ -6593,6 +6608,7 @@ function catalogDetail(section, id, entry, back) {
 /** 在翻页和详情返回时保留当前分区的筛选条件。 */
 function catalog(section, index = 0, cue = "", group = 0) {
   const options = catalogFilters[section];
+  const byRarity = section === 2 || section === 4;
   const all = section === 1 ? db.journal : catalogIds[section];
   const ids = group && options ? all.filter((id) => options.group(id) === group) : all;
   const total = Math.max(1, Math.ceil(ids.length / pageSize));
@@ -6616,19 +6632,19 @@ function catalog(section, index = 0, cue = "", group = 0) {
           : "未点亮";
     const text = name.length > 5 ? "longName" : "";
     return btn(
-      `<span class="thumbPic">${image("100%")}</span>
-       <span class="thumbName ${text}">${name}</span>
+      `<span class="thumbPic">${image("100%", false)}</span>
+       <span class="thumbName ${text}" style="--letters:${name.length}">${name}</span>
        ${
          section === 1
            ? "<small>" + caption + " · " + state + "</small>"
            : section >= 2
-             ? "<small>" + (section === 4 ? talentGrade(id) : caption) + "</small>"
+             ? "<small>" + caption + "</small>"
              : ""
        }
        ${known && section !== 1 ? '<i class="seal">' + svg("check") + "</i>" : ""}`,
       /* 打开条目。参数：无。返回：无。 */
       () => catalogDetail(section, id, entry, back),
-      "thumb" + (known ? " known" : ""),
+      "thumb" + (known ? " known" : "") + (byRarity ? " " + rarityFrame(options.group(id) - 1) : ""),
       [name, caption, state].filter(Boolean).join("，"),
       `data-slot="${index * pageSize + i}"`,
     );
@@ -6648,7 +6664,8 @@ function catalog(section, index = 0, cue = "", group = 0) {
   const filter = options ? btn(
     options.labels[group] + ' <i aria-hidden="true"></i>',
     () => modal(options.title, stack(options.labels.map((label, i) =>
-      lite((i === group ? "✓ " : "") + label, () => catalog(section, 0, "leaf", i)),
+      btn((i === group ? "✓ " : "") + label, () => catalog(section, 0, "leaf", i),
+        byRarity && i ? "gradeFilter " + rarityFrame(i - 1) : "light"),
     ).join("")), back),
     "mapFilter", options.title,
   ) : "";
@@ -8322,7 +8339,7 @@ function drawResult() {
     '<div class="peekBanner"><span>' +
     label +
     (r.lines.length ? " · " + r.lines.length + "条连线" : "") +
-    (r.awards?.some((z) => z.item === 138) ? " · " + ITEM[138].name + "赠礼" : "") +
+    (r.awards?.some((z) => z.item === 138) ? " · " + itemLabel(138) + "赠礼" : "") +
     "</span><div>" +
     receipt +
     "</div></div>" +
@@ -12687,7 +12704,7 @@ function battleDetails(u, back = close) {
       row("有效护盾", u.shielding) +
       "</dl>" +
       (d
-        ? "<small>中毒、灼烧和蚀心计入持续伤害。守誓反击、镜匣、焰种等状态触发的伤害，以及易伤、「" + ITEM[106].name + "」和「" + ITEM[133].name + "」带来的额外伤害，计入异常伤害。承伤包含自身护盾抵挡量，有效护盾按实际抵挡量计给施盾者。</small>"
+        ? "<small>中毒、灼烧和蚀心计入持续伤害。守誓反击、镜匣、焰种等状态触发的伤害，以及易伤、" + itemLabel(106) + "和" + itemLabel(133) + "带来的额外伤害，计入异常伤害。承伤包含自身护盾抵挡量，有效护盾按实际抵挡量计给施盾者。</small>"
         : "<small>旧战报未记录伤害分类和有效护盾，合计仅含有效治疗。</small>"),
     back,
   );
@@ -13246,29 +13263,16 @@ async function optionalLoad(task) {
   }
 }
 
-// 原画就绪前沿用上阶段提示，避免先用系统字体显示路牌、再切换到手绘字。
-function departureLabel(night) {
-  const sign = document.createElement("span");
-  sign.className = "departure";
-  sign.innerHTML = `正在整理行囊<svg viewBox="313 266 109 35" aria-hidden="true">${roadSignInk(night, "loadingRoadInk")}</svg>`;
-  sign.querySelector("image").addEventListener("load", () => {
-    sign.firstChild.data = "出发去冒险";
-    sign.classList.add("ready");
-  }, { once: true });
-  return sign;
-}
-
 // 程序与样式占前 20%，其余按首批去重资源的实际完成数推进，封面绘制后才到 100%。
 async function startGame(progress) {
   const { essential, files } = openingAssets(db, liteLoading);
   const screen = $("#loading");
   screen.classList.toggle("still", !!reduce());
-  const departure = departureLabel(db.night);
   const total = files.length + 1; // 加上界面字体
   let done = 0;
   function report() {
     progress(20 + Math.floor(79 * done / total),
-      done < total / 2 ? departure : "正在集结伙伴");
+      done < total / 2 ? "出发去冒险" : "正在集结伙伴");
   }
   report();
   const font = Promise.all([
