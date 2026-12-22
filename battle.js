@@ -491,6 +491,8 @@ const guard = (u) => u.sh.reduce(/* 累加。参数：n、x。返回：护盾总
   boost = (n) => 1 + 0.15 * (n - 1),
   /** 计算增益升级倍率。参数：n（技能等级）。返回：每级增加8%的倍率。 */
   buff = (n) => 1 + 0.08 * (n - 1);
+// 旧回放没有保存概率上限。新战场连同后续波次和援军的普攻间隔一起保存。
+const legacyHitCaps = { crit: 0.75, dodge: 0.45 };
 /** 根据阵容和遭遇配置创建战斗。参数：g（旅程）。返回：初始战场。 */
 function battle(g) {
   let stage = g.stage,
@@ -498,6 +500,10 @@ function battle(g) {
     b = {
       stage,
       map: g.map,
+      attackRules: {
+        ...HIT_CAPS,
+        enemyCd: Object.fromEntries(Object.entries(TROOPS).map(([id, role]) => [id, role.cd])),
+      },
       formation: activeFormation(g),
       enemyFormation: drawEnemyFormation(g),
       boon: { ...g.boon },
@@ -858,12 +864,13 @@ function hit(
     fx(b, "miss", v, null, "踏雪");
     return false;
   }
+  const caps = b.attackRules ?? legacyHitCaps;
   const dodge =
     direct &&
     (!v.enemy || v.giftDodge > b.t || u.hexBlind > b.t) &&
     rnd(b, "r") <
       Math.min(
-        0.45,
+        caps.dodge,
         (v.dodge ?? racialRate(v, 1) + (v.itemDodge || 0)) + (v.evade > b.t ? 0.15 : 0) +
           (intensity(v, "giftDodge", b.t) + intensity(u, "hexBlind", b.t)) / 2,
       );
@@ -874,7 +881,7 @@ function hit(
   }
   if (v.tal === 1) v.oakUntil ??= b.t + 100;
   const crit = direct && rnd(b, "r") < Math.min(
-    0.75, (u.crit ?? u.baseCrit ?? 0.05) + intensity(u, "giftCrit", b.t) + intensity(v, "hexFlaw", b.t),
+    caps.crit, (u.crit ?? u.baseCrit ?? 0.05) + intensity(u, "giftCrit", b.t) + intensity(v, "hexFlaw", b.t),
   );
   // 赞歌与裁决光环加算伤害，不提高治疗、护盾和其他以攻击力为基数的效果。
   let extra = (u.damageAura || 0) + intensity(u, "chorus", b.t),
@@ -2493,7 +2500,7 @@ function addEnemy(b, k, x, y, slot = b.no, reinforcement = false) {
     walk: role.walk * (1 + (effect.walk || 0) / 100),
     dist: role.dist + (role.dist >= 3 ? effect.reach || 0 : 0),
     trick: enemyTrick(k, b.trickSeed ?? b.stage, b.wave, slot, b.waves[b.wave - 1]),
-    cd: 1.4,
+    cd: b.attackRules?.enemyCd[k] ?? 1.4, // 旧开场快照的敌兵统一为 1.4 秒。
     spawn: b.t,
     mech: b.t + 60,
     cast: PERIOD[k] ? b.t + enemyCooldown(b, PERIOD[k] * 20) - 20 : b.t,
@@ -3436,7 +3443,7 @@ function basic(b, u, v) {
   if (u.job === "R1" || split) v = firstBlock(b, u, v);
   u.strike = b.t;
   const swing = poseCue(b, u, v);
-  u.atkAt = b.t + Math.round((u.cd * 20) / (1 + clamp(u.rate, -0.75, 1.5)));
+  u.atkAt = b.t + attackTicks(u.cd, u.rate);
   if (u.hexReverse > b.t) {
     if (u.topHits) u.topHits = 0;
     swing.kind = "support";

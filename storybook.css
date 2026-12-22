@@ -299,9 +299,9 @@
   line-height: 1.2;
 }
 .palPanels .palStats {
-  padding: 2cqw 4cqw 4.7cqw;
+  padding: 1.6cqw 4cqw 3.5cqw;
   background-position-x: 6.53%;
-  grid-template-rows: 1.5fr repeat(8, minmax(0, 1fr));
+  grid-template-rows: 1.5fr repeat(9, minmax(0, 1fr));
 }
 .palStats h3 {
   font-size: min(6.5cqw, 3.4cqh);
@@ -322,6 +322,9 @@
   margin-left: auto;
   font-size: 1.07em;
 }
+.palStats .aim, .palStats .haste {
+  font-size: min(3.55cqw, 2.1cqh);
+}
 .palStats small {
   display: inline;
   line-height: 1;
@@ -332,6 +335,7 @@
 .palStats .shield .svg { color: #22638b; fill: #b3daf6; }
 .palStats .gem .svg { color: #775096; fill: #e4c6ff; }
 .palStats .aim .svg { color: #207962; }
+.palStats .haste .svg { color: #b46814; }
 .palStats .star .svg { color: #ad520f; fill: #ffcb4a; }
 .palStats .wing .svg { color: #316b93; fill: #b3daf6; }
 .palStats .wind .svg { color: #207962; }
@@ -994,35 +998,36 @@
   background: url(art/story/job.webp) 6.67% 54.17% / 160% 600.6%;
 }
 .jobStats {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, max-content);
   justify-content: space-evenly;
   align-items: center;
   white-space: nowrap;
   color: #552d11;
   line-height: 1.1;
-  font-size: min(3.75cqw, 2.25cqh);
+  font-size: min(3.25cqw, 1.9cqh);
 }
 .jobStats b {
+  text-align: center;
   color: #005736;
+}
+.jobFolio .jobRate {
+  grid-area: 2 / 1;
 }
 .jobFolio .jobStats {
   position: absolute;
-  top: 62%;
-  height: 3.9%;
+  top: 61.8%;
+  height: 4.4%;
   left: 3%;
   width: 94%;
   background: #fff4d9;
   border-radius: 45% 5% / 15% 65%;
 }
 .dexDetail .jobStats {
-  display: grid;
-  grid-template-columns: auto 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 1cqw 3cqw;
   font-size: 4.3cqw;
   padding-block: 2cqw;
-}
-.dexDetail .jobStats b {
-  grid-row: span 2;
 }
 .pathInfo {
   position: absolute;

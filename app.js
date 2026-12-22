@@ -2829,10 +2829,15 @@ function bag() {
   );
 }
 const chanceText = value => statusNumber(value * 100) + "%";
-/** 转职和图鉴展示职业本身，便于跨路线对比。 */
-function jobStatsLine(id, rank) {
+const attacksPerSecond = (cd, rate = 0) => statusNumber(20 / attackTicks(cd, rate));
+/** 转职页按当前等级比较，图鉴按阶段起始等级展示，均不含外部加成。 */
+function jobStatsLine(id, rank, lv = [1, 10, 30, 50][rank]) {
   const s = jobStats(id, rank);
-  return `<div class="jobStats"><b>基础</b>
+  const base = levelStats(s, lv);
+  return `<div class="jobStats"><b>Lv.${lv} 基础</b>
+    <span class="jobRate">攻速 ${attacksPerSecond(s.cd)}次/秒</span>
+    <span>生命 ${base.max}</span><span>攻击 ${base.power}</span>
+    <span>护甲 ${base.arm}</span><span>魔抗 ${base.mr}</span>
     <span>普攻 ${s.dist}格</span><span>暴击 ${chanceText(s.crit)}</span>
     <span>闪避 ${chanceText(s.dodge)}</span><span>移速 ${s.walk}格/秒</span></div>`;
 }
@@ -2844,7 +2849,8 @@ function profileStats(p) {
     ["攻击", s.power, "sword"],
     ["护甲", s.arm, "shield"],
     ["魔抗", s.mr, "gem"],
-    ["射程", s.dist + " 格", "aim"],
+    ["攻速", attacksPerSecond(s.cd, s.speed + racialRate(p, 2)) + "<small> 次/秒</small>", "haste"],
+    ["普攻射程", s.dist + " 格", "aim"],
     ["暴击率", chanceText(s.baseCrit), "star"],
     ["闪避率", chanceText(s.dodge), "wing"],
     ["移速", statusNumber(s.walk) + "<small> 格/秒</small>", "wind"],
@@ -3159,7 +3165,7 @@ function jobPage(p, id, rank, { confirm, back = null, choose }) {
     title,
     painting + jobInk +
       (rank === 1 ? "" : `<span class="jobOwner" style="--letters:${[...p.name].length + 4}">${esc(p.name)} · Lv.${p.lv}</span>`) +
-      jobCards(p, id, rank, choose) + jobStatsLine(id, rank) + jobNote(p, id, rank) +
+      jobCards(p, id, rank, choose) + jobStatsLine(id, rank, p.lv) + jobNote(p, id, rank) +
       btn("", confirm, "artConfirm", "确认转职") +
       sceneOutline("M50 738Q55 691 108 692H321L354 700Q375 679 376 710Q402 717 403 744L371 760Q359 778 319 779H102Q53 777 50 738Z"),
     back,
@@ -5093,7 +5099,7 @@ function enemyCard(m, k, trick, opening) {
     ${gifts.map((key) => signRow(key, ENEMY_GIFT_POWER * 100, "", true, k)).join("")}</details>` : "";
   const name = opening?.variant ? e.variant : e.name;
   return `<section class="foeCard"><div class="pair">${mob(k, "17cqw", m, opening?.variant)}<div><b>${opening?.elite ? "精英 · " : ""}${name}</b>
-    <small>${role.aim} · ${role.tactic}</small></div></div>${details}<small>${e.desc}</small>
+    <small>${role.aim} · ${role.tactic} · 基础攻速 ${attacksPerSecond(role.cd)}次/秒</small></div></div>${details}<small>${e.desc}</small>
     ${e.area === "无" ? "" : `<small>场地 · ${e.area}</small>`}${show}</section>`;
 }
 
@@ -5888,7 +5894,7 @@ function signPoolTable(pool, name, q) {
     <summary>随机${name} · ${pool.length} 种</summary>
     <small>同名取强，等强刷新。以下按当前强度列出效果。</small>
     ${pool.map((k) => signRow(k, q)).join("")}
-    <small>暴击率上限 75%，闪避率上限 45%，减伤上限 65%。</small></details>`;
+    <small>暴击率上限 ${chanceText(HIT_CAPS.crit)}，闪避率上限 ${chanceText(HIT_CAPS.dodge)}，减伤上限 65%。</small></details>`;
 }
 /** 图鉴、技能便签和效果小窗共用候选状态及抽取规则。 */
 function skillPools(id) {
@@ -6468,7 +6474,7 @@ function talentDetail(id, known) {
 
 const animalRules = [
   ["伤害分担", "只分担当次直接伤害。与其他分担效果同时生效时，取分担比例较高的一项"],
-  ["闪避判定", "只对直接攻击判定闪避。各项加成合计后，闪避率上限为45%"],
+  ["闪避判定", `只对直接攻击判定闪避。各项加成合计后，闪避率上限为${chanceText(HIT_CAPS.dodge)}`],
   ["攻击速度", "加快普通攻击，主动技能的冷却时间保持不变"],
   ["追击判定", "同伴直接命中后留下2秒标记。若上一次命中来自自己，本次攻击无法触发群猎"],
   ["技能冷却", "每次施放主动技能时计算冷却，普通攻击间隔保持不变"],
@@ -6506,7 +6512,7 @@ const talentStatTips = {
   feather: "缩短普攻间隔，主动技能的冷却时间保持不变",
   breeze: "提高战场上的移动速度，攻击间隔保持不变",
   spring: "只影响自己收到的治疗，实际回复量不超过已损失的生命",
-  ember: "直接攻击可以暴击，暴击率上限为75%",
+  ember: `直接攻击可以暴击，暴击率上限为${chanceText(HIT_CAPS.crit)}`,
 };
 
 // 同类触发共用结算说明。具体目标、数值和冷却沿用天赋表中的原文。
@@ -6788,7 +6794,7 @@ function catalogEntry(section, id) {
         (e.area && e.area !== "无"
           ? "<h4>首领场地</h4><p>" + e.area + "</p>"
           : "") +
-        `<p class="soft">生命系数 ×${e.hp}　攻击系数 ×${e.atk}</p>`;
+        `<p class="soft">生命系数 ×${e.hp}　攻击系数 ×${e.atk}<br>基础攻速 ${attacksPerSecond(TROOPS[key].cd)}次/秒</p>`;
       break;
     }
     case 4: {

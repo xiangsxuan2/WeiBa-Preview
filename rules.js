@@ -19,6 +19,9 @@ const RACIAL = [
 const bonus = (p, s) =>
   p.s === s ? (p.q === 4 ? 1.5 : 1) : p.sub === s ? 1 : 0;
 const racialRate = (p, s) => RACIAL[s].rate * bonus(p, s);
+// 面板与战斗共用同一套 20 步/秒取整规则。攻速只改变下一次普攻的等待步数。
+const attackTicks = (cd, rate = 0) =>
+  Math.max(1, Math.round(cd * 20 / (1 + clamp(rate, -0.75, 1.5))));
 const animalTalents = (p) =>
   p.sub != null && p.sub !== p.s ? [p.s, p.sub] : [p.s];
 function racialEffect(s, p) {
@@ -299,49 +302,49 @@ function fusionItemLevels(g, a, b) {
 
 
 // core/troops.js
-// 兵种的解锁关、射程、选敌、走位和可抽到的战技。首领的出现顺序由章节单独决定。
-function troop(stage, dist, aim, tactic, pool, walk = 2, magic = false) {
-  return { stage, dist, aim, tactic, pool: pool.split(" "), walk, magic };
+// 兵种的解锁关、射程、普攻间隔（秒）、选敌、走位和可抽到的战技。首领的出现顺序由章节单独决定。
+function troop(stage, dist, cd, aim, tactic, pool, walk = 2, magic = false) {
+  return { stage, dist, cd, aim, tactic, pool: pool.split(" "), walk, magic };
 }
 const TROOPS = {
-  E01: troop(1, 1.2, "最近", "突进", "急袭 标记"),
-  E02: troop(1, 1.2, "拦截", "掩护", "架盾 盾推"),
-  E03: troop(1, 5, "最近", "拉距", "碎石 缓击"),
-  E04: troop(1, 1.2, "落单", "绕侧", "急袭 侧闪", 2.8),
-  E05: troop(4, 4, "拦截", "聚队", "鼓舞 授旗"),
-  E06: troop(4, 1.2, "后排", "绕侧", "侧闪 追刃", 2.45),
-  E07: troop(4, 4, "拦截", "随护", "净泉 回春"),
-  E08: troop(4, 6, "密集", "拉距", "碎石 火油"),
-  E09: troop(11, 4, "最近", "拉距", "缓击 绊索"),
-  E10: troop(11, 1.2, "护盾", "突进", "破甲 凿击"),
-  E11: troop(11, 1.2, "后排", "贴身", "绊索 震地"),
-  E12: troop(11, 5, "低魔抗", "散开", "雷弧 汲能", 2, true),
-  E13: troop(21, 1.2, "拦截", "聚队", "授旗 架盾"),
-  E14: troop(21, 4, "残血", "拉距", "标记 追刃"),
-  E15: troop(21, 1.2, "密集", "突进", "急袭 火油"),
-  E16: troop(2, 2.2, "成线", "掩护", "贯穿 破甲"),
-  E17: troop(3, 1.2, "高血", "突进", "旋斩 追刃", 2.2),
-  E18: troop(4, 2.4, "远程", "贴身", "拖钩 绊索"),
-  E19: troop(4, 5.4, "低甲", "散开", "贯穿 连射"),
-  E20: troop(6, 4.2, "密集", "散开", "毒雾 火油", 2, true),
-  E21: troop(7, 4.5, "最快", "拉距", "冰锥 缓击", 2, true),
-  E22: troop(8, 4.8, "密集", "散开", "雷弧 雷印", 2, true),
-  E23: troop(9, 1.5, "最快", "掩护", "缠根 盾推"),
-  E24: troop(11, 3.5, "拦截", "聚队", "鼓舞 授旗 净泉"),
-  E25: troop(12, 3.8, "拦截", "随护", "架盾 回春"),
-  E26: troop(13, 1.2, "落单", "绕侧", "旋斩 侧闪", 2.65),
-  E27: troop(14, 4.2, "高攻", "拉距", "汲能 灯咒", 2, true),
-  E28: troop(16, 4.6, "成线", "散开", "贯穿 回旋"),
-  E29: troop(18, 1.5, "护盾", "贴身", "凿击 震地", 1.85),
-  E30: troop(21, 1.6, "施法", "掩护", "灯咒 架盾", 2, true),
-  S1: troop(5, 1.2, "落单", "突进", "急袭 贯穿"),
-  S2: troop(5, 1.2, "拦截", "掩护", "架盾 凿击"),
-  S3: troop(5, 1.2, "后排", "绕侧", "追刃 侧闪"),
-  S4: troop(5, 4, "高攻", "随护", "净泉 灯咒"),
-  S5: troop(5, 4, "残血", "聚队", "标记 鼓舞"),
-  B1: troop(10, 1.2, "密集", "突进", "破甲 旋斩"),
-  B2: troop(20, 1.2, "拦截", "掩护", "授旗 拖钩"),
-  B3: troop(30, 1.2, "高攻", "贴身", "雷印 汲能"),
+  E01: troop(1, 1.2, 1.35, "最近", "突进", "急袭 标记"),
+  E02: troop(1, 1.2, 1.60, "拦截", "掩护", "架盾 盾推"),
+  E03: troop(1, 5, 1.45, "最近", "拉距", "碎石 缓击"),
+  E04: troop(1, 1.2, 1.15, "落单", "绕侧", "急袭 侧闪", 2.8),
+  E05: troop(4, 4, 1.55, "拦截", "聚队", "鼓舞 授旗"),
+  E06: troop(4, 1.2, 1.25, "后排", "绕侧", "侧闪 追刃", 2.45),
+  E07: troop(4, 4, 1.65, "拦截", "随护", "净泉 回春"),
+  E08: troop(4, 6, 1.65, "密集", "拉距", "碎石 火油"),
+  E09: troop(11, 4, 1.40, "最近", "拉距", "缓击 绊索"),
+  E10: troop(11, 1.2, 1.50, "护盾", "突进", "破甲 凿击"),
+  E11: troop(11, 1.2, 1.30, "后排", "贴身", "绊索 震地"),
+  E12: troop(11, 5, 1.50, "低魔抗", "散开", "雷弧 汲能", 2, true),
+  E13: troop(21, 1.2, 1.55, "拦截", "聚队", "授旗 架盾"),
+  E14: troop(21, 4, 1.25, "残血", "拉距", "标记 追刃"),
+  E15: troop(21, 1.2, 1.35, "密集", "突进", "急袭 火油"),
+  E16: troop(2, 2.2, 1.35, "成线", "掩护", "贯穿 破甲"),
+  E17: troop(3, 1.2, 1.25, "高血", "突进", "旋斩 追刃", 2.2),
+  E18: troop(4, 2.4, 1.50, "远程", "贴身", "拖钩 绊索"),
+  E19: troop(4, 5.4, 1.15, "低甲", "散开", "贯穿 连射"),
+  E20: troop(6, 4.2, 1.55, "密集", "散开", "毒雾 火油", 2, true),
+  E21: troop(7, 4.5, 1.45, "最快", "拉距", "冰锥 缓击", 2, true),
+  E22: troop(8, 4.8, 1.50, "密集", "散开", "雷弧 雷印", 2, true),
+  E23: troop(9, 1.5, 1.55, "最快", "掩护", "缠根 盾推"),
+  E24: troop(11, 3.5, 1.45, "拦截", "聚队", "鼓舞 授旗 净泉"),
+  E25: troop(12, 3.8, 1.60, "拦截", "随护", "架盾 回春"),
+  E26: troop(13, 1.2, 1.20, "落单", "绕侧", "旋斩 侧闪", 2.65),
+  E27: troop(14, 4.2, 1.45, "高攻", "拉距", "汲能 灯咒", 2, true),
+  E28: troop(16, 4.6, 1.30, "成线", "散开", "贯穿 回旋"),
+  E29: troop(18, 1.5, 1.70, "护盾", "贴身", "凿击 震地", 1.85),
+  E30: troop(21, 1.6, 1.55, "施法", "掩护", "灯咒 架盾", 2, true),
+  S1: troop(5, 1.2, 1.35, "落单", "突进", "急袭 贯穿"),
+  S2: troop(5, 1.2, 1.60, "拦截", "掩护", "架盾 凿击"),
+  S3: troop(5, 1.2, 1.25, "后排", "绕侧", "追刃 侧闪"),
+  S4: troop(5, 4, 1.55, "高攻", "随护", "净泉 灯咒"),
+  S5: troop(5, 4, 1.45, "残血", "聚队", "标记 鼓舞"),
+  B1: troop(10, 1.2, 1.45, "密集", "突进", "破甲 旋斩"),
+  B2: troop(20, 1.2, 1.55, "拦截", "掩护", "授旗 拖钩"),
+  B3: troop(30, 1.2, 1.35, "高攻", "贴身", "雷印 汲能"),
 };
 // 同兵种成对时一新一旧。其余优先让不同种族同场，援军按出场顺序交替。
 function enemyVariant(seed, wave, lineup, slot, code = lineup[slot]) {
@@ -969,26 +972,36 @@ function backInn(g, p) {
   retire(g, p, "回到" + INNS[g.lodge]);
   return true;
 }
+/** 当前阶段的基值套用完整等级成长，百分比加成生效后再取整。 */
+function levelStats(job, lv, lifeBonus = 0, powerBonus = 0) {
+  const x = lv - 1, defense = Math.floor(x / 4);
+  return {
+    max: Math.floor(job.hp * (1 + 0.055 * x) * (1 + lifeBonus)),
+    power: Math.floor(job.atk * (1 + 0.042 * x) * (1 + powerBonus)),
+    arm: job.arm + defense,
+    mr: job.mr + defense,
+  };
+}
 /** 汇总伙伴成长、道具与上阵加成。战斗开始时复用已校验的阵型。 */
 function stats(p, g, form = activeFormation(g)) {
-  const [hp, atk, arm, mr, cd] = BASE[p.base];
-  const { dist, crit, dodge, walk } = profession(p);
-  const x = p.lv - 1, item = itemStats(p, g);
+  const job = profession(p), { cd, dist, crit, dodge, walk } = job;
+  const item = itemStats(p, g);
   const effect = p.on && form ? form.effect : {};
-  const growth = Math.floor(x / 4) + (effect.defense || 0);
+  const life = (item.hp + (effect.hp || 0)) / 100;
   const power = (item.power + (effect.power || 0)) / 100 +
     (g.boon?.power || 0) + (g.boon?.hero === p.id ? EVENT_REWARDS.领队.hero : 0);
+  const base = levelStats(job, p.lv, life, power);
   return {
-    max: Math.floor(hp * (1 + 0.055 * x) * (1 + (item.hp + (effect.hp || 0)) / 100)),
-    power: Math.floor(atk * (1 + 0.042 * x) * (1 + power)),
-    arm: arm + growth + item.arm,
-    mr: mr + growth + item.mr,
+    max: base.max,
+    power: base.power,
+    arm: base.arm + (effect.defense || 0) + item.arm,
+    mr: base.mr + (effect.defense || 0) + item.mr,
     speed: (item.rate + (effect.rate || 0)) / 100 + (g.boon?.rate || 0),
     walk: walk * (1 + item.walk / 100) * (1 + (effect.walk || 0) / 100),
     dist: Math.round((dist + item.reach + (dist >= 3 ? effect.reach || 0 : 0)) * 10) / 10,
     cd,
-    baseCrit: Math.min(0.75, crit + (item.crit + (effect.crit || 0)) / 100),
-    dodge: Math.min(0.45, dodge + racialRate(p, 1) + item.dodge / 100),
+    baseCrit: Math.min(HIT_CAPS.crit, crit + (item.crit + (effect.crit || 0)) / 100),
+    dodge: Math.min(HIT_CAPS.dodge, dodge + racialRate(p, 1) + item.dodge / 100),
     itemDrain: item.drain / 100,
     itemRecv: item.recv / 100,
   };
