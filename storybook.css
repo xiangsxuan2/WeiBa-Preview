@@ -329,6 +329,7 @@
 }
 .skillGrid:last-child {
   grid-row: 2 / -1;
+  padding-bottom: 2cqw;
 }
 .palSkills h3 span,
 .skillHint {
@@ -376,7 +377,7 @@
   max-height: min(68%, 13.5cqw);
 }
 .skillGrid.few .skillRing {
-  max-height: 56%;
+  max-height: min(56%, 20cqw);
 }
 .skillIcon em {
   font-style: normal;
@@ -2219,6 +2220,9 @@
   aspect-ratio: 1;
   pointer-events: none;
 }
+.skillRing[data-passive] {
+  background: url(assets/passiveWash.svg) center / contain no-repeat;
+}
 .skillRing.physical {
   --ring-color: #e34137;
   --ring-edge: #ad2723;
@@ -2234,15 +2238,17 @@
   --ring-edge: #c38604;
   --ring-shine: #fffbd3;
 }
-.skillRing > svg,
-.skillRing > .spellArt {
+.skillRing > svg {
   position: absolute;
   inset: 0;
-  margin: auto;
-}
-.skillRing > svg {
   width: 100%;
   height: 100%;
+}
+.skillRing > .spellArt {
+  position: absolute;
+  left: var(--skill-x);
+  top: var(--skill-y);
+  transform: translate(-50%, -50%);
 }
 .spellArt {
   aspect-ratio: 1;

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <!-- 沿用 skillBrush 内沿，留出圈外的飞白和墨点。 -->
+    <clipPath id="disk">
+      <path d="M86 26C67 -4 22 0 9 35C-2 66 23 98 55 93C82 90 105 58 86 26Z"/>
+    </clipPath>
+    <filter id="pigment" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".062 .086" numOctaves="4" seed="26"/>
+      <feColorMatrix values="1.14 0 0 0 .04  1.14 0 0 0 .04  1.14 0 0 0 .04  0 0 0 0 1"/>
+    </filter>
+    <filter id="rough">
+      <feTurbulence type="fractalNoise" baseFrequency=".17" numOctaves="3" result="grain"/>
+      <feDisplacementMap in="SourceGraphic" in2="grain" scale="3.3" xChannelSelector="R" yChannelSelector="B"/>
+    </filter>
+    <radialGradient id="light" cx=".46" cy=".47" r=".5">
+      <stop stop-color="#f8f6f2" stop-opacity=".92"/>
+      <stop offset=".55" stop-color="#eae7e2" stop-opacity=".54"/>
+      <stop offset="1" stop-color="#888581" stop-opacity=".13"/>
+    </radialGradient>
+  </defs>
+  <g clip-path="url(#disk)">
+    <rect width="100" height="100" fill="#f9f8f6"/>
+    <rect width="100" height="100" filter="url(#pigment)" opacity=".52"/>
+    <path d="M1 32L71 7Q48 23 14 37L53 25L-2 55ZM95 38L64 76 87 66 43 92 97 77Z"
+          fill="#5e5d5c" opacity=".15" filter="url(#rough)"/>
+    <rect width="100" height="100" fill="url(#light)"/>
+  </g>
+</svg>

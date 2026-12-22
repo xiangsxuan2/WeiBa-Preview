@@ -3041,10 +3041,34 @@ function skillArt(id, h) {
     id.endsWith("p") ? "spellArt passiveArt" : "spellArt",
   );
 }
+// 图片中心的横、纵坐标及可选边长，均为墨圈直径的百分比。
+// 内圈中心约在 (51, 50)，按去底、裁边后的可见轮廓校正留白，斜向长兵器另给尖端留空。
+const skillIconLayout = {
+  W0: [50, 49, 62], P0: [51, 50], S0: [52, 49, 60], F0: [52, 50],
+  R0: [51, 51, 63], M0: [48, 50], H0: [52, 49], K0: [51, 49, 66],
+  W1: [50, 50, 64], W2: [52, 51], W3: [51, 51, 63],
+  W1p: [49, 48], W2p: [50, 48], W3p: [51, 48, 66],
+  P1: [51, 48], P2: [51, 51, 61], P3: [52, 50, 60],
+  P1p: [51, 49], P2p: [51, 51], P3p: [51, 51],
+  S1: [51, 50, 64], S2: [50, 51], S3: [50, 51],
+  S1p: [51, 51], S2p: [51, 50], S3p: [50, 50, 63],
+  F1: [52, 50], F2: [53, 51, 67], F3: [51, 51],
+  F1p: [51, 54, 62], F2p: [53, 51], F3p: [52, 49],
+  R1: [51, 51], R2: [53, 51, 68], R3: [52, 50, 59],
+  R1p: [51, 50], R2p: [51, 48], R3p: [54, 49, 63],
+  M1: [52, 50, 58], M2: [50, 51], M3: [52, 50],
+  M1p: [52, 50], M2p: [51, 51], M3p: [54, 52],
+  H1: [51, 51], H2: [51, 50], H3: [52, 53],
+  H1p: [52, 51, 66], H2p: [52, 50], H3p: [51, 53],
+  K1: [52, 54], K2: [53, 52], K1p: [52, 53], K2p: [52, 52],
+};
 /** 小图标共用手绘圆框，技能详情的大图保留原画。 */
 function skillIcon(id, h) {
-  return `<span class="skillRing ${skillTypes[id]}" style="height:${h}">
-    ${skillArt(id, "69%")}
+  const [x, y, size = 69] = skillIconLayout[id];
+  // 按合成时的分类给被动和常驻光环加底，基础技能也适用。
+  const passive = SK[id].type.startsWith("主动") ? "" : " data-passive";
+  return `<span class="skillRing ${skillTypes[id]}"${passive} style="height:${h};--skill-x:${x}%;--skill-y:${y}%">
+    ${skillArt(id, size + "%")}
     <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#skillBrush"/></svg>
   </span>`;
 }
@@ -6410,11 +6434,10 @@ function skillButtons(p) {
       'aria-haspopup="dialog"',
     );
   });
-  const hint = p.path ? "主动与被动可换" : "基础技能固定";
   return `<section class="palSkills">
     <h3>技能 <span>${skills.length}/${capacity}</span></h3>
     <div class="skillGrid${few ? " few" : ""}">${buttons.join("")}</div>
-    ${skills.length === capacity ? `<div class="skillHint">${hint}</div>` : ""}
+    ${!p.path && skills.length === capacity ? '<div class="skillHint">基础技能固定</div>' : ""}
   </section>`;
 }
 /** 只显示入口传入的生效阶段，本职和继承技能沿用各自的等级。 */
