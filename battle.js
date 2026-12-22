@@ -94,12 +94,14 @@ function grantSign(b, source, target, key, power, seconds) {
   return applyEnchantment(b, target, key, power, b.t + ticks, source);
 }
 
+// 条件增益可被驱散，需要跨过加时起点，又要与不可驱散的永久增益区分。
+const conditionalEnd = (b) => hasOvertime(b) ? PERMANENT - 1 : b.limit + 1;
 // 只在进入条件时赋予，使驱散有效。离开时保留其他来源与永久同名增益。
 function conditionalGift(b, u, key, power, active) {
   if (!!u.conditionActive === active) return;
   u.conditionActive = active;
-  if (active) applyEnchantment(b, u, key, power, b.limit + 1, u);
-  else if (u[key] === b.limit + 1) u[key] = 0;
+  if (active) applyEnchantment(b, u, key, power, conditionalEnd(b), u);
+  else if (u[key] === conditionalEnd(b)) u[key] = 0;
 }
 
 // 仅驱散临时祝福或号角。永久增益、光环和盾本体不受影响。
@@ -518,7 +520,7 @@ function drainLabel(u, wolf) {
 }
 
 // 同一乘区按结算顺序逐项计算差值。显示各来源和取整后的净额，绝不重算闪避或暴击。
-function recordHitBreakdown(row, raw, base, magic, crit, boosts, reductions, damage, n, dealt) {
+function recordHitBreakdown(row, raw, base, magic, crit, boosts, reductions, damage, beforeOvertime, n, dealt) {
   const parts = row.damageMods ??= {};
   let last = 0;
   function add(name, amount) {
@@ -539,7 +541,8 @@ function recordHitBreakdown(row, raw, base, magic, crit, boosts, reductions, dam
     bonus += rate;
     add(name, damage(bonus));
   }
-  add("取整修正", n);
+  add("取整修正", beforeOvertime);
+  add("加时增伤", n);
   add("超出剩余生命与盾值", dealt);
 }
 
@@ -602,7 +605,7 @@ const guard = (u) => u.sh.reduce(/* 累加。参数：n、x。返回：护盾总
   buff = (n) => 1 + 0.08 * (n - 1);
 // 旧回放没有保存概率上限。新战场连同后续波次和援军的普攻间隔一起保存。
 const legacyHitCaps = { crit: 0.75, dodge: 0.45 };
-const BALANCE_VERSION = 5;
+const BALANCE_VERSION = 6;
 /** 根据阵容和遭遇配置创建战斗。参数：g（旅程）。返回：初始战场。 */
 function battle(g) {
   let stage = g.stage,
@@ -627,7 +630,7 @@ function battle(g) {
       waves: battleWaves(g),
       wave: 0,
       next: 0,
-      limit: isBoss(stage) ? 1500 : 900,
+      limit: (isBoss(stage) ? 75 : 45) * 20,
       units: [],
       fx: [],
       warnings: [],
@@ -1093,18 +1096,23 @@ function hitFrom(
     (1 - (v.rendStacks || 0) * (form?.shred || 0) / 100) *
     (1 - Math.min(0.8, 2 * intensity(u, "giftPierce", b.t)));
   const base = (pwr * m * (crit ? 1.5 : 1) * 100) / (100 + defense);
-  const damage = (bonus) =>
-    Math.max(1, Math.floor(base * (1 + bonus) * (1 - clamp(def, 0, 0.65))));
-  let n = damage(extra);
+  // 加时倍率作用于本次命中的最终伤害，分担与盾挡之前只取整一次。
+  const overtime = overtimePercent(b);
+  const damage = (bonus, percent = 0) => {
+    const amount = base * (1 + bonus) * (1 - clamp(def, 0, 0.65));
+    return Math.max(1, Math.floor(percent ? amount * (100 + percent) / 100 : amount));
+  };
+  let n = damage(extra, overtime);
   const dealt = Math.min(n, v.hp + guard(v));
   u.dmg += dealt;
   if (u.damageByType) {
     // 先扣除溢出，再拆出由异常状态产生的额外伤害。
-    const normal = statusBonus ? Math.min(dealt, damage(normalBonus ?? (extra - statusBonus))) : dealt;
+    const normal = statusBonus ? Math.min(dealt, damage(normalBonus ?? (extra - statusBonus), overtime)) : dealt;
     u.damageByType[type] += normal;
     u.damageByType.status += dealt - normal;
     const row = recordAmounts(b, u, v, origin, { hits: 1, crits: +crit, damage: dealt, [type]: normal });
-    if (row) recordHitBreakdown(row, pwr * m, base, magic, crit, boosts, reductions, damage, n, dealt);
+    if (row) recordHitBreakdown(row, pwr * m, base, magic, crit, boosts, reductions, damage,
+      overtime ? damage(extra) : n, n, dealt);
     if (dealt > normal) recordAmounts(b, u, v, origin, { status: dealt - normal });
   }
   v.lastHit = b.t;
@@ -4884,6 +4892,13 @@ function pending(b) {
 
 // combat/clock.js
 // 按时间步推进波次、状态和单位行动，判定战斗结果。
+// 旧战场按开场快照中的时限判负。新战场只按模拟步计算加时，暂停、读档与回放共用同一进度。
+const OVERTIME_SECONDS = 3, OVERTIME_PERCENT = 10;
+const hasOvertime = (b) => b.balanceVersion >= 6;
+const battleTimedOut = (b) => !hasOvertime(b) && b.t >= b.limit;
+const overtimePercent = (b) => hasOvertime(b) && b.t >= b.limit
+  ? Math.floor((b.t - b.limit) / (OVERTIME_SECONDS * 20)) * OVERTIME_PERCENT : 0;
+
 // 按主动行走的实际距离结算，绕后也计入，强制位移、挤开和抵住边界不计。
 function walkEffects(b, u, distance) {
   if (!u.enemy && flags(b, 129)) {
@@ -5062,9 +5077,11 @@ function step(b) {
   }
   if (
     !b.result &&
-    (t >= b.limit ||
+    (battleTimedOut(b) ||
       (!live(b, false).length && !b.units.some(/* 检查等待复活的单位。参数：u。返回：是否匹配。 */ (u) => u.revive > t)))
   )
     b.result = "fail";
+  if (!b.result && t === b.limit && hasOvertime(b))
+    b.moments.push({ kind: "overtime", t, wave: b.wave });
   return b.result;
 }

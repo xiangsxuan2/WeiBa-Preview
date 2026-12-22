@@ -4931,6 +4931,7 @@ function howTo() {
   modal(
     "旅人手札",
     "<p>点「出发去冒险」进入选关，点顶部境名切换地图，点右侧「快速选关」打开手账。点首领旗帜查看悬赏。左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。每十关战胜大首领，可从三件稀有或以上道具中免费选一件。行囊满 8 件时可选择替换或放弃赠礼。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点「伙伴整备」或座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按技能或随机天赋即可跨排拖动。只有保留区会高亮，金框表示可升级，绿色加号表示可放入。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>普通关、小首领和大首领胜利分别获得 2、5、9 金币。伙伴回店可额外获得金币，合成不返还金币。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
+      `<p>普通关战斗满 45 秒、首领关满 75 秒仍未分出胜负，就会进入加时。${overtimeRule}</p>` +
       `<p>每局可看广告重新整备 ${retryLimit} 次。放弃重试，或用完机会后再次战败，队伍全部重置，赠送一次三人开局召唤，从已解锁的最后一张地图第 1 关重新出发。撤退也算战败。</p>` +
       "<p>打赢第 30 关首领后，可以带原队伍继续无尽，等结束旅程时再解锁下一张地图。</p>" +
       "<p>最后一张地图通关后自动进入无尽模式。战败或撤退后可在原关卡反复挑战。想从头开始，在「菜单 → 更多」中选择「手动重置旅程」。</p>" +
@@ -6293,8 +6294,8 @@ function statusReport(b) {
             k === "veil" ? veilDuration : k === "prayer" ? Math.max(...b.jobs.filter((j) =>
               j.kind === "prayer" && j.v === u.id).map((j) => j.at)) : u[k];
           const time = end === PERMANENT ? "<em>永久</em>" :
-            end === b.limit + 1 && k === "giftGuard" && u.code === "E02" ? "<em>有盾时</em>" :
-            end === b.limit + 1 && k === "giftDrain" && u.code === "E17" ? "<em>半血以下</em>" :
+            end === conditionalEnd(b) && k === "giftGuard" && u.code === "E02" ? "<em>有盾时</em>" :
+            end === conditionalEnd(b) && k === "giftDrain" && u.code === "E17" ? "<em>半血以下</em>" :
             end > b.t && (timedSigns.includes(k) || ["shield", "prayer", "veil", "marked"].includes(k))
             ? `<em>${(Math.ceil((end - b.t) / 2) / 10).toFixed(1)}秒</em>` : "";
           const progress = k === "giftMirror" ? "待释放 " + Math.floor(mirrorReleasePower(u)) :
@@ -11550,10 +11551,9 @@ const BattleCamera = (() => {
     return u.dist >= 3 ? "arrow" : "sword";
   }
   // 分帧预演，不在打开战场时同步阻塞长战斗。只截取从存档或复盘起点开始的事件。
-  function* scout(seed, stop = seed.limit, clip = false) {
+  function* scout(seed, stop = Infinity, clip = false) {
     const b = copy(seed),
-      start = b.t,
-      limit = Math.min(stop, b.limit);
+      start = b.t;
     const cues = [],
       impacts = [],
       candidates = [],
@@ -11576,7 +11576,7 @@ const BattleCamera = (() => {
       return { t: b.t, ...worldPoint(mean("x"), mean("y")) };
     }
     centers.push(center());
-    while (!b.result && b.t < limit) {
+    while (!b.result && b.t < stop) {
       if ((b.t - start) % 12 === 0 && b.t > start) yield;
       const alerts = b.warnings.slice();
       step(b);
@@ -13134,6 +13134,18 @@ function speedButton(inBattle) {
   return btn(inBattle ? value : battleChoice("战斗速度", value),
     select, inBattle ? "arc" : "settingRow speedRow", title(), 'id="speed"');
 }
+const overtimeRule = `加时每满 ${OVERTIME_SECONDS} 秒，双方全体的最终伤害增加 ${OVERTIME_PERCENT}%，可叠加。`;
+function battleClockLabel(state, replay) {
+  if (hasOvertime(state) && state.t >= state.limit) {
+    const seconds = Math.floor((state.t - state.limit) / 20);
+    const bonus = overtimePercent(state);
+    const label = bonus ? `加时 ${seconds}s · 双方伤害 +${bonus}%`
+      : `加时 · ${OVERTIME_SECONDS - seconds}s 后双方伤害 +${OVERTIME_PERCENT}%`;
+    return (replay ? "回放 · " : "") + label;
+  }
+  return (state.formation ? state.formation.name + " · " : "") +
+    (replay ? "战斗回放" : "自动战斗") + "　" + Math.max(0, Math.ceil((state.limit - state.t) / 20)) + " s";
+}
 /** 组装战斗画布和控制栏。参数：无。返回：HTML 字符串。 */
 function arena() {
   pause = false;
@@ -13141,7 +13153,7 @@ function arena() {
     ? `<div class="clipFooter"><div><strong id="count"></strong>
         <span>${esc(describeMoment(g.battle, activeClip.event).title)}</span></div>
         ${btn(svg("back") + "返回复盘", endFight, "clipBack", "返回复盘")}</div>`
-    : `<div class="fightBottom">${icon(4, "1.2em")}<strong id="count">自动战斗</strong>${icon(4, "1.2em")}</div>`;
+    : `<div class="fightBottom">${icon(4, "1.2em")}<strong id="count">${battleClockLabel(b, replaying)}</strong>${icon(4, "1.2em")}</div>`;
   return (
     backArt("map" + g.map) +
     `<div class="battleHead"><h2>${replaying ? "回放" : isBoss(g.stage) ? "首领战" : "第 " + g.stage + " 关"}</h2><div id="waves"></div>${
@@ -13158,9 +13170,13 @@ function pauseArena() {
   if (mode !== "battle" || !b || b.result) return;
   pause = true;
   save();
+  const timing = b.t >= b.limit
+    ? `当前双方最终伤害 +${overtimePercent(b)}%`
+    : `本场战斗满 ${b.limit / 20} 秒后进入加时`;
   modal(
     replaying ? "回放暂停" : "战斗暂停",
-    `<p>${locationTitle()} · 第 ${b.wave} 波 · ${(b.t / 20).toFixed(1)} 秒</p>` +
+    `<p>${locationTitle()} · 第 ${b.wave} 波 · ${momentTime(b.t)}</p>` +
+      (hasOvertime(b) ? `<p>${timing}。${overtimeRule}</p>` : "") +
       (b.formation ? `<p>我方阵型 · ${b.formation.name}　${formationEffect(b.formation)}</p>` : "") +
       (b.enemyFormation ? `<p>敌方阵型 · ${b.enemyFormation.name}　${formationEffect(b.enemyFormation, true)}</p>` : "") +
       stack(
@@ -13256,8 +13272,10 @@ function startArena() {
   const calm = reduce();
   const renderer = screenPainter($("#stage"), b, g, calm);
   const updateBoss = bossGauge($("#bossBar"));
-  const stop = Math.min(activeClip?.stop ?? b.limit, replaying ? g.retreat ?? b.limit : b.limit);
-  const plan = BattleCamera.scout(b, stop, !!activeClip);
+  const stop = Math.min(activeClip?.stop ?? Infinity, replaying ? g.retreat ?? Infinity : Infinity);
+  // 长战斗分段预演，避免开场时一直等待加时分出胜负。只有撤退和复盘片段会提前停止播放。
+  const scout = () => BattleCamera.scout(b, Math.min(stop, b.t + 75 * 20), !!activeClip);
+  let plan = scout();
   const opened = performance.now();
   let last = opened, lastSave = b.t, frozen = false, settled = false, cheers;
   let staged = false;
@@ -13313,7 +13331,7 @@ function startArena() {
     }
     const nextSpeed = activeClip?.speed ?? db.speed, nextStyle = calm ? 0 : cameraMode();
     // 切换时把当前模拟时刻映射到新时间表，不重播音效，也不跳过已排定的动作。
-    if (nextSpeed !== speed || nextStyle !== style) {
+    if (!timeline || nextSpeed !== speed || nextStyle !== style) {
       style = nextStyle;
       speed = nextSpeed;
       timeline = BattleCamera.timeTrack(reel, style, speed > 1);
@@ -13351,12 +13369,16 @@ function startArena() {
     const waves = b.wave + " / " + b.waves.length + " 波";
     if ($("#waves").textContent !== waves) $("#waves").textContent = waves;
     if (!activeClip) {
-      const label = (b.formation ? b.formation.name + " · " : "") +
-        (replaying ? "战斗回放" : "自动战斗") + "　" + Math.max(0, Math.ceil((b.limit - b.t) / 20)) + " s";
+      const label = battleClockLabel(b, replaying);
       if ($("#count").textContent !== label) $("#count").textContent = label;
     }
     const boss = b.units.find(u => u.boss);
     if (boss) updateBoss(boss, shownHP(b, boss, tick));
+    if (!b.result && b.t === reel.finalTick && b.t < stop) {
+      plan = scout();
+      reel = timeline = null;
+      cueIndex = 0;
+    }
     again();
   }
   raf = requestAnimationFrame(frame);
@@ -14017,7 +14039,7 @@ function summary() {
     : eligible("retry") ? rewardBtn("retry", `重新整备 · ${retriesLeft()} 次`) +
         `<small>结束旅程将重置队伍，赠送开局召唤<br>从「${WORLDS[restartMap(g)].name}」第 1 关重新出发</small>` : "";
   const result = !ok
-    ? g.retreat != null ? "已撤退" : a.t >= a.limit ? "时间到了" : "暂时失利"
+    ? g.retreat != null ? "已撤退" : battleTimedOut(a) ? "时间到了" : "暂时失利"
     : !g.singleStage
       ? gold("+" + g.last.gold) + "　经验 +" + g.last.xp + (gift ? "　特殊召唤 ×1" : "")
       : g.stage < 30 ? "第 " + (g.stage + 1) + " 关已开放"
@@ -14230,18 +14252,20 @@ function reviewMoments(state) {
   const all = state.moments || [];
   const kills = all.filter((e) => e.kind === "down" && fetchU(state, e.target)?.enemy);
   const events = all.filter((e) => {
+    if (e.kind === "overtime") return true;
     const v = fetchU(state, e.target);
     return v && (e.kind !== "down" || !v.enemy || v.boss || v.elite || e === kills[0] || e === kills.at(-1));
   });
   const last = { t: state.t, wave: state.wave };
   if (g.retreat != null) events.push({ ...last, kind: "retreat" });
-  else if (state.t >= state.limit && state.result !== "win") events.push({ ...last, kind: "timeout" });
+  else if (battleTimedOut(state) && state.result !== "win") events.push({ ...last, kind: "timeout" });
   else if (!events.length) events.push({ ...last, kind: "end" });
   return events;
 }
 
 function describeMoment(state, e) {
   const v = fetchU(state, e.target), u = fetchU(state, e.source);
+  if (e.kind === "overtime") return { tag: "加时", title: "战斗进入加时", detail: overtimeRule };
   if (e.kind === "timeout") {
     const left = state.units.filter((z) => z.enemy && alive(z));
     const total = left.reduce((sum, z) => sum + z.hp, 0);
@@ -14297,7 +14321,7 @@ function describeMoment(state, e) {
 
 function reviewEntry(state) {
   const events = reviewMoments(state);
-  const lead = g.phase === "win" || g.retreat != null || state.t >= state.limit ? events.at(-1) :
+  const lead = g.phase === "win" || g.retreat != null || battleTimedOut(state) ? events.at(-1) :
     events.find((e) => e.kind === "down" && !fetchU(state, e.target).enemy) || events[0];
   const info = describeMoment(state, lead);
   const headline = `<span>${momentTime(lead.t)}</span> ${esc(info.title)}`;
