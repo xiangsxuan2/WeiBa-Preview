@@ -1986,7 +1986,7 @@ function paint(screen, celebrating = false) {
   if (prev === "win" && mode !== "win") Mixer.stopCheers();
   if (prev === "roll") stopLineShow();
   if (prev !== mode && ["shop", "event", "book", "inn"].includes(mode))
-    returnToCamp = prev === "camp";
+    returnToCamp = prev === "camp" && !awaitingFirstRoll();
   cancelAnimationFrame(raf);
   clearTimeout(gate);
   anim = 0;
@@ -4695,8 +4695,8 @@ function awaitingFirstRoll() {
   return g && !g.ending && !g.team.length && nextRoll(g) === "first";
 }
 /** 新旅程只沿用出发地图和旅店，队伍、道具和召唤均按开局初始化。 */
-function startJourney(map, lodge, seed = seedValue()) {
-  if (g) db.progress[g.map] = 0;
+function startJourney(map, lodge, { seed = seedValue(), keepOtherProgress = false } = {}) {
+  if (g && !keepOtherProgress) db.progress[g.map] = 0;
   db.progress[map] = 0;
   db.lodge = lodge;
   delete db.nextLodge;
@@ -4897,7 +4897,7 @@ function launch(confirmed = false) {
       () => launch(true),
     );
   if (g?.clear >= 30) return settle(true, { map: trialMap, lodge: chosenLodge });
-  startJourney(trialMap, chosenLodge, previewSeed());
+  startJourney(trialMap, chosenLodge, { seed: previewSeed() });
   visit("inn");
 }
 /** 从单关挑战返回标题前恢复旅程。 */
@@ -4909,21 +4909,24 @@ function restoreJourney() {
   replaying = false;
   b = null;
 }
-/** 最后一境的无尽重置和从选关页另开旅程使用同一个确认框。 */
-function endJourneyButton() {
-  if (!g || g.singleStage || awaitingFirstRoll()) return "";
-  if (finalEndless()) return lite("手动重置旅程", () => settle(true, { back: moreMenu }));
-  return lite("结束本次旅程", () =>
-    ask(
-      "收拾行囊",
-      (pendingUnlock(g.map + 1) && WORLDS[g.map + 1]
-        ? "结束无尽后解锁" + WORLDS[g.map + 1].name + "。"
-        : "本局记录将收入纪念册。") +
-        "队伍和关卡进度将重置，新旅程赠送一次开局召唤。",
-      "结束旅程",
-      () => settle(false),
-      moreMenu,
-    ),
+/** 只重开最远已解锁的地图，不结算当前旅程。 */
+function resetProgress() {
+  const run = g, map = lastUnlockedMap();
+  const pending = WORLDS[map + 1] && pendingUnlock(map + 1);
+  ask(
+    "重置进度",
+    `从「${WORLDS[map].name}」第 1 关重新出发，获得一次三人开局召唤。` +
+      "<br>队伍、行囊和金币将恢复到开局状态。保留所有解锁内容和其他地图进度，本局不结算奖励。" +
+      (pending ? `<br><b>重置后需重新通关才能解锁「${WORLDS[map + 1].name}」。</b>` : ""),
+    "确认重置",
+    () => {
+      if (g !== run) return;
+      // 首通印章和旅店已开放，但未结算的下一境仍须保持锁定。
+      if (pending) db.deferredUnlock = map + 1;
+      startJourney(map, departureLodge(), { keepOtherProgress: true });
+      visit("inn");
+    },
+    moreMenu,
   );
 }
 /** 显示玩法说明。参数：无。返回：无。 */
@@ -4934,7 +4937,8 @@ function howTo() {
       `<p>普通关战斗满 45 秒、首领关满 75 秒仍未分出胜负，就会进入加时。${overtimeRule}</p>` +
       `<p>每局可看广告重新整备 ${retryLimit} 次。放弃重试，或用完机会后再次战败，队伍全部重置，赠送一次三人开局召唤，从已解锁的最后一张地图第 1 关重新出发。撤退也算战败。</p>` +
       "<p>打赢第 30 关首领后，可以带原队伍继续无尽，等结束旅程时再解锁下一张地图。</p>" +
-      "<p>最后一张地图通关后自动进入无尽模式。战败或撤退后可在原关卡反复挑战。想从头开始，在「菜单 → 更多」中选择「手动重置旅程」。</p>" +
+      "<p>最后一张地图通关后自动进入无尽模式。战败或撤退后可在原关卡反复挑战。想领取奖励并重新出发，在「菜单 → 更多」中选择「结算无尽旅程」。</p>" +
+      "<p>在「菜单 → 更多」中选择「重置进度」，可清空队伍和行囊，获得一次三人开局召唤，从最远已解锁地图的第 1 关重新出发。已解锁内容和其他地图进度保留，本局不结算奖励。</p>" +
       `<p>只有上阵伙伴参加战斗。备战席最多保留 ${BENCH_LIMIT} 名伙伴到下一关。召唤后可以暂时超出上限。点野餐布上的箭头翻页，开战前点「整理备战」选择伙伴上阵、合成或回店。想送走所有备战伙伴，可在「队伍」里点「备战伙伴全部回店」并确认。</p>` +
       "<p>整备时点「阵型」。至少上阵 5 人后，按动物和基础职业搭配，点亮色阵型即可启用。卡皮巴拉也算一人。只可选一种，扩编后仍可用低人数阵型。换人后不再满足条件会自动解除。</p>" +
       btn("知道了", close),
@@ -5399,7 +5403,7 @@ function settingSwitch(key, title) {
   );
 }
 
-/** 打开绘本设置页。所有操作都只更新偏好，关闭时回到原来的页面。 */
+/** 打开绘本设置首页，关闭时回到原来的页面。 */
 function menu() {
   actions.length = keep;
   const lodge = departureLodge();
@@ -5467,7 +5471,15 @@ function bindVolumeControls() {
   }
 }
 
-/** 战前偏好、玩法查询和旅程管理。单关挑战不覆盖正式旅程。 */
+/** 单关挑战不覆盖正式旅程，最后一境无尽模式保留结算入口。 */
+function journeyButtons() {
+  if (g?.singleStage) return lite("返回选关", hub);
+  if (g?.reportOnly || g?.ending) return "";
+  const settlement = finalEndless() ? lite("结算无尽旅程", () => settle(true, { back: moreMenu })) : "";
+  return settlement + lite("重置进度", resetProgress);
+}
+
+/** 战前偏好、玩法查询和旅程管理。 */
 function moreMenu() {
   actions.length = keep;
   const status = !storage ? "无法存档，请保持页面开启"
@@ -5486,8 +5498,8 @@ function moreMenu() {
         card("玩法说明", "g113", howTo) +
         card("召唤概率", "g111", () => odds(false, true, moreMenu)) +
       '</div><div class="journeyNote"><small>' + status +
-        (g ? "<br>旅程编号 " + esc(g.seed) : "") +
-      "</small>" + (g?.singleStage ? lite("返回选关", hub) : endJourneyButton()) + "</div>",
+        (g ? " · 旅程编号 " + esc(g.seed) : "") +
+      "</small>" + journeyButtons() + "</div>",
     "继续",
     menu,
     "moreFolio",
@@ -5516,7 +5528,11 @@ function pendingUnlock(map) {
   return run?.map === map - 1 && run.firstClear && run.clear >= 30 && !run.ending;
 }
 function mapUnlocked(map) {
-  return !!WORLDS[map] && (map === 1 || (db.records[map - 1] >= 30 && !pendingUnlock(map)));
+  return !!WORLDS[map] && (map === 1 ||
+    (db.records[map - 1] >= 30 && db.deferredUnlock !== map && !pendingUnlock(map)));
+}
+function lastUnlockedMap() {
+  return WORLDS.findLastIndex((_, i) => mapUnlocked(i));
 }
 /** 默认定位到下一关，通关全境后停在第 30 关。 */
 function journeyStage() {
@@ -13078,7 +13094,12 @@ function endFight(cheers) {
   if (b.result === "win") {
     if (win(g, b.units)) {
       celebrate = true;
-      if (g.stage === 30) g.firstClear = !(db.records[g.map] >= 30);
+      if (g.stage === 30) {
+        // 首通无尽时直接重置过进度，重新通关后再按原流程解锁下一境。
+        const deferred = db.deferredUnlock === g.map + 1;
+        g.firstClear = deferred || !(db.records[g.map] >= 30);
+        if (deferred) delete db.deferredUnlock;
+      }
       // 单关没有整局结算，首次通关全境时直接记入首通奖励。
       if (g.singleStage && g.firstClear) db.leaves += 4;
       const cleared = Math.min(g.stage, 30);
@@ -14157,7 +14178,7 @@ function archiveJourney(base) {
 function restartMap(run) {
   const map = run.clear >= 30 && WORLDS[run.map + 1] ? run.map + 1 : run.map;
   if (run.phase !== "fail") return map;
-  return Math.max(map, WORLDS.findLastIndex((_, i) => mapUnlocked(i)));
+  return Math.max(map, lastUnlockedMap());
 }
 /** 最后一境的无尽存档在确认重置之前不发放结算奖励，也不替换队伍。 */
 function settle(ok, { map = restartMap(g), lodge = departureLodge(), back = close } = {}) {

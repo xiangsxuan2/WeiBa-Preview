@@ -310,15 +310,18 @@
   position: absolute;
   inset: 76.7% 6% 12%;
   display: flex;
+  flex-wrap: wrap;
+  align-content: center;
   align-items: center;
   justify-content: center;
-  gap: 2cqw;
+  gap: 0.8cqw 4cqw;
   text-align: center;
 }
-.journeyNote small { font-size: 3.5cqw; line-height: 1.55; }
+.journeyNote small { width: 100%; font-size: 3.5cqw; line-height: 1.35; }
 .journeyNote .light {
+  width: 40%;
   min-height: 0;
-  height: 64%;
+  height: 62%;
   padding: 0 3cqw;
   color: #963911;
   font-size: 4.6cqw;
