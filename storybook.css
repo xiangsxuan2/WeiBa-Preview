@@ -1655,23 +1655,39 @@
 .fuseLine.supply strong {
   color: #aa480d;
 }
-.fuseCaps span:not(:first-child) {
-  font-size: 4.8cqw;
-  line-height: 1.17;
-  padding: 0 4cqw 0.3cqw;
-  background: #086347;
-  color: #fffae3;
-  border-radius: 17% 29% 12% 19% / 49%;
-  rotate: 1deg;
+/* 两列标题共用同一行高，技能计数独立居中。 */
+.fuseCaps > span:not(:first-child) {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  height: 1.46em;
+  font-size: 5cqw;
+  line-height: 1;
+  white-space: nowrap;
+  padding-inline: 0.9em;
+  color: #fffcec;
+  text-shadow: 0 0.06em 0.04em #352408a8;
 }
-.fuseCaps span:nth-child(2) {
-  background: #a74f16;
-  rotate: -2deg;
+.fuseCaps > span:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  inset: -17% -5%;
+  z-index: -1;
+  background: url(assets/brush.webp) 3.3% 93.4% / 333.33% 600% no-repeat;
+  filter: brightness(0.81);
+}
+.fuseCaps > span:nth-child(2)::before {
+  background-position: 50% 93.4%;
 }
 .fuseCaps .skillCount {
-  margin-left: 0.6cqw;
-  color: #ffdf83;
-  font-size: 0.93em;
+  margin-left: 0.38em;
+  padding-left: 0.38em;
+  border-left: 0.06em solid #ffdf83a8;
+  color: #ffe391;
+  font-size: 0.9em;
   font-variant-numeric: tabular-nums;
 }
 .fusSlot {
@@ -2170,9 +2186,6 @@
 /* Dual skills, larger touch targets, and post-battle festivities. */
 .fuseLine {
   grid-template-columns: 10% 15% 75%;
-}
-.fuseCaps span:nth-child(2) {
-  padding-inline: 1.4cqw;
 }
 .fuseLine > div {
   gap: 0.65cqw;
