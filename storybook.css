@@ -200,22 +200,20 @@
   stroke-linejoin: round;
 }
 /* 取转职原画中间的纸框 (282, 650, 243, 248)，避开相邻的边线。 */
-.palPanels section,
-.palActions .light::before {
+.palPanels section {
   background: url(art/story/job.webp) 49.74% 54.53% / 333.33% 580.65% no-repeat;
   border-radius: 20% / 22%;
 }
 .palIdentity,
-.palPanels,
-.palActions {
+.palPanels {
   position: absolute;
   left: 4%;
   width: 92%;
   display: grid;
 }
 .palIdentity {
-  top: 44.3%;
-  height: 11.4%;
+  top: 44%;
+  height: 10.2%;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr 1fr;
   padding: 0 2cqw;
@@ -280,35 +278,44 @@
   font-size: 5cqw;
 }
 .palPanels {
-  top: 56%;
-  height: 30%;
-  grid-template-columns: 41fr 52fr;
-  gap: 1.2cqw;
+  top: 54.5%;
+  bottom: 1.5%;
+  grid-template-columns: 43fr 50fr;
+  grid-template-rows: 46% 1fr;
+  grid-template-areas:
+    "stats talents"
+    "stats skills";
+  column-gap: 1.2cqw;
   color: #552d11;
+}
+.palPanels:has(.skillGrid > :nth-child(4)) {
+  grid-template-rows: 42% 1fr;
 }
 .palPanels section {
   display: grid;
   min-width: 0;
   min-height: 0;
-  padding: 2cqw 3.5cqw 4cqw;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 3cqw 2.7cqw 3.5cqw;
 }
 .palPanels h3 {
   text-align: center;
   align-self: center;
-  font-size: min(7cqw, 4cqh);
-  line-height: 1.2;
+  font-size: min(6.5cqw, 3.7cqh);
+  line-height: 1.1;
 }
 .palPanels .palStats {
-  padding: 1.6cqw 4cqw 3.5cqw;
+  grid-area: stats;
+  padding: 3cqw 3.8cqw 3.8cqh;
   background-position-x: 6.53%;
-  grid-template-rows: 1.5fr repeat(9, minmax(0, 1fr));
-}
-.palStats h3 {
-  font-size: min(6.5cqw, 3.4cqh);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  grid-auto-rows: 1fr;
 }
 .palStats .svg {
-  width: 1.08em;
-  height: 1.08em;
+  flex: none;
+  width: min(4.2cqw, 2.5cqh);
+  height: min(4.2cqw, 2.5cqh);
 }
 .palStats > div {
   display: flex;
@@ -322,40 +329,54 @@
   margin-left: auto;
   font-size: 1.07em;
 }
-.palStats .aim, .palStats .haste {
-  font-size: min(3.55cqw, 2.1cqh);
+.palStats .haste {
+  font-size: min(3.55cqw, 2.2cqh);
+  letter-spacing: -.04em;
+}
+.palStats .haste b,
+.palStats .wind b {
+  font-size: 1em;
+  letter-spacing: normal;
+}
+.palStats .wind {
+  padding-right: .8cqw;
 }
 .palStats small {
   display: inline;
   line-height: 1;
-  font-size: .78em;
+  font-size: .75em;
 }
 .palStats .heart .svg { color: #c7452b; fill: #ec754f; }
 .palStats .sword .svg { color: #b46814; }
 .palStats .shield .svg { color: #22638b; fill: #b3daf6; }
 .palStats .gem .svg { color: #775096; fill: #e4c6ff; }
 .palStats .aim .svg { color: #207962; }
-.palStats .haste .svg { color: #b46814; }
-.palStats .star .svg { color: #ad520f; fill: #ffcb4a; }
-.palStats .wing .svg { color: #316b93; fill: #b3daf6; }
-.palStats .wind .svg { color: #207962; }
+.palStats .star .svg { color: #c76813; fill: #ffd25a; }
+.palStats .wing .svg { color: #248058; fill: #ace3ad; }
+.palStats .haste .svg { color: #c04d25; }
+.palStats .wind .svg { color: #3274ad; }
+.palTalents {
+  grid-area: talents;
+}
 .palSkills {
-  grid-template-rows: 22% 66% 12%;
+  grid-area: skills;
+  grid-template-columns: 1fr auto;
 }
-.skillGrid:last-child {
-  grid-row: 2 / -1;
-  padding-bottom: 2cqw;
-}
-.palSkills h3 span,
-.skillHint {
+.palSkills h3 span {
   font-size: 4cqw;
   color: #76532c;
 }
+/* 将未转职时的提示放在标题旁，给两行技能留足高度。 */
 .skillHint {
-  text-align: center;
+  grid-area: 1 / 2;
   align-self: center;
+  color: #76532c;
+  font-size: 3.1cqw;
+  padding-right: 1cqw;
 }
+.talentGrid,
 .skillGrid {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -364,10 +385,10 @@
   column-gap: 1cqw;
   min-height: 0;
 }
+.talentGrid button,
 .skillGrid .skillIcon {
   flex-direction: column;
-  width: 31%;
-  height: 49%;
+  height: 100%;
   gap: .7cqw;
   padding: 0;
   font-size: 3.1cqw;
@@ -376,46 +397,39 @@
   word-spacing: -.15em;
   white-space: nowrap;
 }
+.talentGrid button {
+  flex: 1;
+  min-width: 0;
+}
+.talentGrid:not(:has(> :nth-child(3))) button,
 .skillGrid.few .skillIcon {
+  font-size: 3.7cqw;
+}
+.skillGrid .skillIcon {
+  width: 31%;
+}
+.skillGrid.few .skillIcon,
+.skillGrid:has(> :nth-child(4):last-child) .skillIcon {
   width: 48%;
-  height: 100%;
-  font-size: 4cqw;
 }
 .skillGrid .skillIcon:only-child {
   width: 100%;
 }
-/* 四个技能排成两行两列，五、六个每行最多三个。两行始终共用相同的图标尺寸。 */
-.skillGrid:has(> :nth-child(4):last-child) .skillIcon {
-  width: 48%;
+/* 四至六个技能分两行，给每个图标下的等级留出一行。 */
+.skillGrid:has(> :nth-child(4)) .skillIcon {
+  height: 49%;
+  gap: .45cqw;
 }
+.talentGrid .skillRing,
 .skillGrid .skillRing {
-  max-height: min(68%, 13.5cqw);
+  max-height: min(13cqw, calc(100% - 1.4em));
 }
 .skillGrid.few .skillRing {
-  max-height: min(56%, 20cqw);
+  max-height: min(14cqw, calc(100% - 10.5cqw));
 }
 .skillIcon em {
   font-style: normal;
-  font-size: min(5.5cqw, 3cqh, 19cqw / var(--letters));
-}
-.palJournal {
-  position: absolute;
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  top: 85.8%;
-  height: 5.7%;
-  left: 5%;
-  width: 90%;
-  font-size: 4.4cqw;
-  gap: 1.5cqw;
-  white-space: nowrap;
-}
-.palJournal button {
-  font-size: inherit;
-}
-.palRandom {
-  min-width: 9cqw;
+  font-size: min(4.6cqw, 19cqw / var(--letters));
 }
 .talentButton {
   width: 100%;
@@ -428,44 +442,6 @@
   rotate: 180deg;
   margin-left: auto;
   color: var(--ink);
-}
-.palTrait {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.7cqw;
-  font-weight: bold;
-  color: #086347;
-  padding-right: 1.5cqw;
-  border-right: 1px dashed #b88548;
-}
-.palTrait + .palTrait {
-  color: #8a4264;
-}
-.palJournal .svg {
-  rotate: 180deg;
-  width: 4cqw;
-}
-.palActions {
-  grid-template-columns: 1fr 1.4fr 1fr;
-  gap: 2.4cqw;
-  bottom: 1.5%;
-  height: 7%;
-}
-.palActions button {
-  min-height: 0;
-  min-width: 0;
-  font-size: 6.3cqw;
-  padding: 0;
-}
-.palActions .light::before {
-  filter: none;
-}
-.palActions .paint::before {
-  inset-inline: .5%;
-}
-#game .palActions .paint {
-  font-size: min(7.6cqw, 4.3cqh);
-  -webkit-text-stroke: .04em;
 }
 
 /* 上半幅的构图独立于正文行数，便签与整窗随内容增高。 */

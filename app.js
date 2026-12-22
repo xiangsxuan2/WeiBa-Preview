@@ -2796,6 +2796,10 @@ function go() {
   if (!regular(g).length) return note("至少上阵一名常规伙伴");
   beginFight();
 }
+/** 从队伍页挑选一名备战伙伴，确认后才回店。 */
+function chooseBenchHome() {
+  modal("选择一名备战伙伴回店", roster(bench(g), (p) => sendHome(p, chooseBenchHome)), teamList);
+}
 /** 批量回店只由队伍页发起，开战时所有备战伙伴自动随行。 */
 function sendBenchHome() {
   const list = bench(g);
@@ -2830,6 +2834,7 @@ function teamList() {
   modal(
     "同行队伍",
     roster([...field(g), ...wait], /* 查看伙伴详情。参数：p。返回：无。 */ (p) => detail(p, teamList)) +
+      (wait.length > 1 ? lite("选择一名备战伙伴回店", chooseBenchHome) : "") +
       (wait.length ? lite("备战伙伴全部回店", sendBenchHome) : "") +
       lite("本局履历", /* 查看旅程记录。参数：无。返回：无。 */ () => historyView(g, teamList)),
   );
@@ -2872,15 +2877,30 @@ function profileStats(p) {
     ["攻击", s.power, "sword"],
     ["护甲", s.arm, "shield"],
     ["魔抗", s.mr, "gem"],
-    ["攻速", attacksPerSecond(s.cd, s.speed + racialRate(p, 2)) + "<small> 次/秒</small>", "haste"],
-    ["普攻射程", s.dist + " 格", "aim"],
     ["暴击率", chanceText(s.baseCrit), "star"],
     ["闪避率", chanceText(s.dodge), "wing"],
+    ["射程", s.dist + " 格", "aim"],
+    ["攻击速度", attacksPerSecond(s.cd, s.speed + racialRate(p, 2)) + "<small> 次/秒</small>", "haste"],
     ["移速", statusNumber(s.walk) + "<small> 格/秒</small>", "wind"],
   ];
   return `<section class="palStats"><h3>属性</h3>
     ${rows.map(([label, value, icon]) =>
       `<div class="${icon}">${svg(icon)}${label}<b>${value}</b></div>`).join("")}
+  </section>`;
+}
+/** 两个动物天赋各自打开详情，主副天赋沿用不同颜色的墨圈。 */
+function profileTalents(p) {
+  const traits = animalTalents(p).map((s, i) => btn(
+    animalTalentIcon(s, "100%", i) + "<span>原生天赋</span>", () => animalDetail(s, p),
+    "palTrait", "原生天赋 · " + RACIAL[s].name, 'aria-haspopup="dialog"',
+  ));
+  const random = btn(
+    talentIcon(p.tal, "100%") + "<span>随机天赋</span>", () => talentDetail(p.tal),
+    "palRandom", "随机天赋 · " + TAL[p.tal].name, 'aria-haspopup="dialog"',
+  );
+  return `<section class="palTalents">
+    <h3>天赋</h3>
+    <div class="talentGrid">${traits.join("")}${random}</div>
   </section>`;
 }
 /** 详情页共用转职绘本的墨迹、草地和标题。 */
@@ -2890,7 +2910,7 @@ function detailPainting(title) {
       <div class="inkHeadline">${title}</div>
     </div>`;
 }
-/** 在一转绘本中查看当前职业、属性和技能。 */
+/** 在一转绘本中查看当前职业、属性、天赋和技能。 */
 function detail(p, back = close) {
   $("#toast").className = "";
   const rank = tier(p),
@@ -2900,9 +2920,6 @@ function detail(p, back = close) {
   const next = canUp(p)
     ? btn("选择一转", () => promote(p, false, refresh), "paint promoteNow")
     : rank === 3 ? "已三转" : "下次转职 Lv." + [10, 30, 50][rank];
-  const controls = lite(p.on ? "备战" : "上阵", () => toggle(p, refresh)) +
-    btn("合成", () => targetPage(p, refresh)) +
-    lite("回店", () => sendHome(p, refresh));
   modal(
     "伙伴详情",
     detailPainting(role(p)) +
@@ -2919,53 +2936,30 @@ function detail(p, back = close) {
         ${next}
       </div>
     </div>
-    <div class="palPanels">${profileStats(p)}${skillButtons(p)}</div>
-    <div class="palJournal">
-      ${animalTalents(p).map((s, i) => btn(
-        animalTalentIcon(s, "6.8cqw", i) + RACIAL[s].name, () => animalDetail(s, p),
-        "palTrait", "动物天赋 · " + RACIAL[s].name, 'aria-haspopup="dialog"')).join("")}
-      ${btn(talentIcon(p.tal, "7cqw"), () => talentDetail(p.tal),
-        "palRandom", "随机天赋 · " + TAL[p.tal].name, 'aria-haspopup="dialog"')}
-      ${btn("天赋与旅程" + svg("back"), () => palJournal(p, refresh), "journalLink")}
-    </div>
-    <div class="palActions">${controls}</div>`,
+    <div class="palPanels">
+      ${profileStats(p)}
+      ${profileTalents(p)}
+      ${skillButtons(p)}
+    </div>`,
     back,
     "folio profileFolio",
   );
 }
 /** 显示已计入梦幻倍率的数值，分别标出动物天赋的来源。 */
-function animalTalentRows(p, interactive = false) {
-  return animalTalents(p).map((s, i) => {
-    const row = `${animalTalentIcon(s, "10cqw", i)}<span>
+function animalTalentRows(p) {
+  return animalTalents(p).map((s, i) =>
+    `<div class="pair">${animalTalentIcon(s, "10cqw", i)}<span>
       <b>${i ? "副天赋" : "主天赋"} · ${SPEC[s]}</b>
-      <small>${racialText(s, p)}</small></span>`;
-    return interactive ? talentButton(row, () => animalDetail(s, p), "pair") : `<div class="pair">${row}</div>`;
-  }).join("");
+      <small>${racialText(s, p)}</small></span></div>`).join("");
 }
 // 纯增益、诅咒、隐身和嘲讽没有可供回响的即时伤害、治疗或护盾记录。
 function echoSkills(p) {
   return p.skills.filter(({ id }) => SK[id].type.startsWith("主动") &&
     !["W2", "S3", "H2", "K1", "K2"].includes(id)).map(({ id }) => SK[id].name);
 }
-function talentInfo(id, interactive = false) {
+function talentInfo(id) {
   const { q, name, desc } = TAL[id];
-  const image = talentIcon(id, "12cqw");
-  if (!interactive) return rarityRow(talentTier(id), image, q + " · " + name, desc);
-  return talentButton(`${image}<span><b>${q} · ${name}</b><small>${desc}</small></span>`,
-    () => talentDetail(id), "pair " + rarityFrame(talentTier(id)));
-}
-/** 保留完整的天赋说明和旅程记录，长记录可独立滚动。 */
-function palJournal(p, back) {
-  const echo = p.tal === 102 || flags(g, 119)
-    ? "<small>可回响首段 · " + (echoSkills(p).join("、") || "暂无") + "。原目标倒下可改选。</small>" : "";
-  modal(
-    "天赋与旅程",
-    `<div class="profile">${hero(p, "18cqw")}<div>${sn(p)} · ${role(p)}<small>${SPEC[p.s]}　编号 ${p.id}</small></div></div>
-     <h4>动物天赋</h4>${animalTalentRows(p, true)}
-     <h4>随机天赋</h4>${talentInfo(p.tal, true)}${echo}${talentPoolDetails(p.tal)}
-     <h4>旅程</h4>${p.log.map(announce).join("")}`,
-    back,
-  );
+  return rarityRow(talentTier(id), talentIcon(id, "12cqw"), q + " · " + name, desc);
 }
 /** 打开伙伴改名面板。参数：p（伙伴）。返回：无。 */
 function rename(p, back) {
@@ -2998,24 +2992,6 @@ function sendHome(p, back) {
     "确认回店",
     /* 确认送回。参数：无。返回：无。 */
     () => mutate(/* 执行送回。参数：无。返回：是否送回。 */ () => backInn(g, p), "旅店见，" + p.name + "！ 金币 +" + n),
-    back,
-  );
-}
-/** 选择合成对象。参数：p（伙伴）。返回：无。 */
-function targetPage(p, back) {
-  const refresh = () => targetPage(p, back);
-  let a = g.team.filter(
-    /* 筛选可合成伙伴。参数：z。返回：是否匹配。 */
-    (z) => z.id !== p.id && (p.on ? canLose(g, z) : true));
-  if (!a.length) return note("还没有可用于合成的伙伴");
-  modal(
-    p.on ? "选择传授者" : "选择接收者",
-    `<p>${sn(p)} ${p.on ? "将保留身份与职业，请选择一位传授者。" : "将传授技能后回店，请选择保留的伙伴。"}</p>` +
-      roster(a, /* 按站位发起合成。参数：z。返回：无。 */ (z) =>
-        p.on
-          ? fusion(p, z, refresh)
-          : fusion(z, p, refresh),
-      ),
     back,
   );
 }
@@ -6479,7 +6455,7 @@ function showEffectDetails(name, subtitle, rows) {
 
 
 // ui/talentDetails.js
-// 旅程和伙伴图鉴中的说明行可点按，战斗报告仍可直接阅读。
+// 伙伴图鉴中的说明行可点按，战斗报告仍可直接阅读。
 function talentButton(content, open, cls) {
   return btn(content + svg("back"), open, cls + " talentButton", "", 'aria-haspopup="dialog"');
 }
