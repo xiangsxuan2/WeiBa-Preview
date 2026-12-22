@@ -2275,53 +2275,6 @@
     background-position: 100% 0;
   }
 }
-.window.shaded {
-  filter: brightness(0.55) saturate(0.76);
-}
-.window.spotlit {
-  box-shadow:
-    0 0 0 0.92cqw #fffaca,
-    0 0 0 1.6cqw #f5ac1b,
-    0 0 7cqw 2cqw #ffca30;
-  background: radial-gradient(#fffed1, #df8b24);
-  animation: prizeGlow 1.07s ease-in-out alternate infinite;
-}
-.window.spotlit:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(#fffce5ae, transparent 62%);
-  clip-path: polygon(41% 0, 59% 0, 100% 95%, 0 95%);
-}
-@keyframes prizeGlow {
-  to {
-    filter: brightness(1.12) saturate(1.2);
-    box-shadow:
-      0 0 0 0.88cqw #fffaca,
-      0 0 0 1.35cqw #fff29b,
-      0 0 8cqw 2.2cqw #ffed6b;
-  }
-}
-.links {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  stroke: #fff48e;
-  stroke-width: 0.65;
-  fill: none;
-  opacity: 0.72;
-  filter: drop-shadow(0 0 0.7cqw #f7a212);
-  stroke-dasharray: 1 1.1;
-  animation: trailLights 1.4s linear infinite;
-}
-@keyframes trailLights {
-  to {
-    stroke-dashoffset: -8.4;
-  }
-}
 .roll .ceremony .rarityTitle {
   top: 8.4%;
   font-size: 5.45cqw;

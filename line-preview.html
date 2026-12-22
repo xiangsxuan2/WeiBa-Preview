@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff5d5">
+  <title>连线演出预览 · 尾巴冒险团</title>
+  <link rel="icon" href="assets/settingBell.svg">
+  <link rel="stylesheet" href="stage.css">
+  <link rel="stylesheet" href="line-preview.css">
+  <link rel="preload" href="art/windows.webp" as="image">
+</head>
+<body>
+  <main>
+    <section id="scene" aria-label="九窗连线预览">
+      <div id="windows"></div>
+      <div id="rank"></div>
+      <output id="caption" aria-live="polite"></output>
+    </section>
+    <div class="sheet">
+      <header>
+        <h1><img src="assets/settingBell.svg" alt="">连线演出预览</h1>
+        <div class="playback">
+          <button id="play"></button>
+          <button id="replay"><svg viewBox="0 0 24 24"><path d="M3 4v7h7M4 10a8.5 8.5 0 1 1 1 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>重播</button>
+          <button id="rate" aria-label="切换播放速度">1×</button>
+        </div>
+      </header>
+      <div class="mobile">
+        <button data-tab="lamps" aria-pressed="true">聚光灯</button>
+        <button data-tab="actors" aria-pressed="false">伙伴动作</button>
+      </div>
+      <section id="lamps">
+        <h2>聚光灯</h2>
+        <div class="options" id="rarities" role="group" aria-label="切换稀有度"></div>
+        <div class="options" id="lights" role="group" aria-label="切换聚光灯"></div>
+      </section>
+      <section id="actors">
+        <h2>伙伴动作</h2>
+        <div class="options" id="animals" role="group" aria-label="切换动物"></div>
+        <div class="options" id="motions" role="group" aria-label="切换动作"></div>
+      </section>
+      <footer>
+        <button id="shuffle">随机换动作</button>
+        <span>连线方向</span>
+        <div class="options" id="paths" role="group" aria-label="切换连线方向"></div>
+      </footer>
+    </div>
+  </main>
+  <script src="lineShow.js?v=b1e2ebd16733"></script>
+  <script src="line-preview.js"></script>
+</body>
+</html>

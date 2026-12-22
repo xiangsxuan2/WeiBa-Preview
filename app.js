@@ -1882,6 +1882,7 @@ function paint(screen, celebrating = false) {
   let prev = mode;
   mode = screen || g?.phase || "home";
   if (prev === "win" && mode !== "win") Mixer.stopCheers();
+  if (prev === "roll") stopLineShow();
   if (prev !== mode && ["shop", "event", "book", "inn"].includes(mode))
     returnToCamp = prev === "camp";
   cancelAnimationFrame(raf);
@@ -1926,6 +1927,7 @@ function paint(screen, celebrating = false) {
   if (mode === "cover") mountCover();
   if (mode === "home") mountInn();
   if (mode === "inn") BellStage.rest();
+  if (mode === "roll") mountLineShow();
   if (mode === "path") bindRoad();
   if (mode === "map") $(".maplist").scrollTop = mapScrollPosition;
   Mixer.music(finale ? (chief ? "bossWin" : "victory") : musicFor(mode));
@@ -2271,6 +2273,7 @@ function syncMotion() {
   game.classList.toggle("still", !!reduce());
   if (reduce()) Transition.stop();
   else if (mode === "home") mountInn();
+  if (mode === "roll" && !anim) mountLineShow();
 }
 motionPreference.addEventListener?.("change", syncMotion);
 
@@ -8245,6 +8248,7 @@ function ring(bonus = false) {
     g.phase = old;
     return;
   }
+  stopLineShow();
   g.phase = "roll";
   g.lucky = !!g.lucky;
   memorize();
@@ -8371,36 +8375,56 @@ function greetingArt(s, move) {
   );
 }
 
-/** 组装窗格和连线。参数：r（召唤记录）、beats（节拍表）。返回：HTML 字符串。 */
+// 先按获奖物种找对应的实际品质。卡皮巴拉可参与多组，交叉的窗只演一次最高品质。
+function lineRanks(r) {
+  return r.lines.map(line => {
+    if (r.jackpot) return 4;
+    const s = line.map(i => r.board[i]).find(s => s !== 7) ?? 7;
+    const i = r.awards?.findIndex(a => a.s === s && a.lines > 0) ?? -1;
+    // 同物种的竿钓赠礼不占连线。升品道具生效后的品质只记录在 got 上。
+    if (i >= 0) return r.got?.[i]?.q ?? r.awards[i].q;
+    return r.got?.find(p => p.s === s)?.q ?? 0;
+  });
+}
+
+// 每次召唤只抽一次动作。同一结果重新绘制时沿用原搭配，不消耗旅程随机数。
+const linePlans = new WeakMap();
+function linePlan(r) {
+  if (linePlans.has(r)) return linePlans.get(r);
+  const ranks = lineRanks(r);
+  const motions = LineActors.pickMotions(r.board, r.lines);
+  const cells = r.board.map(() => null);
+  r.lines.forEach((line, j) => {
+    const q = ranks[j];
+    for (const i of line) {
+      if (!cells[i] || q > cells[i].q)
+        cells[i] = { q, light: LineLights.selected[q], motion: motions[i], phase: i * .11 };
+    }
+  });
+  const plan = { ranks, cells };
+  linePlans.set(r, plan);
+  return plan;
+}
+let linePlayback;
+function stopLineShow() {
+  linePlayback?.stop();
+  linePlayback = null;
+}
+function mountLineShow() {
+  stopLineShow();
+  linePlayback = LineShow.mount(view, { still: reduce() });
+}
+
+/** 揭窗期间保持原招呼，结算后只在命中窗里播放持续动作。 */
 function windows(r, beats) {
-  const hit = new Set(r.lines.flat());
-  /** 定位窗格列。参数：i（格子下标）。返回：横向百分比。 */
-  const x = (i) => [18, 50, 82][i % 3],
-    /** 定位窗格行。参数：i（格子下标）。返回：纵向百分比。 */
-    y = (i) => [24.2, 49.4, 74.3][Math.floor(i / 3)];
-  const lit = !beats && hit.size;
-  const moves = beats && !reduce() && windowGreetings(r.board);
-  const panes = r.board
-    .map(/* 生成窗格标记。参数：s、i。返回：HTML 字符串。 */ (s, i) => {
-      const [delay, hinge, peek, rise] = beats?.cells[i] || [0, 0, 0, 0];
-      const animal = moves ? greetingArt(s, moves[i]) : art("p" + s, "115%", SPEC[s]);
-      return `<div class="window ${beats ? "opening" : "opened"} ${lit ? (hit.has(i) ? "spotlit" : "shaded") : ""}" style="left:${x(i)}%;top:${y(i)}%;--delay:${delay}ms;--time:${hinge}ms;--peek:${peek}ms;--rise:${rise}ms">${animal}${beats ? "<i></i><i></i>" : ""}</div>`;
-    })
-    .join("");
-  const beams = lit
-    ? '<svg class="links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
-      r.lines
-        .map(
-          /* 生成连线标记。参数：line。返回：HTML 字符串。 */
-          (line) =>
-            '<polyline points="' +
-            line.map(/* 计算格子坐标。参数：i。返回：坐标字符串。 */ (i) => x(i) + "," + y(i)).join(" ") +
-            '"/>',
-        )
-        .join("") +
-      "</svg>"
-    : "";
-  return panes + beams;
+  const portrait = s => art("p" + s, "115%", SPEC[s]);
+  if (!beats) return LineShow.result(r.board, r.lines, linePlan(r), portrait);
+  const moves = !reduce() && windowGreetings(r.board);
+  return r.board.map((s,i) => {
+    const [delay, hinge, peek, rise] = beats.cells[i];
+    const animal = moves ? greetingArt(s, moves[i]) : portrait(s);
+    return `<div class="window opening" style="${LineShow.position(i)};--delay:${delay}ms;--time:${hinge}ms;--peek:${peek}ms;--rise:${rise}ms">${animal}<i></i><i></i></div>`;
+  }).join("");
 }
 /** 组装召唤结果页。参数：无。返回：HTML 字符串。 */
 function drawResult() {

@@ -1179,3 +1179,51 @@ button:disabled {
   gap: 2cqw;
   margin: 3cqw 0 0;
 }
+
+/* 连线的暖白内沿与品质外沿分开，光柱及伙伴共用窗内画布。 */
+.window.shaded {
+  filter: brightness(.55) saturate(.76);
+}
+.window.spotlit {
+  box-shadow: 0 0 0 .75cqw var(--core), 0 0 0 1.38cqw var(--rim),
+    0 0 5.5cqw 1.8cqw var(--glow);
+  background: radial-gradient(var(--core),var(--glow));
+}
+.lineActor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.window.spotlit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 1.8cqw .25cqw var(--core);
+  pointer-events: none;
+  animation: prizeRim 1.6s ease-in-out alternate infinite;
+}
+@keyframes prizeRim {
+  to { opacity: .4; }
+}
+.links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke-width: .72;
+  stroke-dasharray: .8 1.3;
+  stroke-linecap: round;
+  animation: trailLights 1.4s linear infinite;
+}
+.links polyline {
+  stroke: var(--core);
+  filter: drop-shadow(0 0 .7cqw var(--rim));
+}
+@keyframes trailLights {
+  to { stroke-dashoffset: -8.4; }
+}
