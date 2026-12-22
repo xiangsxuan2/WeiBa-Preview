@@ -4652,7 +4652,6 @@ function cover() {
             (g.phase === "roll" && !nextRoll(g)))
         )
           paint();
-        else if (g && nextRoll(g) && !awaitingFirstRoll()) remindSummons();
         else hub();
       },
       "开始冒险",
