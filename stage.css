@@ -320,12 +320,6 @@ button:disabled {
   background: #f9e6ad;
   color: #295437;
 }
-.lodge .sprite {
-  width: 20cqw;
-  object-fit: cover;
-  object-position: 50% 26%;
-  border-radius: 14px 9px;
-}
 .identity {
   display: block;
   margin: 1cqw auto;

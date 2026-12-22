@@ -391,10 +391,13 @@ const INN_GROUP = [
   [4],
   [5],
   [6],
-  [0, 3],
-  [4, 5],
-  [2, 5],
+  // 每种普通动物在一家专属旅店和一家组合旅店获得加成。
+  [0, 3, 6], // 铁砧堡：狗、狼、熊猫
+  [4, 5], // 夜读室：狐狸、猴子
+  [2, 1], // 风筝坪：兔子、猫
 ];
+const BASE_CAPYBARA_RATE = 0.076;
+const INN_FAVORED_RATE = 0.16;
 /** 将无尽关卡映射到章节内。参数：stage（关卡号）。返回：1至30的关号。 */
 const index30 = (stage) => ((stage - 1) % 30) + 1;
 /** 识别每五关一次的首领战。参数：stage（关卡号）。返回：是否首领关。 */
@@ -413,16 +416,10 @@ const bossCode = (g) => encounter(g).waves[0].find(/* 查找首领编码。参�
 const rangedEnemy = (k) => TROOPS[k].dist >= 3;
 /** 计算旅店的物种偏好。参数：id（旅店编号）、s（物种编号）。返回：召唤权重。 */
 function innWeight(id, s) {
-  let set = INN_GROUP[id] || [];
-  return set.length === 0
-    ? 0.132
-    : set.length === 1
-      ? set.includes(s)
-        ? 0.204
-        : 0.12
-      : set.includes(s)
-        ? 0.18
-        : 0.1128;
+  const group = INN_GROUP[id] || [];
+  if (group.includes(s)) return INN_FAVORED_RATE;
+  // 预留卡皮巴拉和各偏好物种的份额，其余常规动物等分，显示时再舍入。
+  return (1 - BASE_CAPYBARA_RATE - group.length * INN_FAVORED_RATE) / (7 - group.length);
 }
 /** 根据通关记录判断旅店开放情况。参数：db（存档）、i（旅店编号）。返回：是否解锁。 */
 function unlockedInn(db, i) {
@@ -1381,7 +1378,7 @@ function weights(g, special = false, natural = true) {
   if (special) return [...Array(7).fill(106 / 875), 133 / 875];
   let cap = Math.min(
     0.14,
-    0.076 +
+    BASE_CAPYBARA_RATE +
       (flags(g, 92) ? 0.02 : 0) +
       (flags(g, 112) ? 0.04 : 0) +
       (natural && g.mod === "orange" ? 0.02 : 0),
@@ -1391,7 +1388,7 @@ function weights(g, special = false, natural = true) {
       innWeight(g.lodge, s) *
       (flags(g, 93) && g.room?.includes(s) ? 1.35 : 1) *
       (flags(g, 113) && s === g.star ? 2 : 1) *
-      (natural && s === world(g).local && g.mod === "dog" ? 1.6 : 1);
+      (natural && g.mod === "dog" && s === world(g).local ? 1.6 : 1);
     GROUPS.forEach(/* 应用道具加权。参数：group、i。返回：无。 */ (group, i) => {
       if (flags(g, 61 + i * 3) && group.includes(s))
         v *= group.length === 1 ? 1.45 : 1.25;

@@ -1982,7 +1982,7 @@ function paint(screen, celebrating = false) {
   if (mode === "inn") BellStage.rest();
   if (mode === "roll") mountLineShow();
   if (mode === "path") bindRoad();
-  if (mode === "map") bindPostcard();
+  if (mode === "map") bindPostcardSwipe($(".postcard"), flipPostcard);
   Mixer.music(finale ? (chief ? "bossWin" : "victory") : musicFor(mode));
   if (mode === "inn") Mixer.preload(["summon", "special", "latches", "pop"]);
   if (mode === "battle") startArena();
@@ -4637,6 +4637,7 @@ function openMaps(lodge = g?.lodge ?? db.lodge) {
 }
 // 同一张透明图集里的像素边界。按钮的形状和文字独立于旅店昼夜原画。
 const innTiles = {
+  bell: [27, 80, 281, 351],
   journal: [610, 83, 317, 355],
   shield: [930, 85, 309, 336],
   compass: [302, 75, 309, 352],
@@ -4749,39 +4750,6 @@ function openBell() {
       visit("inn");
     });
   visit("inn");
-}
-/** 显示旅店列表。参数：chosen（当前选择）、done（确认回调）、back（返回回调）。返回：无。 */
-function lodgePicker(chosen, done, back = close) {
-  let conditions = [
-    "常驻",
-    "第一境第 10 关",
-    ...seq(6).map(/* 生成解锁要求。参数：i。返回：条件文本。 */ (i) => "通关" + WORLDS[i + 1].name),
-    "战士三路线",
-    "法师三路线",
-    "弓手三路线",
-  ];
-  modal(
-    "选择出发旅店",
-    stack(
-      INNS.map(/* 生成旅店选项。参数：n、i。返回：HTML 字符串。 */ (n, i) => {
-        const ok = unlockedInn(db, i);
-        return btn(
-          art("inn" + i, "17cqw") +
-            `<div>${chosen === i ? "✓ " : ""}${n}<small>${!ok ? "解锁 · " + conditions[i] : i ? INN_GROUP[i].map(
-              /* 读取物种名。参数：s。返回：名称字符串。 */
-              (s) => SPEC[s]).join("、") + "单格 " + (i < 8 ? "20.4%" : "18%") : "普通动物各 13.2%"}</small></div>`,
-          ok
-            ? /* 选择旅店。参数：无。返回：无。 */ () => {
-                sound(i % 2 ? "moon" : "meadow");
-                done(i);
-              }
-            : null,
-          "member lodge",
-        );
-      }).join(""),
-    ),
-    back,
-  );
 }
 /** 启动新旅程，覆盖当前存档前需确认。 */
 function launch(confirmed = false) {
@@ -5048,6 +5016,90 @@ function bounty(code, back) {
     back,
     "folio bountyFolio",
   );
+}
+
+
+// ui/lodgePicker.js
+// 明信片展示无道具、无事件加成的普通召唤分布，与实抽共用权重计算。
+function lodgeSummary(i, current) {
+  const group = INN_GROUP[i];
+  const rates = weights({ lodge: i, items: [] });
+  const percent = s => +(rates[s] * 100).toFixed(2) + "%";
+  const names = group.map(s => SPEC[s]).join("、");
+  const label = !group.length ? "普通动物单格各" :
+    group.length === 1 ? names + " · 单格基础概率" : names + "单格各";
+  const other = group.length
+    ? "其余普通动物各" + (group.length === 1 ? "约 " : " ") + percent(rates.findIndex((_, s) => !group.includes(s)))
+    : "普通召唤基础概率";
+  const stamps = group.length ? group.map(s => art("p" + s, "100%")).join("") : innTile("bell");
+  return `<div class="lodgeSummary" aria-live="polite">
+    <h3>${INNS[i]}${current ? '<span>' + svg("check") + '当前</span>' : ""}</h3>
+    <div class="lodgeRate">${label} <b>${percent(group[0] ?? 0)}</b></div>
+    <small>${other} · 卡皮巴拉 ${percent(7)}</small>
+    <div class="lodgeStamp" aria-hidden="true">${stamps}</div>
+  </div>`;
+}
+
+function lodgeCondition(i) {
+  if (i === 1) return "通过青草驿道第 10 关";
+  if (i <= 7) return "通关" + WORLDS[i - 1].name;
+  return "发现" + ["战士", "法师", "弓手"][i - 8] + "全部三条路线";
+}
+
+// 预览只改变弹窗，沿用旅店门口、选关长卷与切境明信片各自的确认逻辑。
+function lodgePicker(chosen, done, back = close) {
+  const count = INNS.length;
+  function show(i, direction = 0) {
+    actions.length = keep;
+    const current = i === chosen;
+    const flip = step => show((i + count + step) % count, step);
+    const strip = INNS.map((name, j) => {
+      const locked = !unlockedInn(db, j);
+      const state = locked ? "，未解锁" : j === chosen ? "，当前旅店" : "";
+      const mark = locked ? svg("lock") : j === chosen ? svg("check") : "";
+      return btn(
+        `<i style="background-position:${100 * j / (count - 1)}% center"></i>` + mark,
+        () => { if (i !== j) show(j, Math.sign(j - i)); },
+        "lodgeThumb" + (locked ? " locked" : ""), "预览" + name + state,
+        `aria-pressed="${i === j}"`,
+      );
+    }).join("");
+    const confirm = () => {
+      if (current) return back();
+      if (!unlockedInn(db, i)) return;
+      sound(i % 2 ? "moon" : "meadow");
+      done(i);
+    };
+    const action = unlockedInn(db, i)
+      ? btn(innTile("green") + (current ? "保留当前旅店" : "选用" + INNS[i]), confirm, "lodgeChoose")
+      : '<div class="lodgeLocked">' + svg("lock") + lodgeCondition(i) + '后解锁</div>';
+    modal("选择出发旅店", `
+      <div class="lodgeLandscape">
+        ${innArtwork(i, db.night)}
+        ${btn(svg("chevron"), () => flip(-1), "postTurn postPrev", "上一家旅店")}
+        ${btn(svg("chevron"), () => flip(1), "postTurn postNext", "下一家旅店")}
+      </div>
+      <span class="lodgeIndex">${i + 1} / ${count}</span>
+      <div class="lodgePaper">
+        ${lodgeSummary(i, current)}
+        <div class="lodgeStrip" style="--thumb-width:${count * 100}%">${strip}</div>
+        ${action}
+      </div>`, back, "lodgeSheet");
+
+    const sheet = layer.querySelector(".lodgeSheet");
+    const rail = sheet.querySelector(".lodgeStrip");
+    const selected = rail.querySelector('[aria-pressed="true"]');
+    rail.scrollLeft = selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2;
+    selected.focus?.({ preventScroll: true });
+    bindPostcardSwipe(sheet.querySelector(".lodgeLandscape"), flip);
+    sheet.addEventListener("keydown", e => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      flip(e.key === "ArrowLeft" ? -1 : 1);
+    });
+    if (direction) Transition.shift(sheet.querySelector(".innScene"), direction);
+  }
+  show(chosen);
 }
 
 
@@ -5530,8 +5582,7 @@ function maps() {
     </section>
   </div>`;
 }
-function bindPostcard() {
-  const panel = $(".postcard");
+function bindPostcardSwipe(panel, flip) {
   // 明信片整页翻动。阻止单指惯性滑动吞掉翻页后的第一次点击，双指仍可缩放。
   panel.addEventListener("touchmove", (e) => {
     if (e.touches.length === 1 && e.cancelable) e.preventDefault();
@@ -5548,7 +5599,7 @@ function bindPostcard() {
     drag = null;
     if (Math.abs(dx) < Math.max(32, panel.clientWidth * .1) || Math.abs(dx) <= Math.abs(dy)) return;
     gateClick = performance.now() + 200;
-    flipPostcard(dx < 0 ? 1 : -1);
+    flip(dx < 0 ? 1 : -1);
   });
 }
 

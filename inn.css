@@ -506,3 +506,228 @@
     filter: brightness(1.1);
   }
 }
+
+/* 出发旅店明信片。画面与纸页共用同一裁切线，窄长屏给原画留出更多高度。 */
+.sheet.lodgeSheet {
+  --paper-height: clamp(74cqw, 43cqh, 82cqw);
+  --head-top: max(3.8cqw, env(safe-area-inset-top));
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #ffe9b5 url(assets/wide.webp) center/cover;
+}
+.lodgeSheet::before, .lodgeSheet .arc::before { display: none; }
+.lodgeSheet header {
+  position: absolute;
+  z-index: 2;
+  inset: var(--head-top) 4cqw auto;
+  height: 11cqw;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+}
+.lodgeSheet header h2 {
+  margin: 0;
+  transform: none;
+  color: #fff9df;
+  font-size: 6.9cqw;
+  letter-spacing: .22cqw;
+  text-align: center;
+  paint-order: stroke fill;
+  -webkit-text-stroke: .9cqw #48301ee0;
+  text-shadow: 0 .55cqw .5cqw #422a19, 0 .55cqw 1.7cqw #30200fd1;
+}
+.lodgeSheet header .arc {
+  position: absolute;
+  left: 0;
+  width: 11cqw;
+  border-radius: 50%;
+  background: linear-gradient(#fffbe6, #ffe4a8);
+  border: .4cqw solid #855424;
+  box-shadow: inset 0 0 0 .5cqw #fff6d6, 0 .55cqw #855222, 0 .9cqw 1.5cqw #41160a44;
+  pointer-events: auto;
+}
+.lodgeIndex {
+  position: absolute;
+  right: 4cqw;
+  top: calc(var(--head-top) + 1.35cqw);
+  padding: 1.6cqw 2.4cqw;
+  border-radius: 6cqw;
+  color: #fff;
+  background: #241803a8;
+  border: .3cqw solid #fff8dd9c;
+  font: bold 3.65cqw/1.1 Arial, sans-serif;
+  pointer-events: none;
+}
+.lodgeSheet .sheetbody { padding: 0; height: 100%; overflow: hidden; }
+.lodgeLandscape {
+  position: absolute;
+  inset: 0 0 calc(var(--paper-height) - 3cqw);
+  overflow: hidden;
+  touch-action: pinch-zoom;
+}
+.lodgeLandscape .innScene { top: min(0px, 100% - 108cqw); height: max(100%, 177.78cqw); }
+.lodgeLandscape .backArt { object-fit: cover; object-position: 50% 42%; animation: none; }
+.lodgeLandscape::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: linear-gradient(#19232270, transparent 24%, transparent 78%, #3d210b52);
+  pointer-events: none;
+}
+.lodgeLandscape .postTurn {
+  top: 49%;
+  z-index: 1;
+  width: 11.4cqw;
+  height: 14cqw;
+  border-radius: 7cqw;
+  color: #fffef0;
+  background: #34261193;
+  border: .38cqw solid #ffebac;
+  box-shadow: 0 .5cqw 1cqw #4f2a1070;
+  font-size: 6.2cqw;
+}
+.lodgePaper {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--paper-height);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5.6cqw 5cqw max(4cqw, env(safe-area-inset-bottom));
+  isolation: isolate;
+  filter: drop-shadow(0 -.55cqw 1cqw #4c2c1759);
+}
+.lodgePaper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#fffbedb8, #ffefce77), #fff0d0 url(art/paper.webp) center/148% auto;
+  clip-path: polygon(0 2.3%, 4% 1%, 7% 2.2%, 13% 1.6%, 16% .6%, 21% 1.4%, 29% .3%, 34% 1.1%, 40% .4%, 45% 1%, 53% .1%, 60% .4%, 69% 1.5%, 76% .3%, 80% 1.6%, 86% 1.2%, 88% .4%, 95% 2.1%, 98% 1.3%, 100% 2%, 100% 100%, 0 100%);
+}
+.lodgeSummary { position: relative; padding-bottom: 2.9cqw; border-bottom: .4cqw dashed #cea774; }
+.lodgeSummary h3 {
+  display: flex;
+  align-items: center;
+  gap: 2.3cqw;
+  line-height: 1.15;
+  font-size: 8.4cqw;
+  letter-spacing: .22cqw;
+}
+.lodgeSummary h3 span {
+  display: inline-flex;
+  align-items: center;
+  gap: .8cqw;
+  border-radius: 5cqw;
+  padding: 1.1cqw 2cqw;
+  background: var(--ink);
+  color: #fff9d7;
+  font: 3.8cqw/1.1 var(--body-font);
+  letter-spacing: normal;
+}
+.lodgeRate { margin: 1.6cqw 0 .75cqw; font-size: 4.6cqw; line-height: 1.2; }
+.lodgeRate b { color: #aa3d12; font: bold 5.9cqw/1.1 Arial, sans-serif; letter-spacing: -.18cqw; }
+.lodgeSummary small { font: 3.85cqw/1.35 var(--body-font); color: #754623; }
+.lodgeStamp {
+  position: absolute;
+  top: .5cqw;
+  right: 1cqw;
+  display: flex;
+  justify-content: center;
+  width: 18cqw;
+  height: 19cqw;
+  padding: .8cqw;
+  border: 1cqw dashed #ba753f;
+  background: #ffefc6;
+  outline: .5cqw solid #fff9e8;
+  box-shadow: .35cqw .6cqw .6cqw #6e3b1740;
+  rotate: 9deg;
+}
+.lodgeStamp::after {
+  content: "";
+  position: absolute;
+  top: -4cqw;
+  width: 17cqw;
+  height: 4.8cqw;
+  rotate: -18deg;
+  background: repeating-linear-gradient(135deg, #e9ad42aa 0 1.8cqw, #f4c46da8 1.8cqw 3.6cqw);
+}
+.lodgeStamp .bell { width: 82%; height: 100%; }
+.lodgeStamp img:not(:only-child) { width: 72%; }
+.lodgeStamp img + img { margin-left: -35%; }
+.lodgeStamp:has(:nth-child(3)) img { width: 56%; margin-left: -24%; }
+.lodgeStamp:has(:nth-child(3)) img:first-child { margin-left: 0; }
+.lodgeStrip {
+  position: relative;
+  display: flex;
+  gap: 2.7cqw;
+  margin-inline: -5cqw;
+  padding: 1.8cqw 5cqw;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.lodgeStrip::-webkit-scrollbar { display: none; }
+.lodgeThumb {
+  position: relative;
+  width: 18cqw;
+  height: 16.5cqw;
+  background: #fff9e2;
+  padding: .6cqw;
+  border-radius: 3cqw;
+  box-shadow: 0 0 0 .32cqw #ad7942, 0 .6cqw .6cqw #7a431a53;
+}
+.lodgeThumb[aria-pressed=true] { box-shadow: 0 0 0 .8cqw var(--ink), 0 .8cqw .6cqw #7a431a53; }
+.lodgeThumb i {
+  width: 100%;
+  height: 100%;
+  border-radius: 2.6cqw;
+  background: url(assets/inn-thumbs.webp) no-repeat center/var(--thumb-width) 100%;
+}
+.lodgeThumb.locked i { filter: saturate(.54) brightness(.82); }
+.lodgeThumb svg {
+  position: absolute;
+  bottom: .5cqw;
+  right: .5cqw;
+  width: 6.4cqw;
+  height: 6.4cqw;
+  padding: .9cqw;
+  border: .4cqw solid #ffe08c;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fffbe2;
+  box-shadow: 0 .4cqw .8cqw #3e150693;
+}
+.lodgeThumb.locked svg { background: #ffdf96; border-color: #8a5220; color: #673918; }
+.lodgeChoose, .lodgeLocked {
+  position: relative;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 16.2cqw;
+  flex: none;
+}
+.lodgeChoose {
+  isolation: isolate;
+  width: 69cqw;
+  font: 6.3cqw/1 var(--brush-font);
+  color: #fff9cc;
+  text-shadow: 0 .5cqw .35cqw #053c30;
+}
+.lodgeLocked {
+  width: 100%;
+  gap: 1.5cqw;
+  background: #f3e1bc;
+  border: .38cqw dashed #ba8958;
+  border-radius: 3.6cqw;
+  font-size: 4.5cqw;
+}
