@@ -515,24 +515,29 @@
 .waypoint.printed::before {
   display: none;
 }
+/* 以盾面为中心，避开下方的爪印和底座。旗帜和草地底图的盾面高度各不相同。 */
 .waypoint .stageDigit {
-  font: 400 min(8.3cqw, 4.85cqh)/1 Bangers, var(--body-font);
-  -webkit-text-stroke: 0.052em;
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  transform: translate(-50%, -50%);
+  font: 400 calc(var(--size) * .4)/1 Bangers, var(--body-font);
+  /* Bangers 的数字向右倾，末尾字距同时补偿字形偏移。 */
+  letter-spacing: .1em;
+  white-space: nowrap;
+  -webkit-text-stroke: 0.018em;
   text-shadow: 0 0.35cqw 0.2cqw #45352bba;
-  position: relative;
-  transform: rotate(-5deg);
   pointer-events: none;
-  letter-spacing: 0.012em;
+}
+.waypoint.chief .stageDigit {
+  top: 53%;
 }
 .waypoint .stageDigit.twoDigits {
-  font-size: min(6.95cqw, 4cqh);
-  letter-spacing: -0.022em;
+  font-size: calc(var(--size) * .32);
 }
 .waypoint.printed .stageDigit {
-  font-size: min(8cqw, 4.55cqh);
-}
-.waypoint.printed.chief .stageDigit {
-  font-size: min(9.1cqw, 5.4cqh);
+  top: 50%;
+  font-size: calc(var(--size) * .36);
 }
 .waypoint .seal {
   top: 3%;
@@ -570,8 +575,6 @@
 .waypoint.locked .seal {
   background: #49453f;
   color: #fff0bb;
-  font-size: 4.3cqw;
-  padding: 0.8cqw;
 }
 .waypoint[aria-pressed="true"] {
   z-index: 2;
@@ -955,7 +958,6 @@
   border-radius: 2.6cqw;
   background: #e9c88247;
   box-shadow: 0 .45cqw #a26c3361, inset 0 0 0 .4cqw #fff8d077;
-  gap: .3cqw;
 }
 .journalCell.locked { opacity: .63 }
 .journalCell.passed { background: #fffbdf; color: #126650; border-color: #558b5c }
@@ -981,16 +983,15 @@
   color: #fff8d6;
   box-shadow: 0 0 0 .35cqw #fff4ba, 0 0 0 .85cqw #db8b23;
 }
-.journalCell > .svg { color: #c57823; width: 3.7cqw }
-.journalCell.major b {
+/* 首领标记与通关状态分列两角，让所有关号都在格子正中。 */
+.journalCell > .svg, .journalCell > .avatar {
   position: absolute;
-  bottom: -.55cqw;
-  left: -.34cqw;
-  border-radius: 1.25cqw;
-  background: #693916ed;
-  color: #fff7cd;
-  font-size: 3.9cqw;
-  padding: .4cqw 1cqw;
+  top: -.98cqw;
+  left: -1cqw;
+  width: 4.15cqw;
+  max-height: 4.15cqw;
+  color: #c57823;
+  filter: drop-shadow(0 0 .35cqw #fff8d9);
 }
 .journalKey, .journalFoot { display: flex; align-items: center; justify-content: space-between }
 .journalKey {
