@@ -2639,7 +2639,7 @@ setInterval(/* 更新奖励控件。参数：无。返回：无。 */ () => {
 // 管理整备、上阵、背包、伙伴详情和转职界面。
 /** 敌情签只画首波。首领战突出悬赏目标，普通敌人的造型和实战一致。 */
 function campScout() {
-  const { waves, seed } = encounter(g);
+  const { seed } = encounter(g), waves = battleWaves(g);
   const chief = bossCode(g);
   const foes = chief ? mob(chief, "100%") : waves[0].map((k, slot) =>
     mob(k, "100%", g.map, enemyVariant(seed, 1, waves[0], slot)),
@@ -5073,20 +5073,22 @@ function intel(back = close) {
 }
 /** 列出关卡波次。参数：back（返回回调）。返回：无。 */
 function waveList(back) {
-  const { waves: originalWaves, seed } = encounter(g);
-  const waves = battleWaves(g.stage, originalWaves);
+  const { seed } = encounter(g);
+  const waves = battleWaves(g);
   // 春雨阵会改变围攻首领的永久增益。预览使用随机流副本，不消耗开战抽签。
   const formation = drawEnemyFormation({ ...g, rng: { ...g.rng } });
   modal(
     "沿途敌情",
     `<h3>${locationTitle()}</h3>` +
       (g.stage > 30 ? "<small>无尽模式 · 每名敌人额外获得 2 项永久增益。</small>" : "") +
+      (coveredWaves(g.stage) ? `<small>第二波最迟${g.stage===29 ? 2.5 : 2}秒进场。每波前排各掩护一名远程，护盾为受护者生命上限的25%，持续3.5秒。刺客与潜伏者不提供掩护。</small>` : "") +
       waves
         .map(
           /* 生成波次标题和敌人列表。参数：wave、i。返回：HTML字符串。 */
           (wave, i) =>
             `<h4>第 ${i + 1} 波</h4>` +
-            wave.map((k, slot) => enemyCard(g.map, k, enemyTrick(k, seed, i + 1, slot, wave),
+            (openingPair(g.stage,i+1,wave) ? `<small>${openingPairs[g.stage].tip}</small>` : "") +
+            wave.map((k, slot) => enemyCard(g.map, k, battleTrick(g.stage, seed, i + 1, wave, slot),
               enemyOpening(g.stage, seed, i + 1, wave, slot, k, formation),
               { stage:g.stage, defense:formation?.effect.defense || 0,
                 region:slot === regionalSlot(g.map,g.stage,seed,i+1,wave) } ))
@@ -5122,7 +5124,7 @@ function enemyCard(m, k, trick, opening, preview) {
     if (stage === 25 && k.startsWith("S")) stats += "<small>首次周期技提前2秒</small>";
     if (region) {
       const [,name,desc] = regionTricks[m];
-      stats += `<small>首招 · ${name}（预警0.8秒） · ${desc}。之后使用${trick}</small>`;
+      stats += `<small>首招 · ${name}（提前0.5秒就绪，预警0.8秒） · ${desc}。之后使用${trick}</small>`;
     }
   }
   const e = WORLDS[m].monsters[k], role = TROOPS[k];
@@ -13625,8 +13627,7 @@ function openingAssets(data, lite = false) {
 function encounterArt(run) {
   const fight = run.phase === "battle" && run.battle;
   if (fight) return waveArt(fight.map, fight.waves, fight.trickSeed ?? fight.stage);
-  const { waves, seed } = encounter(run);
-  return waveArt(run.map, waves, seed);
+  return waveArt(run.map, battleWaves(run), encounter(run).seed);
 }
 
 async function loadImage(url, background = false) {

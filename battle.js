@@ -34,15 +34,21 @@ const signatureGift = {
   B1: "giftComet", B2: "giftRelay", B3: "giftRewind",
 };
 
+// 第15关减员后仍用原第四个位置抽首领战技与永久增益。
+function openingDrawSlot(stage,slot,code,version) {
+  return version >= 3 && stage === 15 && slot === 2 && (code === "S2" || code === "S5") ? 3 : slot;
+}
+
 /** 敌情与实战共用本场的抽签。独立随机流让预览、波次间隔和重放不改变抽签。 */
-function enemyOpening(stage, seed, wave, lineup, slot, code = lineup[slot], formation = null, version = 2) {
+function enemyOpening(stage, seed, wave, lineup, slot, code = lineup[slot], formation = null, version = 3) {
   const waveSeed = seed ^ Math.imul(wave, 0x9e3779b1);
   const elite = stage >= 4 && !isBoss(stage) && slot < lineup.length &&
     !lineup.some((k) => PERIOD[k]) &&
     slot === Math.floor(rnd({ r: waveSeed ^ 0x61c88647 }, "r") * lineup.length);
   const count = (code.startsWith("B") ? 3 : code.startsWith("S") ? 2 : Number(elite)) +
     (stage > 30 ? 2 : 0);
-  const draw = { r: waveSeed ^ Math.imul(slot + 1, 0x27d4eb2d) ^ 0x165667b1 };
+  const drawSlot = openingDrawSlot(stage,slot,code,version);
+  const draw = { r: waveSeed ^ Math.imul(drawSlot + 1, 0x27d4eb2d) ^ 0x165667b1 };
   const variant = enemyVariant(seed, wave, lineup, slot, code);
   const fixed = signatureGift[code];
   const gifts = fixed
@@ -514,7 +520,7 @@ function battle(g) {
       stage,
       map: g.map,
       // 开场快照保留规则版本。旧战场没有此字段，后续出兵和施法仍沿用原规则。
-      balanceVersion: 2,
+      balanceVersion: 3,
       attackRules: {
         ...HIT_CAPS,
         enemyCd: Object.fromEntries(Object.entries(TROOPS).map(([id, role]) => [id, role.cd])),
@@ -526,7 +532,7 @@ function battle(g) {
       r: e.seed,
       trickSeed: e.seed,
       no: 1000,
-      waves: battleWaves(stage, e.waves),
+      waves: battleWaves(g),
       wave: 0,
       next: 0,
       limit: isBoss(stage) ? 1500 : 900,
@@ -2597,6 +2603,18 @@ function regionalSlot(map, stage, seed, wave, lineup) {
   return lineup.findIndex((k, slot) => k === carrier && !enemyOpening(stage,seed,wave,lineup,slot).elite);
 }
 
+// 保底波沿用已有合格携带者。需补位时保留原先近战首位，不挤占精英槽。
+function regionalOpening(map,stage,seed,line) {
+  if (line.length !== (stage===18 ? 3 : 4) || regionalSlot(map,stage,seed,1,line)>=0)
+    return line;
+  const code = regionTricks[map][0];
+  const group = [line[0],stage===18 ? "E02" : "E13",code];
+  if (stage===27) group.push("E19");
+  if (enemyOpening(stage,seed,1,group,2).elite)
+    [group[1],group[2]] = [group[2],group[1]];
+  return group;
+}
+
 function startRegionalTrick(b,u,v) {
   const map = u.region, name = regionTricks[map][1];
   const group = visibleParty(b);
@@ -2677,11 +2695,47 @@ const summonLimit = (stage, code) => stage === 5 && code === "S5" ? 1 : 3;
 const canSummonEnemy = (b, u) =>
   ["S5", "B2"].includes(u.code) && u.adds < summonLimit(b.balanceVersion ? b.stage : 0, u.code);
 // 不改已经抽好的章节，也不消耗后续关卡的随机流。预览和开战共用这份阵容。
-function battleWaves(stage, waves) {
+function battleWaves(g) {
+  const {stage,map} = g, {waves,seed} = encounter(g);
   const wave = waves[0];
-  if (stage !== 15 || wave.length !== 3 || !wave[2].startsWith("S")) return waves;
-  const guard = ["E10","E23","E11"].find(k => !wave.includes(k));
-  return [[wave[0], wave[1], guard, wave[2]], ...waves.slice(1)];
+  if (stage === 15 && wave.length === 3 && wave[2].startsWith("S")) {
+    if (wave[2] === "S2" || wave[2] === "S5") return waves;
+    const guard = ["E10","E23","E11"].find(k => !wave.includes(k));
+    return [[wave[0], wave[1], guard, wave[2]], ...waves.slice(1)];
+  }
+  // 第24关的第三波移至第26关，固定的机修、游医、铁盾协作仍在第24关首波。
+  if (stage === 24 && waves.length === 3) return waves.slice(0,2);
+  if (stage === 18 || stage === 27)
+    return [regionalOpening(map,stage,seed,wave), ...waves.slice(1)];
+  const plan = openingPairs[stage];
+  if (!plan || wave.length !== 4) return waves;
+  const result = [[wave[0],...plan.line], ...waves.slice(1)];
+  if (stage === 26 && waves.length === 1 && g.encounters[23]?.waves[2])
+    result.push(g.encounters[23].waves[2]);
+  return result;
+}
+
+// 固定协作只占首波指定槽位。首招照常受距离、沉默、嘲讽和隐身约束。
+const openingPairs = {
+  26: {
+    line:["E10","E14","E19"], start:2, ready:16, lead:"标记", follow:"连射", state:"exposed",
+    tip:"追猎者先标记，连弩手优先连射易伤目标。及时净化或拉开距离。"
+  },
+  29: {
+    line:["E23","E08","E28"], start:1, ready:22, lead:"缠根", follow:"火油", state:"cc",
+    tip:"荆棘卫先缠根，炮手优先向禁锢目标泼火油。分散站位避开连带伤害。"
+  },
+};
+const coveredWaves = stage => stage >= 26 && stage <= 29;
+function openingPair(stage, wave, line) {
+  const plan = openingPairs[stage];
+  if (wave === 1 && plan && line && plan.line.every((k,i)=>line[i+1]===k)) return plan;
+}
+function battleTrick(stage,seed,wave,line,slot,code=line[slot],version=3) {
+  const plan = version >= 3 && openingPair(stage,wave,line);
+  if (plan && slot === plan.start) return plan.lead;
+  if (plan && slot === plan.start+1) return plan.follow;
+  return enemyTrick(code,seed,wave,openingDrawSlot(stage,slot,code,version),line);
 }
 const defenseBias = Object.fromEntries([
   [6, "E02 E10 E13 E16 E23 E29 S2 B2"],
@@ -2803,7 +2857,7 @@ function addEnemy(b, k, x, y, slot = b.no, reinforcement = false) {
     speed: (effect.rate || 0) / 100,
     walk: role.walk * (1 + (effect.walk || 0) / 100),
     dist: role.dist + (role.dist >= 3 ? effect.reach || 0 : 0),
-    trick: enemyTrick(k, b.trickSeed ?? b.stage, b.wave, slot, b.waves[b.wave - 1]),
+    trick: battleTrick(b.stage, b.trickSeed ?? b.stage, b.wave, b.waves[b.wave - 1], slot, k, b.balanceVersion || 0),
     cd: b.attackRules?.enemyCd[k] ?? 1.4, // 旧开场快照的敌兵统一为 1.4 秒。
     spawn: b.t,
     mech: b.t + 60,
@@ -2817,6 +2871,16 @@ function addEnemy(b, k, x, y, slot = b.no, reinforcement = false) {
       a.region = b.map;
     if (b.stage >= 26 && b.stage <= 29 && k !== "E06" && earlyAttackTricks.has(a.trick))
       a.trickAt = b.t + 22 + (a.id % 5) * 6;
+  }
+  if (b.balanceVersion >= 3 && !reinforcement) {
+    // 地域首招统一提前半秒，保留原来的错峰和完整预警。
+    if (a.region) a.trickAt = (a.trickAt ?? b.t + 32 + (a.id % 5) * 6) - 10;
+    const plan = openingPair(b.stage,b.wave,b.waves[b.wave-1]);
+    if (plan && slot === plan.start) a.trickAt = b.t + plan.ready;
+    if (plan && slot === plan.start+1) {
+      a.trickAt = b.t + plan.ready + 8;
+      a.followState = plan.state;
+    }
   }
   if (k === "E02") shield(b, a, a, a.max * 0.2, 1800, "铁盾");
   if (k === "E06") {
@@ -2834,6 +2898,30 @@ function addEnemy(b, k, x, y, slot = b.no, reinforcement = false) {
     applyEnchantment(b, a, key, ENEMY_GIFT_POWER, PERMANENT, a);
   update(b, a);
 }
+// 调整纵深，保持出手顺序和刺客的入场位移。每名可见近战只保护一名同波远程。
+function arrangeEscort(b,group) {
+  const guards = group.filter(u=>u.dist<3 && u.code!=="E06" && !(u.hidden>b.t));
+  const back = group.filter(u=>u.dist>=3);
+  for (const u of guards) u.y += 0.8;
+  for (const u of back) {
+    u.x = clamp(u.x+(u.x<4.5 ? -0.5 : 0.5),0.4,8.6);
+    u.y -= 0.6;
+  }
+  if (b.stage===26 && b.wave===1) {
+    // 追猎者与连弩手跟上破盾兵，减少一方已放出标记、另一方却在射程外的情况。
+    for (const u of back) {
+      if (u.code==="E14") u.y += 1.35;
+      if (u.code==="E19") u.y += 1.1;
+    }
+  }
+  for (const u of back) {
+    const guard = near(u,guards)[0];
+    if (!guard) break;
+    guards.splice(guards.indexOf(guard),1);
+    shield(b,guard,u,u.max*0.25,70,"掩护");
+  }
+}
+
 /** 生成下一波敌人。参数：b（战场）。返回：无。 */
 function spawn(b) {
   const wave = b.waves[b.wave++];
@@ -2857,7 +2945,10 @@ function spawn(b) {
     const repair = b.units[start + 2], medic = b.units[start + 3];
     [repair.x, medic.x] = [medic.x, repair.x];
   }
-  b.next = b.t + 100;
+  const covered = b.balanceVersion >= 3 && coveredWaves(b.stage);
+  if (covered) arrangeEscort(b,b.units.slice(-wave.length));
+  // 只让首波与第二波配合，第29关第三波仍留足整备时间。
+  b.next = b.t + (covered && b.wave===1 ? (b.stage===29 ? 50 : 40) : 100);
   b.empty = 0;
   shieldFormation(b, false);
   shieldFormation(b, true);
@@ -3397,6 +3488,13 @@ function tryTrick(b, u, v) {
     if (distance > u.dist + 0.15 && distance <= 4 && !(u.cc > t)) move(u, v, distance - 0.95);
     if (gap(u, v) > u.dist + 0.15) return false;
     u.pursued = true;
+  }
+  if (u.followState && !(u.taunt > t || u.hexCompass > t)) {
+    const marked = near(u,visibleParty(b)).find(z=>z[u.followState]>t && gap(u,z)<=u.dist+0.15);
+    if (marked) {
+      v = marked;
+      u.target = v.id;
+    }
   }
   const support = supportTricks.includes(k);
   const range = k === "急袭" || k === "拖钩" ? 4 : u.dist + 0.15;
@@ -3969,7 +4067,8 @@ function cast(b, u) {
   remember(b, u.name + "施放" + SK[k].name);
   const stage = careerStage(b,u,k);
   const d = SK[k].tuning ? tuning(u, k) : null,
-    a = (d?.a || 0) / 100;
+    // 旧战斗保留三转同心誓的250%盾量。
+    a = k==="P1" && rank(u,k)===3 && !(b.balanceVersion>=3) ? 2.5 : (d?.a || 0) / 100;
   let m = boost(lv),
     amp = buff(lv),
     E = near(u, live(b, true)),
