@@ -2692,15 +2692,17 @@ function campToken(p) {
   </button>`;
 }
 
+// 空备战席和合成品质徽章共用爪印，颜色跟随各自的文字。
+const pawPrint = `<svg viewBox="8 9 24 24" aria-hidden="true" fill="currentColor">
+  <ellipse cx="11" cy="18" rx="2.6" ry="3.5" transform="rotate(-24 11 18)"/>
+  <ellipse cx="16.5" cy="13" rx="2.7" ry="3.8"/>
+  <ellipse cx="23.5" cy="13" rx="2.7" ry="3.8"/>
+  <ellipse cx="29" cy="18" rx="2.6" ry="3.5" transform="rotate(24 29 18)"/>
+  <path d="M12 25Q20 12 28 25C31 33 23 29 20 29S9 33 12 25"/>
+</svg>`;
+
 function emptyBlanket() {
-  const paw = `<svg viewBox="8 9 24 24" aria-hidden="true" fill="currentColor">
-    <ellipse cx="11" cy="18" rx="2.6" ry="3.5" transform="rotate(-24 11 18)"/>
-    <ellipse cx="16.5" cy="13" rx="2.7" ry="3.8"/>
-    <ellipse cx="23.5" cy="13" rx="2.7" ry="3.8"/>
-    <ellipse cx="29" cy="18" rx="2.6" ry="3.5" transform="rotate(24 29 18)"/>
-    <path d="M12 25Q20 12 28 25C31 33 23 29 20 29S9 33 12 25"/>
-  </svg>`;
-  return `<span class="empty"><span>${paw.repeat(3)}</span>拖动伙伴到这里备战</span>`;
+  return `<span class="empty"><span>${pawPrint.repeat(3)}</span>拖动伙伴到这里备战</span>`;
 }
 
 let campPage = 0;
@@ -3432,6 +3434,12 @@ function formationPanel(size) {
 
 // ui/fusion.js
 // 展示合成方案，处理技能拖换、预览和合成确认。
+function fusionQuality(before, after) {
+  const badge = q => `<span class="q${q}">${pawPrint}${Q[q]}</span>`;
+  const label = before === after ? `品质保持${Q[after]}` : `品质从${Q[before]}提升到${Q[after]}`;
+  return `<div class="reviewTitle" role="img" aria-label="${label}">${badge(before)}${svg("haste")}${badge(after)}</div>`;
+}
+
 // A private draft survives inspection and cancellation of the preview.
 // Never store an unconfirmed arrangement in the journey or undo snapshot.
 /** 创建合成草稿并展示编辑页。参数：a（主伙伴）、c（素材伙伴）、back（返回回调）。返回：无。 */
@@ -3666,13 +3674,15 @@ function fusion(a, c, back = close) {
         .map(/* 生成预览槽位。参数：v。返回：HTML字符串。 */ (v) => slot(v, true))
         .join("");
     const duplicate = p.tal === 123 && field(g).some((z) => z !== a && z !== c && z.tal === 123);
-    const hint = duplicate ? "风铃大合奏重复上阵也只触发一次" : "素材回店 · 点图标查看详情";
+    const warnings = [];
+    if (overflow) warnings.push("溢出" + overflow + "级");
+    if (duplicate) warnings.push("风铃大合奏重复上阵也只触发一次");
     const details = `<div class="fusReview">
-      <div class="reviewTitle">合成预览　${Q[a.q]} → ${Q[p.q]}</div>
+      ${fusionQuality(a.q, p.q)}
       <div class="reviewLine"><strong>随机天赋</strong>${icons(top.left)}${dreamNotice(a, c, p)}</div>
       <div class="reviewLine"><strong>最终技能</strong>${icons(top.right)}</div>
       <div class="reviewLine notKept"><strong>不保留</strong>${icons(lost) || "无"}</div>
-      </div><div class="fusHint">${overflow ? "溢出" + overflow + "级 · " : ""}${hint}</div>`;
+      </div>${warnings.length ? `<div class="fusHint">${warnings.join(" · ")}</div>` : ""}`;
     /** 取消当前合成选择。参数：无。返回：无。 */
     const cancel = () => {
       if (token === revision) edit();
@@ -3703,7 +3713,7 @@ function fusion(a, c, back = close) {
       if (canUp(merged)) promote(merged, true);
     }
     modal(
-      "合成预览",
+      "确认合成",
       heading(p) +
         details +
         '<div class="confirmPair">' +
