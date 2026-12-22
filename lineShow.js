@@ -705,20 +705,20 @@ const LineLights = (() => {
 // 结算页和独立预览共用同一套九窗布局、绘制与时钟，不读取或写入旅程状态。
 const LineShow = (() => {
   const x = i => [18, 50, 82][i % 3];
-  const y = i => [24.2, 49.4, 74.3][Math.floor(i / 3)];
-  const position = i => `left:${x(i)}%;top:${y(i)}%`;
+  const y = (i, rows = [24.2, 49.4, 74.3]) => rows[Math.floor(i / 3)];
+  const position = (i, rows) => `left:${x(i)}%;top:${y(i, rows)}%;--wx:${x(i)}cqw;--wy:${y(i, rows)}cqh`;
   const rim = q => `--rim:${LineLights.colors[q][0]};--core:${LineLights.colors[q][3]};--glow:${LineLights.colors[q][2]}`;
   function canvas(s, q, light, motion, phase = 0, size = 288) {
     return `<canvas class="lineActor" width="${size}" height="${size*4/3}" data-s="${s}" data-q="${q}" data-light="${light}" data-motion="${motion}" data-phase="${phase}" aria-hidden="true"></canvas>`;
   }
-  function result(board, lines, plan, portrait) {
+  function result(board, lines, plan, portrait, rows) {
     // 让连线从窗后穿过，避免虚线横穿伙伴脸部。
     const links = lines.length ? '<svg class="links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
-      lines.map((line,i) => `<polyline style="${rim(plan.ranks[i])}" points="${line.map(k => x(k)+","+y(k)).join(" ")}"/>`).join("") +
+      lines.map((line,i) => `<polyline style="${rim(plan.ranks[i])}" points="${line.map(k => x(k)+","+y(k, rows)).join(" ")}"/>`).join("") +
       "</svg>" : "";
     return links + board.map((s,i) => {
       const cell = plan.cells[i];
-      const style = position(i) + (cell ? ";" + rim(cell.q) : "");
+      const style = position(i, rows) + (cell ? ";" + rim(cell.q) : "");
       const state = cell ? "spotlit" : lines.length ? "shaded" : "";
       const actor = cell ? canvas(s,cell.q,cell.light,cell.motion,cell.phase) : "";
       return `<div class="window opened ${state}" style="${style}">${portrait(s)}${actor}</div>`;

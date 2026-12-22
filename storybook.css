@@ -1855,16 +1855,101 @@
   overflow: hidden;
   pointer-events: none;
 }
+/* 狐灯夜祭的灯光位于画面高度 47% 处，与后续抽到的房屋无关。 */
 .specialIntro {
-  --shine: #ffd966;
+  --light: #ffc25a;
+  background: radial-gradient(ellipse at 50% 47%, var(--light), #60152a 40%);
+}
+.giftPainting,
+.giftMotes {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+}
+.giftAura {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  width: 51cqw;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fffce9, #ffd44877 38%, transparent);
+  mix-blend-mode: screen;
+  animation: giftPulse .65s ease-in-out infinite alternate;
+}
+.giftMotes i {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: calc(var(--size) * 1.65);
+  aspect-ratio: 1;
+  background: linear-gradient(140deg, #ffdf4c, #ef3416 60%, #bb1008);
+  clip-path: polygon(50% 0, 60% 35%, 89% 14%, 76% 51%, 100% 54%, 65% 74%, 75% 88%, 53% 80%, 50% 100%, 46% 80%, 25% 88%, 35% 74%, 0 54%, 24% 51%, 11% 14%, 40% 35%);
+  animation: giftLeaf 2.1s var(--phase) ease-in-out infinite;
+}
+.still .giftMotes,
+.still .giftAura { display: none; }
+@keyframes giftPulse {
+  from { opacity: .36; scale: .75; }
+  to { opacity: .95; scale: 1.15; }
+}
+@keyframes giftLeaf {
+  0% { opacity: 0; transform: translate(-10cqw, -17cqh) rotate(-60deg); }
+  50% { opacity: 1; transform: translate(1cqw, 0) rotate(65deg); }
+  100% { opacity: 0; transform: translate(-5cqw, 15cqh) rotate(160deg); }
+}
+.giftRibbon {
+  position: absolute;
+  inset: 61% 0 6%;
   display: grid;
-  place-items: center;
-  background: radial-gradient(
-    ellipse at 50% 33%,
-    #ffc84926 8%,
-    #46306f93 56%,
-    #171941ec
-  );
+  align-content: center;
+  justify-items: center;
+  color: #fff5cf;
+  text-shadow: 0 .45cqw 1.3cqw #1b0d0a;
+  background: radial-gradient(ellipse closest-side, #12071580, transparent);
+  animation: giftInscription .45s ease-out both;
+}
+.giftRibbon span {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  font-size: 5.1cqw;
+  letter-spacing: .56cqw;
+  color: var(--light);
+}
+.giftRibbon span::before,
+.giftRibbon span::after {
+  content: "";
+  width: 12cqw;
+  height: 1.7cqw;
+  background: linear-gradient(90deg, transparent, #ffe394);
+  clip-path: polygon(0 37%, 86% 37%, 93% 0, 100% 50%, 93% 100%, 86% 63%, 0 63%);
+}
+.giftRibbon span::after { scale: -1 1; }
+.giftRibbon strong {
+  font: 400 15.8cqw/1.4 var(--brush-font);
+  letter-spacing: .6cqw;
+  text-shadow: none;
+  color: #ffe58b;
+  filter: drop-shadow(0 .65cqw #8d4418) drop-shadow(0 .9cqw 1cqw #271228);
+}
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .giftRibbon strong {
+    background: linear-gradient(#fffcee 22%, #ffe8a0 50%, #ffbc4d 74%, #fff2ad);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+}
+.giftRibbon small {
+  font: 400 4.3cqw/1.6 var(--body-font);
+  color: #fff9d9;
+  letter-spacing: .15cqw;
+}
+@keyframes giftInscription {
+  from { opacity: 0; transform: translateY(4cqw); }
+  to { opacity: 1; transform: none; }
 }
 .giftRays {
   position: absolute;
@@ -1883,15 +1968,11 @@
   -webkit-mask-image: radial-gradient(closest-side, #000 9%, transparent 95%);
   animation: turnRays 19s linear infinite;
 }
-.specialIntro .giftRays {
-  top: 33%;
-}
 @keyframes turnRays {
   to {
     transform: rotate(360deg);
   }
 }
-.giftRibbon,
 .rarityTitle,
 .giftTag {
   position: absolute;
@@ -1907,28 +1988,6 @@
     0 1cqw 4cqw #4d210f82,
     inset 0 0 0 0.68cqw #ffffea42;
   border-radius: 12% 18% 13% 9% / 30% 35% 33% 30%;
-}
-.giftRibbon {
-  top: 60%;
-  width: 91%;
-  padding: 4cqw 1.5cqw 5cqw;
-  animation: giftOpen 0.63s cubic-bezier(0.22, 1.6, 0.41, 1) both;
-}
-.giftRibbon span {
-  font-size: 5.7cqw;
-  letter-spacing: 1.05cqw;
-}
-.giftRibbon strong {
-  font-size: 15.3cqw;
-  line-height: 1.32;
-  color: #ffdf62;
-  text-shadow: 0 1cqw #8f4417;
-  font-weight: 400;
-}
-.giftRibbon small {
-  color: #fff5cf;
-  font-size: 4.15cqw;
-  font-weight: 400;
 }
 @keyframes giftOpen {
   from {
@@ -2285,10 +2344,10 @@
 }
 .peekBanner {
   position: absolute;
-  top: 85%;
+  top: 85.9%;
   left: 2%;
   width: 96%;
-  padding: 0.55cqw 1cqw 1cqw;
+  padding: 0.45cqw 1cqw 0.75cqw;
   background: #fff3d4ed;
   border: 0.35cqw solid #e6ae4a;
   border-radius: 2.5cqw;

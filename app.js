@@ -8457,6 +8457,59 @@ const BellStage = (() => {
 })();
 
 
+// ui/summonScenes.js
+// 三排窗心取自各自原画。揭窗、伙伴和连线使用相同坐标。
+const SummonScenes = (() => {
+  const houses = {
+    original: { name: "原版房屋",   art: "windows",       rows: [24.2, 49.4, 74.3] },
+    grove:    { name: "橡树屋",     art: "summon/grove",  rows: [24.75, 49.75, 74.7] },
+    tide:     { name: "珊瑚宫",     art: "summon/tide",   rows: [24.85, 50, 75.45] },
+    maple:    { name: "红枫阁",     art: "summon/maple",  rows: [24.75, 50.3, 75.9] },
+    frost:    { name: "雪松木屋",   art: "summon/frost",  rows: [24.8, 49.9, 74.9] },
+    astral:   { name: "星月观星台", art: "summon/astral", rows: [24.8, 49.8, 74.8] },
+  };
+  const ids = Object.keys(houses);
+  const festival = "summon/maple-gift";
+  // 所有召唤等概率独立选房，允许连续相同。预加载只查看下一张，不影响旅程随机数。
+  const pick = (random = Math.random) => ids[Math.floor(random() * ids.length)];
+  let next = pick();
+  function take() {
+    const id = next;
+    next = pick();
+    return id;
+  }
+  function upcoming(kind) {
+    const art = houses[next].art;
+    return kind === "boss" ? [festival, art] : [art];
+  }
+  // 旧存档没有房屋标记，继续显示原版九窗。
+  const idOf = r => Object.hasOwn(houses, r.house) ? r.house : "original";
+  const wall = r => houses[idOf(r)].art;
+  const rows = r => houses[idOf(r)].rows;
+
+  function room(r, contents) {
+    return `<div class="summonHouse" data-house="${idOf(r)}" style="--facade:url(${artUrl(wall(r))})">${contents}</div>`;
+  }
+
+  function intro() {
+    const motes = seq(20).map(i =>
+      `<i style="--x:${(i * 47 + 3) % 100}%;--y:${(i * 31 + 8) % 96}%;--phase:-${(i * 131) % 1950}ms;--size:${1 + (i % 5) * .6}cqw"></i>`
+    ).join("");
+    return `<div class="specialIntro" data-intro="fox">
+      <div class="giftPainting" style="background-image:url(${artUrl(festival)})"></div>
+      <div class="giftAura" aria-hidden="true"></div>
+      <div class="giftMotes" aria-hidden="true">${motes}</div>
+      <div class="giftRibbon">
+        <span>首领赠礼 · 狐灯夜祭</span>
+        <strong>特殊召唤</strong>
+        <small>额外一次 · 五格传奇，六格起梦幻</small>
+      </div>
+    </div>`;
+  }
+  return { houses, pick, take, upcoming, wall, rows, room, intro };
+})();
+
+
 // ui/bell.js
 // 处理旅店摇铃召唤、结果存档和九扇窗的揭晓动画。
 const pickBellMotion = BellStage.picker();
@@ -8564,15 +8617,6 @@ function stardust(n) {
     "</div>"
   );
 }
-/** 生成首领赠礼开场。参数：无。返回：HTML 字符串。 */
-function specialTitle() {
-  return (
-    backArt("husky/back") +
-    '<div class="specialIntro"><div class="giftRays"></div>' +
-    stardust(24) +
-    '<div class="giftRibbon"><span>首领赠礼</span><strong>特殊召唤</strong><small>额外一次 · 五格传奇，六格起梦幻</small></div></div>'
-  );
-}
 /** 展示召唤奖励插画。参数：r（召唤记录）。返回：HTML 字符串。 */
 function rewardArt(r) {
   const q = bestQuality(r);
@@ -8610,8 +8654,7 @@ function revealNames(r) {
     .join("");
 }
 
-// The roll is committed before any frames. An interrupted reveal never rerolls.
-/** 执行摇铃并在揭晓前保存结果。参数：bonus（是否额外召唤）。返回：无。 */
+/** 特殊召唤先播狐灯夜祭。入场期间不扣次数，也不生成伙伴。 */
 function ring(bonus = false) {
   if (anim || !["inn", "roll"].includes(mode)) return;
   clearTimeout(gate);
@@ -8625,14 +8668,38 @@ function ring(bonus = false) {
       ring();
     });
   }
-  let old = g.phase;
+  if (bonus || nextRoll(g) !== "boss") return drawSummon(bonus);
+
+  const run = g;
+  stopLineShow();
+  anim = 1;
+  view.inert = false;
+  if (clickCue) clickCue.id = "";
+  Transition.scene("vSpecial");
+  view.className = "sequence";
+  view.innerHTML = SummonScenes.intro();
+  function afterFestival() {
+    if (g !== run || !anim || nextRoll(g) !== "boss") return;
+    if (document.hidden) {
+      gate = setTimeout(afterFestival, 220);
+      return;
+    }
+    drawSummon(false);
+  }
+  gate = setTimeout(afterFestival, reduce() ? 950 : 1610);
+}
+
+/** 抽取后先保存房屋和盘面，再摇铃揭窗。中断揭晓不会重抽。 */
+function drawSummon(bonus) {
+  const old = g.phase;
   g.phase = "inn";
-  let r = roll(g, bonus);
+  const r = roll(g, bonus);
   if (!r) {
     g.phase = old;
     return;
   }
   stopLineShow();
+  r.house = SummonScenes.take();
   g.phase = "roll";
   g.lucky = !!g.lucky;
   memorize();
@@ -8649,8 +8716,11 @@ function ring(bonus = false) {
   const cue = q < 0 ? "blank" : rewardCues[q];
   Mixer.preload([cue, "portal"]);
   // 趁铃声响起预载立绘，避免第一次探头时才开始下载。
-  picture("windows");
+  picture(SummonScenes.wall(r));
   for (const s of new Set(r.board)) picture("p" + s);
+  // 连续揭窗不会切换页面，趁本次演出准备下一座房屋及可能的赠礼入场画。
+  const upcoming = nextRoll(g);
+  if (!liteLoading && upcoming) warmArtwork(SummonScenes.upcoming(upcoming));
   const run = g;
   const current = () => g === run && anim && g.board === r;
   /** 摇铃画布在最上层，遮罩下只显示已结算的九扇窗。 */
@@ -8664,10 +8734,7 @@ function ring(bonus = false) {
     Transition.scene("vWink", "", !!canvas);
     view.className = "sequence";
     const beats = windowBeats(speed, Math.random, canvas ? style : null);
-    view.innerHTML =
-      backArt("windows") +
-      (special ? '<b class="giftTag">特殊召唤</b>' : "") +
-      windows(r, beats);
+    view.innerHTML = windows(r, beats, special ? '<b class="giftTag">特殊召唤</b>' : "");
     if (canvas) view.append(canvas);
     gate = setTimeout(/* 检查旅程并推进揭晓。参数：无。返回：无。 */ () => {
       if (!current()) return;
@@ -8683,19 +8750,10 @@ function ring(bonus = false) {
       }, beats.end - beats.pop);
     }, beats.pop);
   }
-  function shake() {
-    if (!current()) return;
-    if (!style) return openWindows();
-    Transition.scene("vIntro");
-    view.className = "sequence";
-    BellStage.play(style, speed, current, openWindows);
-  }
-  if (special) {
-    Transition.scene("vSpecial");
-    view.className = "sequence";
-    view.innerHTML = specialTitle();
-    gate = setTimeout(shake, style ? 1610 : 950);
-  } else shake();
+  if (!style) return openWindows();
+  Transition.scene("vIntro");
+  view.className = "sequence";
+  BellStage.play(style, speed, current, openWindows);
 }
 
 // Animation randomness never advances the saved board / combat streams.
@@ -8800,15 +8858,17 @@ function mountLineShow() {
 }
 
 /** 揭窗期间保持原招呼，结算后只在命中窗里播放持续动作。 */
-function windows(r, beats) {
+function windows(r, beats, title = "") {
   const portrait = s => art("p" + s, "115%", SPEC[s]);
-  if (!beats) return LineShow.result(r.board, r.lines, linePlan(r), portrait);
+  const rows = SummonScenes.rows(r);
+  if (!beats) return SummonScenes.room(r, title + LineShow.result(r.board, r.lines, linePlan(r), portrait, rows));
   const moves = !reduce() && windowGreetings(r.board);
-  return r.board.map((s,i) => {
+  const cells = r.board.map((s,i) => {
     const [delay, hinge, peek, rise] = beats.cells[i];
     const animal = moves ? greetingArt(s, moves[i]) : portrait(s);
-    return `<div class="window opening" style="${LineShow.position(i)};--delay:${delay}ms;--time:${hinge}ms;--peek:${peek}ms;--rise:${rise}ms">${animal}<i></i><i></i></div>`;
+    return `<div class="window opening" style="${LineShow.position(i, rows)};--delay:${delay}ms;--time:${hinge}ms;--peek:${peek}ms;--rise:${rise}ms">${animal}<i></i><i></i></div>`;
   }).join("");
+  return SummonScenes.room(r, title + cells);
 }
 /** 组装召唤结果页。参数：无。返回：HTML 字符串。 */
 function drawResult() {
@@ -8859,9 +8919,7 @@ function drawResult() {
       ? "还有一次保底召唤机会"
       : "风铃轻响，等下一位伙伴";
   return (
-    backArt("windows") +
-    title +
-    windows(r) +
+    windows(r, null, title) +
     '<div class="peekBanner"><span>' +
     label +
     (r.lines.length ? " · " + r.lines.length + "条连线" : "") +
@@ -13897,12 +13955,16 @@ function reviewPanel(tab = 0, enemy = false, scroll, selected = -1) {
 
 // ui/loading.js
 // 封面和当前旅店的按钮直接叠在原画上。先确保能看见它们，再准备常用入口。
-const summonArt = ["husky/back", "windows", ...seq(8).map(s => "p" + s)];
+const summonArt = ["husky/back", ...seq(8).map(s => "p" + s)];
 const campBackgrounds = ["assets/camp.webp", "assets/camp-road.webp"];
-const nextSummonArt = () => [...BellStage.artKeys(nextBellMotion.actor), ...summonArt];
+const nextSummonArt = (run = g) => [
+  ...SummonScenes.upcoming(run && nextRoll(run)),
+  ...BellStage.artKeys(nextBellMotion.actor),
+  ...summonArt,
+];
 function openingAssets(data, lite = false) {
-  const run = data.g;
-  const lodge = departureLodge(run ?? null, data);
+  const run = data.g ?? null;
+  const lodge = departureLodge(run, data);
   const map = run?.map || 1;
   const required = ["title", innArtKey(lodge, data.night)];
   const common = ["leaves", "map" + map];
@@ -13919,12 +13981,12 @@ function openingAssets(data, lite = false) {
     }
     if (["win", "fail"].includes(run.phase)) required.push("score");
     if (run.phase === "roll" && run.board)
-      common.push("windows", ...run.board.board.map(s => "p" + s));
+      common.push(SummonScenes.wall(run.board), ...run.board.board.map(s => "p" + s));
   }
   // 开局和领奖后会直接进入摇铃，九窗揭晓时必须能画出任意一种伙伴。
-  if (run && nextRoll(run)) common.push(...nextSummonArt());
+  if (run && nextRoll(run)) common.push(...nextSummonArt(run));
   if (!lite) {
-    if (!run || run.phase === "win") common.push(...nextSummonArt());
+    if (!run || run.phase === "win") common.push(...nextSummonArt(run));
     common.push("paper", "story/settings", ...albumArt);
     for (let i = 1; i < WORLDS.length; i++) common.push("view" + i, enemyPicture(i, "B3"));
   }

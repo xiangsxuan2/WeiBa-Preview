@@ -546,15 +546,36 @@ button:disabled {
 .inline {
   display: inline;
 }
+/* 窗扇和外墙取自同一张原画。背景固定，转轴、把手和窗台在揭晓前后对齐。 */
+.summonHouse {
+  position: absolute;
+  inset: 0;
+  background: var(--facade) center / 100% 100% no-repeat, var(--wood, #824720);
+  --pane-width: 24.7cqw;
+  --pane-height: 18.6cqh;
+}
+[data-house="original"] { --wood: #733306; --room: #733606; --lamp: #ffc756; --tone: #40234e; }
+.summonHouse[data-house="original"] .window { border-radius: 54% 54% 4% 5% / 44% 44% 5% 5%; }
+[data-house="grove"]  { --wood: #4a2511; --room: #80451f; --lamp: #ffd073; --tone: #15452d; }
+[data-house="tide"]   { --wood: #044a58; --room: #126471; --lamp: #85f8e3; --tone: #003b53; }
+[data-house="maple"]  { --wood: #62120f; --room: #8a2a1e; --lamp: #ffb446; --tone: #60152a; }
+[data-house="frost"]  { --wood: #17264d; --room: #344977; --lamp: #ffd383; --tone: #122d58; }
+[data-house="astral"] { --wood: #30133e; --room: #50245f; --lamp: #cf96ff; --tone: #2d104b; }
+.summonHouse[data-house="maple"] .window { border-radius: 50% 50% 0 0 / 31% 31% 0 0; }
+.summonHouse[data-house="frost"] .window { border-radius: 50% 50% 0 0 / 27% 27% 0 0; }
+.summonHouse .giftTag {
+  background: var(--tone, #40234e);
+  border-color: #ffda84;
+}
 .window {
   position: absolute;
   transform: translate(-50%, -50%);
   overflow: hidden;
-  width: 24.7%;
-  height: 18.6%;
-  border-radius: 54% 54% 4% 5%/44% 44% 5% 5%;
-  background: radial-gradient(ellipse at bottom, #ffc756, #733606 53%, #311b10);
-  box-shadow: 0 1px 3px 3px #733306;
+  width: var(--pane-width, 24.7%);
+  height: var(--pane-height, 18.6%);
+  border-radius: 50% 50% 1% 1% / 34% 34% 1% 1%;
+  background: radial-gradient(ellipse at bottom, var(--lamp, #ffc756), var(--room, #733606) 53%, #1f101b);
+  box-shadow: 0 0 .48cqw .21cqw var(--wood, #733306);
   perspective: 25cqw;
 }
 .window > .sprite {
@@ -565,22 +586,22 @@ button:disabled {
   object-position: top;
   top: 8%;
 }
-.window i {
+.window.opening > i {
   position: absolute;
   inset: 0 50% 0 0;
-  background: repeating-linear-gradient(
-    90deg,
-    #532805 0%,
-    #b5651e 10%,
-    #85470f 28%
-  );
+  background-color: var(--wood, #84421a);
+  background-image: var(--facade);
+  background-size: 100cqw 100cqh;
+  background-position: calc(var(--pane-width) / 2 - var(--wx)) calc(var(--pane-height) / 2 - var(--wy));
   transform-origin: left;
   animation: hinge var(--time) var(--delay) ease both;
 }
-.window i + i {
+.window.opening > i + i {
   left: 50%;
   right: 0;
+  background-position-x: calc(0px - var(--wx));
   transform-origin: right;
+  --hinge: 96deg;
 }
 .window.winner {
   animation: lightUp 0.42s var(--lit) forwards;
@@ -590,7 +611,7 @@ button:disabled {
     opacity: 1;
   }
   to {
-    transform: rotateY(-96deg);
+    transform: rotateY(var(--hinge, -96deg));
     opacity: 0;
   }
 }
