@@ -330,34 +330,23 @@
   inset: 0;
   pointer-events: none;
 }
-.innScene, .fairRoof { isolation: isolate; }
+.innScene { isolation: isolate; }
 .moonlight {
   background:
-    radial-gradient(ellipse 13% 8% at 42% 15%, #fff0bf, transparent 95%),
-    radial-gradient(ellipse 22% 5.5% at 44.5% 22.5%, #fff5da 44%, #ffebc3cf 60%, transparent 93%),
-    radial-gradient(ellipse 23% 15% at 44% 32%, #ffedbd 10%, transparent 95%),
-    radial-gradient(ellipse 17% 13% at 16% 25%, #ffe4a0 5%, transparent 100%),
-    radial-gradient(ellipse 19% 7% at 83% 35%, #ffe4b6, transparent),
-    radial-gradient(ellipse 60% 21% at 48% 57%, #ffd5a4, transparent 96%),
-    radial-gradient(ellipse 50% 14% at 45% 81%, #ffdcab, transparent),
+    radial-gradient(ellipse 13% 9% at 39% 24%, #fff0bf, transparent 95%),
+    radial-gradient(ellipse 19% 13% at 16% 34%, #fff0ae 10%, transparent 95%),
+    radial-gradient(ellipse 26% 15% at 43% 40%, #ffedbd 10%, transparent 95%),
+    radial-gradient(ellipse 63% 19% at 50% 62%, #ffedbd 5%, transparent),
     linear-gradient(#20347a, #6661a5 33%, #615c9b 67%, #48588d);
   mix-blend-mode: multiply;
-}
-.moonlight.nightFair {
-  background:
-    radial-gradient(ellipse 30% 23% at 24% 54%, #fff3cc, transparent),
-    radial-gradient(ellipse 28% 21% at 79% 51%, #ffe6a8, transparent),
-    radial-gradient(ellipse 54% 11% at 48% 76%, #ffd9a0, transparent),
-    radial-gradient(ellipse 25% 9% at 44% 91%, #ffe7a1, transparent),
-    #555389;
 }
 .atNight .backArt:has(+ .moonlight) { filter: saturate(1.18); }
 .atNight .crescent {
   position: absolute;
   width: 6.7%;
   aspect-ratio: 1;
-  left: 83%;
-  top: 9%;
+  left: 90%;
+  top: 11%;
   filter: drop-shadow(0 0 0.8cqw #ffdd96);
 }
 .crescent::before {

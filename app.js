@@ -2333,63 +2333,8 @@ function sceneOutline(path, height = 800) {
   return `<svg class="sceneOutline" viewBox="0 0 450 ${height}" preserveAspectRatio="none" aria-hidden="true"><path d="${path}"/></svg>`;
 }
 
-const innSigns = {
-  name: "M119 182Q122 174 132 174Q150 161 183 158Q198 141 215 158Q243 159 264 176Q284 177 274 196Q268 216 250 210Q199 189 145 209Q129 215 124 198Z",
-  // 选地图时也沿这条边裁出木牌，保留左上角的藤叶。
-  sign: "M299 261Q292 263 293 275L299 270L297 285L300 292L298 300L297 311Q296 317 302 318L342 312L366 311L382 310L399 306V318Q400 324 409 320L444 285Q447 281 444 279L409 247Q406 244 403 247Q397 245 397 250V257L351 258L353 256Q346 256 338 255L334 256Q329 253 324 255Q318 250 313 252L314 255Q308 253 303 257Q297 255 293 259Z",
-  book: "M45 707L97 602L106 594L121 568L132 565L315 580Q324 582 314 606L326 621L292 763L133 748L125 763L111 749L92 759L96 743L59 740Q42 736 45 707Z",
-  bell: "M62 120Q54 138 62 145Q43 140 34 151Q21 172 35 178L23 198L31 197L34 209L27 233Q26 246 55 249Q66 259 76 249Q113 246 113 232L106 207L110 196L118 196L103 176Q117 169 103 148Q99 139 81 146Q87 131 78 119Z",
-};
-const fairSigns = {
-  book: "M133 747L155 697L162 694L168 681L266 688L265 702L271 711L254 775L178 768L175 777L166 772L155 775L157 767L139 765Q130 761 133 747Z",
-  notice: "M279 354L295 337L394 332L398 326L421 338L430 337L432 361L422 366L418 440L434 447L427 471L417 477L416 494L428 496L426 507L416 508L420 532L392 532L392 507L313 502L305 528L281 528L285 503L278 501L279 492L285 490L290 367L274 366Z",
-  shop: "M7 368Q19 350 49 354L69 333Q75 327 89 328L199 335Q219 338 227 362L218 374L224 446L239 451L230 462L226 502Q213 545 182 523L137 530L102 534L77 530L54 538L48 516Q4 501 4 462Q9 440 43 442L25 434Q23 421 51 401L68 386L43 390L19 399L30 380L6 391L15 376L39 365Z",
-  bench: "M63 642L94 636L85 612L70 626Q67 598 99 598L82 571L110 590L102 550L120 557L130 542Q159 558 162 585L180 596L164 616L194 609L184 585L209 602Q208 577 221 571Q181 572 180 561Q182 549 211 557Q205 544 216 545Q231 545 236 562L265 581L261 600L273 626L282 600L272 586L295 593L286 557Q296 548 317 562Q358 534 363 585L339 602Q375 597 374 638L380 642V656L365 659L366 688L340 684L339 658L225 657L217 667L206 659L155 661Q143 686 129 661H111L108 674L80 675V659L63 656Z",
-};
-// 各家旅店的长椅上坐着不同的伙伴，集市则共用同一组伙伴。
-const rabbitAndMage = "Q172 434 192 440L175 401L203 415L211 390Q159 388 168 366Q181 352 211 368Q196 337 224 348Q242 356 249 378Q267 380 273 393L276 378Q302 392 284 442L298 476L316 441L313 430L298 424L305 409L324 419L332 402Q309 382 331 367Q339 362 358 374Q410 340 428 386Q449 391 439 408L421 399Q446 423 398 439Q434 427 447 459L430 490L445 497";
-const picnicEdge = "L353 523Q337 544 332 524L230 531L221 537L211 531L131 534Q105 570 98 534";
-const innParty = [
-  "M25 496Q15 464 50 455L4 469Q5 427 54 424L26 392L58 412L58 354L90 363L100 342Q146 371 145 407L171 423L155 453" + rabbitAndMage,
-  "M24 496Q16 461 52 451L4 470Q5 430 57 426L25 391L58 412L58 353L91 363L101 342Q131 352 139 385Q182 369 178 410L154 431L155 453" + rabbitAndMage,
-  "M37 500Q7 420 62 432L50 419L62 364L92 370L119 352L158 411L177 414L159 461L187 453L187 407L210 377Q198 359 226 357L265 371L299 458L323 444Q278 400 306 385L298 366L332 355L390 381L395 404Q434 393 431 438L394 459Q442 447 440 494",
-  "M25 498Q10 466 49 450L4 465Q7 425 57 424L26 392L58 412L58 354L89 364L101 343Q150 374 145 410L170 421L152 455" + rabbitAndMage,
-  "M24 498Q9 476 48 456L4 472Q5 425 59 425L29 394L63 421L58 352L91 363L100 342Q150 371 145 411L171 419L157 460L205 444L200 420L166 404L151 375Q191 320 225 353L255 366L279 399L270 418L290 372L305 380L291 443L298 468L317 427Q287 365 364 360Q404 356 425 426L410 437L419 489",
-  "M30 501L46 458L34 403L71 419L88 387Q30 388 29 363Q46 349 76 360Q55 321 101 346L146 392L161 454L190 437Q131 434 192 401L148 393Q159 331 237 365Q292 356 273 400L262 435L293 427Q270 412 300 383L312 357L359 372L393 400L401 386L409 408L393 432Q452 398 430 464L419 494",
-  "M41 501Q3 406 62 422L53 365L81 365L115 344L163 412L150 457L173 448Q144 403 179 391L162 357L198 339L251 362L267 412L288 433L301 411L314 367L358 344L393 365L415 457L408 494",
-  "M24 499Q6 481 52 444L4 473Q0 427 56 421L26 391L64 420L59 355L91 363L100 342Q142 366 144 412L161 420L160 445L179 383Q215 329 278 371L276 404L299 436L305 463L320 411L340 375L381 361L412 388L433 481L426 499",
-  "M25 507Q13 463 48 457L3 473Q5 426 62 424L58 353L90 363L101 343Q149 363 147 417L174 432L167 466L188 467L181 403Q107 350 202 336L244 360L261 395Q286 347 316 402L297 462L325 477L314 407L340 400Q338 339 418 374L440 432L416 453L433 500",
-  "M24 501L6 439L47 447L43 355L80 365L128 337L159 423L175 458L188 408L214 372L230 351L266 373L295 457L325 443L312 389L342 359L397 368L423 426Q465 442 430 494",
-  "M32 494Q-7 445 44 435L74 441L50 414L37 401L65 350L125 368L153 400L173 382L159 451L206 450L181 408L210 414L219 390Q167 389 167 373Q184 353 213 367Q196 338 222 347L249 379L276 405L293 454L284 480L314 462L296 408L320 407L333 361L368 378L399 364L405 412L396 445Q439 402 439 478L424 494",
-];
-
-function innOutline(part, lodge, fair) {
-  if (fair && fairSigns[part]) return sceneOutline(fairSigns[part]);
-  if (part === "bench") {
-    // 围巾、脚和野餐布会垂到座板下方。
-    const edge = [
-      picnicEdge,
-      picnicEdge,
-      "L358 530L232 539L219 553L200 540L150 542Q116 564 101 541",
-      picnicEdge,
-      "L287 527Q274 548 245 538L230 531L211 540L200 533L131 534Q105 570 98 534",
-      "L269 532Q259 550 247 534L218 548L198 535",
-      "L235 536L218 546L206 536",
-      "L231 529L188 557L182 533H131Q105 569 98 534",
-      "L359 536L232 541L219 550L207 542H170Q145 558 138 541Q106 580 101 542",
-      "L348 532Q335 553 324 535L235 536L200 561L176 536",
-      "L231 529L222 535L215 530",
-    ];
-    const seat = lodge === 8 ? 511 : [2, 6, 9].includes(lodge) ? 505 : 497;
-    return sceneOutline(innParty[lodge] +
-      `L444 ${seat}v23l-47 5v30h-37v-30${edge[lodge]}L82 ${seat + 35}v29H45v-32l-31 -5v-22Z`);
-  }
-  if (lodge === 9 && part === "bell")
-    return sceneOutline("M62 120L61 145Q23 137 31 173L22 197L32 194L33 226Q25 248 55 250L66 257L78 249Q104 246 113 215Q88 247 73 212Q69 178 104 188L116 187L103 171Q121 133 81 146L79 120Z");
-  if (lodge === 9 && part === "name")
-    return sceneOutline("M118 172Q130 156 153 155Q202 128 261 159Q290 168 273 198Q263 212 249 204Q201 184 146 203Q121 207 118 172Z");
-  return sceneOutline(innSigns[part]);
-}
+// 地图标题单独保留旧手绘路牌的轮廓。
+const mapSignEdge = "M299 261Q292 263 293 275L299 270L297 285L300 292L298 300L297 311Q296 317 302 318L342 312L366 311L382 310L399 306V318Q400 324 409 320L444 285Q447 281 444 279L409 247Q406 244 403 247Q397 245 397 250V257L351 258L353 256Q346 256 338 255L334 256Q329 253 324 255Q318 250 313 252L314 255Q308 253 303 257Q297 255 293 259Z";
 
 // 转职页的墨迹和选中框。纸框本身来自 story/job。
 const jobInk = `<svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -4161,110 +4106,85 @@ function resolveOffer(right, o) {
 
 
 // ui/innBench.js
-// 与旅店轮廓共用 450 × 800 坐标。头部绕衣领转动，手脚和小道具各有独立支点。
-// 路径使用绝对坐标的 M、L、Q、C，裁切范围由这些坐标对自动计算。
+// 头部绕衣领转动，手脚和小道具各有独立支点。绝对坐标与 PLACES 的 450 × 800 标注一致。
 const innSeats = (() => {
-  const boot = ["kick", 108, 503, "M87 498Q100 485 115 495L126 521Q142 528 126 546Q108 561 98 535Z"];
-  const dog = [0, ["laugh", 100, 418,
-    "M60 395Q52 372 60 352L91 361L100 341Q115 343 122 365L135 379Q154 387 137 411L126 421Q99 413 79 422Q54 426 55 401Z"], boot];
-  const bunny = [2, ["sniff", 237, 423,
-    "M214 391Q175 390 165 373Q162 348 204 366L214 371Q193 347 213 344Q240 339 250 378Q270 381 274 400Q271 421 256 425Q240 419 214 425Q199 412 214 391Z"],
-    ["kick", 250, 482, "M234 485Q244 471 258 479L265 488Q291 492 265 511Q252 528 245 506Z"]];
-  const fox = [4, ["tilt", 362, 432,
-    "M330 403Q306 374 329 366Q340 361 356 371Q408 336 424 382Q446 388 442 410L430 401Q417 406 403 393L401 396Q456 415 400 440L381 431Q345 437 330 420Z"],
-    ["wave", 331, 435, "M337 431L325 419Q320 402 312 410L311 415Q296 408 297 424L313 430L322 446Z"]];
-  const fruit = ["fruit", 226, 374,
-    "M211 379Q198 361 218 356L196 355Q202 344 220 350L239 345L231 355Q244 359 240 373Z"];
-  const capy = [7, ["doze", 232, 429,
-    "M191 399Q180 395 187 382L207 380L240 373Q270 360 279 401Q282 420 257 434Q230 441 209 429L186 432Z"], fruit];
-  const banana = [5, ["laugh", 354, 432,
-    "M313 405Q301 398 297 407Q285 386 311 378Q282 359 318 354Q343 353 349 369Q381 365 388 401Q399 427 365 434L343 436Q329 455 305 437Q292 418 313 405Z"],
-    ["wave", 388, 438, "M379 435L399 418Q392 393 386 390Q404 382 413 405Q440 397 429 425L414 420L410 438L392 450Z"]];
-  const guests = [
-    [dog, bunny, fox],
-    [dog, bunny, fox],
-    [
-      [1, ["tilt", 105, 434,
-        "M61 391Q50 374 62 364L92 370L119 351L134 375Q175 413 143 428L120 423L114 438Q84 449 54 428L49 415Z"],
-        ["tail", 58, 477, "M56 489Q41 478 47 455Q39 445 21 457Q31 421 56 431Q81 441 69 471Z"]],
-      capy, banana,
-    ],
-    [dog, bunny, fox],
-    [
-      dog,
-      [3, ["laugh", 230, 420,
-        "M201 391Q181 410 172 413Q143 395 162 373L149 367Q172 347 207 344L217 356L224 346L237 356L245 350L258 375L279 382Q275 394 263 395Q270 420 253 421L230 413L192 432Z"],
-        ["wave", 279, 434, "M274 440L287 393L283 381L291 371L304 378L300 395L291 395L283 442Z"]],
-      [6, ["tilt", 363, 433,
-        "M315 405Q308 388 327 377Q336 358 357 364Q370 356 385 370Q404 365 405 382Q445 415 410 431L388 424Q370 438 341 433L332 426Z"],
-        ["toast", 321, 455, "M317 428L326 436Q337 419 355 434L355 469L318 471Q296 459 317 428Z"]],
-    ],
-    [
-      [2, ["sniff", 112, 429,
-        "M85 388Q28 385 29 364Q40 349 79 365Q50 339 79 338Q113 344 121 377Q155 388 146 407L137 429Q115 422 89 432Q70 410 85 388Z"],
-        ["kick", 114, 487, "M98 494Q104 477 124 485L137 497Q158 498 132 520Q111 539 98 494Z"]],
-      [4, ["tilt", 230, 430,
-        "M181 401Q126 371 186 346Q210 339 239 366Q293 349 265 400Q272 424 249 428L220 423Q183 447 159 426Q150 410 181 401Z"],
-        ["read", 253, 474, "M218 425Q241 422 257 436L293 417L294 461L257 483L216 474Z"]],
-      [5, ["laugh", 340, 420,
-        "M310 387Q282 379 308 364Q312 350 343 363Q374 353 382 384Q381 416 344 424Q313 443 296 419Q290 396 310 387Z"],
-        ["wave", 368, 427, "M361 417L386 393Q379 372 397 377Q417 383 396 409L379 436Z"]],
-    ],
-    [
-      [1, ["tilt", 105, 428,
-        "M54 397L53 365L84 366L115 345L134 375Q166 397 145 419L128 419L117 429Q74 450 54 410Z"],
-        ["tail", 67, 474, "M65 491Q43 486 47 452L27 459Q26 419 57 422Q87 426 71 471Z"]],
-      [5, ["laugh", 224, 421,
-        "M174 396Q150 392 177 374Q144 362 192 344L204 355Q249 341 262 387Q268 416 239 424L209 422Q178 445 172 418Z"],
-        ["toast", 245, 452, "M228 444L247 438Q243 400 257 411L264 425Q283 405 284 447L271 451L265 460L233 460Z"]],
-      [7, ["doze", 349, 418,
-        "M311 385Q295 378 304 364L322 366Q331 350 372 354Q408 380 376 411L358 426L316 411L301 415Z"],
-        ["toast", 364, 452, "M330 444L350 434Q360 405 382 424L399 439L393 454L375 457L350 458Z"]],
-    ],
-    [
-      dog,
-      [6, ["tilt", 230, 429,
-        "M165 416Q167 393 183 381Q174 355 209 362Q242 344 274 363Q288 376 276 397L288 408L268 409Q273 430 247 431L212 430L182 440Z"],
-        ["toast", 271, 447, "M253 435L265 425L297 430L294 451L265 458L248 451Z"]],
-      [7, ["doze", 362, 429,
-        "M324 399Q310 388 325 384L339 386Q355 368 384 370Q419 390 406 425L395 440L375 440L325 425Z"],
-        ["toast", 398, 450, "M378 437L392 431L423 431L425 451L400 452L380 463Z"]],
-    ],
-    [
-      dog,
-      [3, ["laugh", 219, 415,
-        "M178 394Q150 382 147 355L170 357Q185 332 219 340L227 355L238 347L256 372L262 385Q237 427 218 413L182 433Z"],
-        ["read", 273, 448, "M244 429L247 400L266 386L270 369Q315 364 316 407L305 438L275 453L248 445Z"]],
-      [6, ["tilt", 376, 436,
-        "M327 397Q303 375 338 372L364 362Q404 361 419 390Q453 422 417 435L386 430L346 438Z"],
-        ["kick", 353, 511, "M330 512Q340 496 361 512L366 533Q351 554 333 537Z"]],
-    ],
-    [
-      [1, ["tilt", 98, 431,
-        "M46 389L43 355L77 362L125 339L144 380Q162 392 147 415L104 426L99 438Q56 445 46 423Z"],
-        ["read", 120, 455, "M98 423L165 410L155 459L108 466Z"]],
-      [7, ["doze", 231, 421, "M192 399Q174 375 205 378L215 374L240 368Q275 362 275 404Q267 429 235 428Q205 428 192 416Z"],
-        ["fruit", 225, 373, "M211 374Q204 356 221 353L215 347L246 345L232 356Q244 359 240 370Z"]],
-      [5, ["laugh", 370, 426,
-        "M327 400Q305 374 328 365L349 358Q386 353 400 399Q430 420 399 439L386 432Q355 432 337 414Z"],
-        ["kick", 348, 507, "M331 504L361 509L353 534Q346 559 327 550Z"]],
-    ],
-    [
-      [5, ["laugh", 99, 433,
-        "M57 397L35 400Q35 388 55 380Q40 352 67 352L96 371Q138 355 146 399Q151 433 99 433Q64 452 53 428Z"],
-        ["wave", 146, 432, "M131 428L149 415L142 383Q147 377 156 388L164 397L173 382L184 389L166 417L171 436L148 446Z"]],
-      bunny,
-      [1, ["tilt", 355, 435,
-        "M319 393L330 357L362 378L400 364L402 402Q410 433 361 441L337 424Q312 414 319 393Z"],
-        ["tail", 406, 485, "M402 491L404 452Q411 418 434 443Q452 470 417 494Z"]],
-    ],
+  const dog = [0, ["laugh", 86, 466,
+    "M47 435Q37 422 45 407L67 416L77 414Q78 384 98 400L104 415L116 427Q140 449 110 465Q90 460 58 471L43 463Z"],
+    ["kick", 98, 552, "M82 552Q91 539 108 547L119 570Q150 570 122 598Q105 611 91 581Z"]];
+  const bunny = [2, ["sniff", 219, 479,
+    "M194 441Q136 430 148 416Q156 404 201 427Q163 389 198 398Q215 404 223 432Q258 441 240 470L225 481L190 478Q179 454 194 441Z"],
+    ["kick", 229, 530, "M211 538Q219 519 238 527L249 534Q263 544 248 560Q233 574 224 553Z"]];
+  const fox = [4, ["tilt", 341, 484,
+    "M305 445L278 439Q254 443 275 424Q282 387 330 405L341 418Q396 388 388 438L374 452Q372 481 347 484L315 491L303 485Q260 491 281 461Z"],
+    ["wave", 382, 469, "M377 457L391 451L412 439Q424 437 412 453Q414 461 403 461L388 475Z"]];
+  const orange = ["fruit", 205, 415, "M191 414Q183 404 195 398L181 393L198 394Q209 381 218 389L207 396Q226 394 216 411Z"];
+  const harbor = [
+    [1, ["tilt", 85, 473, "M44 434L39 400L76 407L100 387L118 409Q161 429 127 469L99 469L80 479Q30 480 35 453Z"],
+      ["tail", 52, 528, "M44 535L25 522Q0 532 2 495Q12 456 55 478L62 501Z"]],
+    [7, ["doze", 214, 469, "M174 437Q161 412 190 414L223 409Q251 399 260 426Q268 463 232 473L190 466L172 469Z"], orange],
+    [5, ["laugh", 339, 472, "M297 449L269 449L291 431L295 422L278 424Q293 389 311 397Q329 394 329 411Q366 404 374 446Q379 476 340 474L319 484Q282 495 284 463Z"],
+      ["wave", 389, 472, "M381 469L387 451L373 425Q388 421 402 445Q421 440 418 469L406 462Q406 481 389 481Z"]],
   ];
-  return guests;
+  const redWolf = ["laugh", 217, 468,
+    "M185 452Q149 474 165 443L141 453L160 423L134 421L166 410L151 406Q184 381 209 410L220 418L222 405L243 423L255 439Q273 443 249 465L234 473L207 461L172 480Z"];
+  const campfire = [
+    dog,
+    [3, redWolf, ["wave", 258, 488, "M255 483L271 441L268 427L287 432L283 447L276 446L266 493Z"]],
+    [6, ["tilt", 346, 481, "M298 439Q295 417 329 421Q339 402 355 418Q382 412 392 437Q431 481 392 484L379 471L355 482L327 478L307 461Z"],
+      ["toast", 316, 513, "M282 496L302 485L306 477L338 478L339 516L304 517L293 524Z"]],
+  ];
+  const library = [
+    [2, ["sniff", 107, 485, "M79 446Q14 434 26 418Q36 404 77 425Q49 391 79 398Q102 402 111 434Q148 436 140 466L124 482L89 490Q68 480 79 446Z"],
+      ["kick", 109, 539, "M97 547Q104 525 129 538L141 555Q127 589 111 578Z"]],
+    [4, ["tilt", 229, 489, "M173 458L155 440Q132 440 151 425Q161 385 218 417Q290 400 262 456Q264 483 234 491L194 489Q131 484 173 458Z"],
+      ["read", 242, 530, "M211 480L245 489L284 473L284 521L242 537L211 526Z"]],
+    [5, ["laugh", 330, 484, "M285 445L270 445L281 429L275 424Q291 395 315 407L329 429Q362 418 369 456Q367 492 330 484Q293 506 286 480L293 461Z"],
+      ["wave", 373, 478, "M359 473L373 455Q363 428 391 441Q405 454 385 462L375 488Z"]],
+  ];
+  const bridge = [
+    [1, ["tilt", 93, 484, "M47 450L37 417L88 422L104 402L117 421Q166 440 130 478L104 484L61 493Z"],
+      ["tail", 54, 541, "M44 549Q24 538 31 505L12 507Q17 456 53 477L64 501Z"]],
+    [5, ["laugh", 217, 475, "M169 450L152 458L160 430L153 427Q172 388 193 402L201 416Q240 409 259 436Q276 468 241 479L206 477Q187 499 167 477Z"],
+      ["toast", 245, 514, "M217 510L220 492L240 490L250 481Q290 476 277 505L266 515Z"]],
+    [7, ["doze", 335, 471, "M294 445Q279 421 301 426L333 421L358 417Q387 420 376 460L362 473L320 469L289 475Z"],
+      ["toast", 355, 503, "M331 495L344 483L348 473L371 472L388 489L383 509L345 511Z"]],
+  ];
+  const teaHouse = [
+    [0, ["laugh", 85, 450, "M49 422L44 390L72 398L83 378L100 384L108 404Q152 427 115 451Q94 447 54 456L43 439Z"],
+      ["toast", 139, 474, "M120 451L152 451L155 475L130 479L122 470Z"]],
+    [6, ["tilt", 219, 460, "M167 428Q163 400 181 394L209 395Q224 383 238 397Q269 402 263 421L251 434L260 450L234 458L200 461L171 473L155 452Z"],
+      ["toast", 265, 480, "M247 458L279 455L287 478L267 488L248 481Z"]],
+    [7, ["doze", 339, 464, "M305 435Q288 415 316 414L363 409Q393 414 384 448L365 467L336 460L301 466Z"],
+      ["toast", 392, 477, "M370 476L381 454L403 454L412 471L408 487L382 484Z"]],
+  ];
+  const forge = [
+    [0, dog[1], ["kick", 100, 560, "M83 566Q96 542 112 559L123 578Q145 586 120 614Q97 625 87 591Z"]],
+    [3, redWolf, ["read", 261, 512, "M240 478L246 454L264 445L250 438Q271 415 297 451L302 486L277 509L258 519L246 514Z"]],
+    [6, ["tilt", 352, 485, "M306 439Q300 417 346 420Q356 404 373 424Q408 421 411 454L420 483L404 492L385 479L360 486L326 483Z"],
+      ["kick", 332, 565, "M310 552Q333 538 354 557L355 589Q340 610 321 591Z"]],
+  ];
+  const stargazers = [
+    [1, ["tilt", 97, 489, "M41 450L39 420L74 427L113 404L125 432Q172 461 119 485L85 491L48 499Z"],
+      ["read", 111, 517, "M106 481L156 472L142 521L103 530Z"]],
+    [7, ["doze", 222, 479, "M181 449Q162 426 190 433L235 426Q266 420 262 460L248 484L206 477L180 482Z"],
+      ["fruit", 216, 427, "M200 429Q195 414 211 410L205 405L219 407L235 402L223 412Q234 413 228 427Z"]],
+    [5, ["laugh", 346, 485, "M306 453Q298 420 335 414Q378 407 393 449Q422 478 383 492L367 485L326 487L302 475Z"],
+      ["kick", 338, 546, "M318 535Q332 528 348 544L339 579Q322 600 315 581Z"]],
+  ];
+  const kites = [
+    [5, ["laugh", 96, 479, "M52 448L29 455L46 427L35 429Q52 382 87 405L97 418Q134 411 138 457Q136 483 100 481Q79 500 52 483Z"],
+      ["wave", 150, 477, "M141 471L144 456L136 433L147 432L153 441L162 431L175 435L159 457L159 482Z"]],
+    bunny,
+    [1, ["tilt", 350, 483, "M318 446L323 411L352 428L392 414L400 447L406 474L382 489L352 481L320 484Q293 466 318 446Z"],
+      ["tail", 390, 524, "M388 500Q426 454 436 508L419 501Q423 541 391 542Z"]],
+  ];
+  const picnic = [dog, bunny, fox];
+  return [picnic, picnic, harbor, picnic, campfire, library, bridge, teaHouse, forge, stargazers, kites];
 })();
 
-// 从左到右，每位伙伴各有一句招呼，下一位接话。集市沿用野餐三人组。
+// 从左到右，每位伙伴各有一句招呼，下一位接话。
 const innChats = [
-  [["分你一半？", "苹果换！"], ["苹果甜吗？", "甜到耳朵啦"], ["干杯！", "汪！干杯！"]],
+  [["准备好啦？", "随时出发！"], ["走哪条路？", "跟我来！"], ["往那边走！", "汪！出发！"]],
   [["刚出炉的！", "好香呀！"], ["去看风车？", "我带路！"], ["还有面包吗？", "给你留了！"]],
   [["找到港口啦", "先歇会儿…"], ["橘子别掉呀", "我接得住！"], ["坐船去吗？", "我看地图！"]],
   [["谁的信呀？", "是给你的！"], ["一起寄信吧", "我来贴邮票"], ["信鸽回来啦", "汪！接信！"]],
@@ -4277,13 +4197,11 @@ const innChats = [
   [["风来啦！", "我放线！"], ["再高一点？", "慢慢松手！"], ["飞过屋顶啦", "追上去！"]],
 ];
 
-function benchButtons(lodge, fair) {
-  const scene = fair ? 0 : lodge;
-  return innSeats[scene].map(([s, head], i) => {
-    const x = fair ? 64 + head[1] * .7 : head[1];
-    const y = fair ? 581 : 400;
-    return positioned("", () => greetBench(scene, i), "和" + SPEC[s] + "打招呼",
-      x / 4.5, y / 8, fair ? 18 : 25, fair ? 10 : 14, "benchFriend", `data-friend="${i}"`);
+function benchButtons(lodge) {
+  return innSeats[lodge].map(([s], i) => {
+    const [x, y] = PLACES[lodge].faces[i];
+    return positioned("", () => greetBench(lodge, i), "和" + SPEC[s] + "打招呼",
+      x / 4.5, y / 8, 24, 12, "benchFriend", `data-friend="${i}"`);
   }).join("") + '<div class="innTalk" aria-live="polite"></div>';
 }
 
@@ -4330,46 +4248,42 @@ function greetBench(scene, i) {
 
 
 // ui/innMotion.js
-// 在原画的坐标系里拆出活动部件。只在进入旅店、换景时绘制一次，后续由浏览器合成动画。
+// 新版旅店与集市共用 450 × 800 原画坐标，挂签不会改变房屋或伙伴的位置。
+const roofFlag = ["pennant", 136, 91, "M136 85Q153 78 175 91L154 91L166 98L136 101Z"];
 const innDecor = [
-  [["pennant", 202, 25, "M203 17Q219 14 241 22L229 25L241 31L203 35Z"]],
-  [["mill", 316, 72, "M304 66L258 3L271 -3L310 -3L318 61L382 -3L409 38L326 75L385 145L341 168L315 86L304 121L271 97L301 79Z"]],
-  [["lantern", 257, 5, "M257 6L273 31L257 50L244 32Z"], ["lantern", 376, 35, "M376 35L389 60L379 84L364 64Z"]],
-  [["soar", 373, 56, "M347 24L383 49L397 47L414 75L390 83L383 76L361 88L346 76L366 68Z"]],
-  [["flame", 274, 302, "M264 301L268 288L272 293L276 276L280 292L286 302Z"]],
-  [["soar", 391, 62, "M356 53L371 34L407 21L411 42L427 56L409 69L407 92L363 92L355 76L369 61Z"]],
-  [["vine", 138, 1, "M122 0L156 0L140 43L135 37L131 60Z"]],
-  [["lantern", 125, 206, "M125 206Q91 237 124 257L123 280L128 280L128 258Q158 239 125 206Z"],
-    ["lantern", 274, 205, "M274 205Q249 233 272 255L271 276L279 276L278 254Q301 235 274 205Z"]],
-  [["pennant", 104, 12, "M105 8Q131 5 140 13L164 14L137 24L105 21Z"],
-    ["pennant", 320, 46, "M320 32L353 32L379 45L344 50L320 52Z"]],
-  [["lantern", 284, 37, "M284 37Q288 54 300 57Q309 86 281 87Q257 85 267 57Z"]],
-  [["soar", 395, 37, "M420 47L381 65Q362 88 345 91L353 69L322 81L326 50L367 47L364 24L409 6Z"]],
+  [roofFlag],
+  [["mill", 270, 112,
+    "M262 105L215 47L253 29L269 101L332 44L354 78L281 114L335 178L299 198L267 124L259 159L235 140L257 117Z"]],
+  [["lantern", 255, 121, "M255 121L266 144L256 163L245 145Z"]],
+  [["soar", 375, 78, "M345 43L369 67L392 64L396 72L411 86L384 94L380 86L358 102L344 90L366 89L350 73Z"]],
+  [["flame", 298, 372, "M285 371L292 352L296 361L301 349L305 359L310 371Z"]],
+  [roofFlag, ["soar", 379, 77, "M344 56L384 39L392 59L411 69L406 90L389 90L393 106L365 116L344 100L355 90L364 79L346 72Z"]],
+  [["vine", 113, 21, "M92 22L130 18L126 71L117 59L109 82L102 55L90 68Z"]],
+  [["lantern", 131, 246, "M131 247Q98 273 129 288L128 312L135 312L134 288Q163 275 131 247Z"],
+    ["lantern", 291, 253, "M291 253Q266 275 289 291L288 311L294 311L294 291Q317 279 291 253Z"]],
+  [["pennant", 78, 67, "M78 60Q94 56 108 69L129 72L109 79L78 76Z"],
+    ["pennant", 242, 119, "M242 111Q259 108 279 128L261 130L242 124Z"]],
+  [roofFlag],
+  [roofFlag, ["soar", 383, 70, "M371 42L405 29L417 60L386 72L362 98L337 94L367 72L344 74L356 65L384 67Z"]],
 ];
 
-// 风车左下叶片在原画里被屋檐挡住。用右上方完整的一片绕轴装配四次，屋檐始终在前。
+// 用完整的右上叶片围绕轮轴拼装风车，遮挡处由屋檐裁切。
 function millRotor(image) {
   const rotor = document.createElement("canvas");
-  rotor.width = rotor.height = 306;
+  rotor.width = rotor.height = 400;
   const c = rotor.getContext("2d");
-  c.translate(153, 153);
+  c.setTransform(2, 0, 0, 2, 200, 200);
   for (let i = 0; i < 4; i++) {
     c.save();
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(99, -104);
-    c.lineTo(135, -49);
-    c.lineTo(16, 1);
-    c.closePath();
-    c.clip();
-    c.drawImage(image, -454, -104);
+    c.clip(new Path2D("M0 0L9 -7L61 -69L85 -34L11 0Z"));
+    c.drawImage(image, -270, -112, 450, 800);
     c.restore();
     c.rotate(Math.PI / 2);
   }
   c.beginPath();
-  c.arc(0, 0, 15, 0, 2 * Math.PI);
+  c.arc(0, 0, 10, 0, 2 * Math.PI);
   c.clip();
-  c.drawImage(image, -454, -104);
+  c.drawImage(image, -270, -112, 450, 800);
   return rotor;
 }
 
@@ -4401,8 +4315,8 @@ function paintedPiece(image, [kind, ax, ay, d], width, height, k = 1, dx = 0, dy
   return { piece, part, x, y, w, h };
 }
 
-function innPiece(image, layer, spec, seat, small) {
-  const cut = paintedPiece(image, spec, 450, 800, small ? .7 : 1, small ? 64 : 0, small ? 303 : 0);
+function innPiece(image, layer, spec, seat, dy) {
+  const cut = paintedPiece(image, spec, 450, 800, 1, 0, dy);
   const { piece } = cut, kind = spec[0];
   piece.className = "innJoint " + kind;
   if (seat != null) {
@@ -4410,7 +4324,7 @@ function innPiece(image, layer, spec, seat, small) {
     piece.dataset.motion = kind;
   }
   if (kind === "mill") {
-    piece.style.cssText = "left:46.45%;top:-4.24%;width:47.22%;height:26.5625%;transform-origin:center";
+    piece.style.cssText = "left:37.778%;top:1.5%;width:44.444%;height:25%;transform-origin:center";
     piece.replaceChildren(millRotor(image));
   }
   layer.append(piece);
@@ -4445,80 +4359,63 @@ function paintedBackdrop(image, pieces, regions = pieces) {
   return canvas;
 }
 
-function innStage(image, lodge, roof, lower, market) {
+function innStage(image, lodge) {
   if (!image.isConnected || !image.naturalWidth) return;
   const layer = document.createElement("div");
   layer.className = "innMotion";
   layer.setAttribute("aria-hidden", "true");
   const parts = [];
-  const add = (part, seat, small) => parts.push(innPiece(image, layer, part, seat, small));
-  if (roof) {
-    add(["clapper", 70, 131, lodge === 9
-      ? "M63 137L78 136L83 146Q119 133 106 172L116 195L106 188Q62 188 80 222Q98 237 111 210Q111 245 74 249L65 257L54 247L29 241L35 194L25 196L33 173Q21 144 59 147Z"
-      : "M62 136L78 136L80 146Q116 135 105 174L115 195L102 193L112 232Q107 248 75 249Q66 258 55 250Q22 246 28 227L37 193L24 198L34 174Q22 141 61 147Z"]);
-    for (const deco of innDecor[lodge]) add(deco);
-  }
-  if (lower) {
-    add(market
-      ? ["quill", 292, 717, "M289 718Q286 665 336 662L334 669Q326 687 306 700L296 711L294 718Z"]
-      : ["quill", 359, 636, "M355 637L361 606Q375 548 436 532L444 535Q432 576 398 599L379 601L395 602L366 619L362 639Z"]);
-    innSeats[market ? 0 : lodge].forEach(([, head, prop], seat) => {
-      add(head, seat, market);
-      add(prop, seat, market);
-    });
-    if (market) add(["merchantWave", 128, 434, "M118 428L137 416L141 409L148 420L155 413L155 426L142 442L130 447Z"]);
-  }
+  const add = (spec, seat, dy = 0) => parts.push(innPiece(image, layer, spec, seat, dy));
+  const { bell } = PLACES[lodge];
+  add(["clapper", 77, 212,
+    "M71 214L84 214L85 225Q110 213 114 237L109 246L121 270L111 265L111 278L117 306Q118 318 86 321Q75 333 65 320Q27 318 37 299L44 275L40 269L31 274L42 248Q26 226 55 223L72 227Z"],
+    null, bell[1] - 326);
+  for (const deco of innDecor[lodge]) add(deco);
+  innSeats[lodge].forEach(([, head, prop], seat) => {
+    add(head, seat);
+    add(prop, seat);
+  });
   layer.prepend(paintedBackdrop(image, parts));
-  layer.insertAdjacentHTML("beforeend", innLights(lodge, roof, lower, market));
+  layer.insertAdjacentHTML("beforeend", innLights(lodge));
   image.after(layer);
 }
 
-// 集市的摊位和长椅来自同一张图，屋顶则保留各家的原画。设置缩略图无需装配动画。
+// 设置缩略图只显示原画。切换昼夜后按新图重建动画，已离开的页面不会再装配。
 function mountInn() {
   const host = view.querySelector(".innPainting");
   if (!host?.dataset || reduce()) return;
-  const lodge = +host.dataset.lodge, market = host.dataset.market === "1";
-  const roof = host.querySelector(".fairRoof .backArt");
-  function load(image, upper, lower) {
-    const start = () => {
-      if (!reduce() && !image.nextElementSibling?.classList.contains("innMotion"))
-        innStage(image, lodge, upper, lower, market);
-    };
-    if (image.complete) start();
-    else image.addEventListener("load", start, { once: true });
-  }
-  load(host.querySelector(".innScene > .backArt"), !roof, true);
-  if (roof) load(roof, true, false);
+  const image = host.querySelector(".innScene > .backArt");
+  const start = () => {
+    if (!reduce() && !image.nextElementSibling?.classList.contains("innMotion"))
+      innStage(image, +host.dataset.lodge);
+  };
+  if (image.complete) start();
+  else image.addEventListener("load", start, { once: true });
 }
 
 /** 灯火与环境细节在画布上方、夜色滤层下方，与按钮分开。 */
-function innLights(lodge, roof, lower, market) {
+function innLights(lodge) {
   const lights = [];
   function dot(type, x, y, size) {
     lights.push(`<i class="${type}" style="left:${x / 4.5}%;top:${y / 8}%;width:${size / 4.5}%;animation-delay:-${(lights.length * .73).toFixed(2)}s"></i>`);
   }
-  if (roof) {
-    lights.push('<span class="innButterfly"></span>');
-    for (const x of [125, 196, 279]) dot("lampGlow", x, 230, 51);
-    dot("lampGlow", 192, 127, 72);
-    dot("innGleam", 76, 161, 15);
-    if ([0, 3, 4, 10].includes(lodge)) {
-      for (let i = 0; i < 3; i++) dot("woodSmoke", 278, 55, 23);
-    }
-    if (lodge === 4 || lodge === 8) {
-      for (let i = 0; i < 5; i++) dot("ember", (lodge === 4 ? 269 : 220) + i * 3, lodge === 4 ? 298 : 268, 3);
-    }
-    if ([0, 5, 6, 9].includes(lodge)) {
-      const x = [0, 5].includes(lodge) ? 422 : 395;
-      for (let i = 0; i < 3; i++) dot("cascade", x + i * 4, lodge === 5 ? 157 : 189, 2);
-    }
-    if (lodge === 9 || lodge === 5) for (let i = 0; i < 5; i++) dot("innGleam", 333 + 20 * i, 30 + (i * 37) % 63, 11);
+  const { bell, door } = PLACES[lodge];
+  lights.push('<span class="innButterfly"></span>');
+  for (const x of [131, 189, lodge === 7 ? 291 : lodge === 3 ? 268 : 257])
+    dot("lampGlow", x, door[1] - 30, 49);
+  dot("innGleam", 81, bell[1] - 85, 15);
+  if ([0, 2, 3, 4, 6, 9, 10].includes(lodge)) {
+    for (let i = 0; i < 3; i++) dot("woodSmoke", 195, lodge === 2 || lodge === 3 ? 110 : 134, 21);
   }
-  if (lower) {
-    dot("innGleam", market ? 203 : 181, market ? 724 : 642, market ? 11 : 20);
-    if (market) dot("lampGlow", 207, 393, 38);
-    else if (lodge === 7) for (const x of [147, 280, 408]) dot("teaSteam", x, 425, 14);
+  if (lodge === 4 || lodge === 8) {
+    for (let i = 0; i < 5; i++) dot("ember", (lodge === 4 ? 292 : 200) + i * 3, lodge === 4 ? 367 : 333, 3);
   }
+  if ([0, 4, 5, 6, 8, 9, 10].includes(lodge)) {
+    for (let i = 0; i < 3; i++) dot("cascade", 405 + i * 4, 229, 1.6);
+  }
+  if (lodge === 9 || lodge === 5)
+    for (let i = 0; i < 5; i++) dot("innGleam", 333 + 20 * i, 30 + (i * 37) % 63, 11);
+  if (lodge === 7) for (const x of [139, 265, 394]) dot("teaSteam", x, 449, 14);
   return lights.join("");
 }
 
@@ -4738,67 +4635,57 @@ function openMaps() {
   chosenLodge = g?.lodge ?? db.lodge;
   paint("map");
 }
-// 路牌和书封沿用风铃旅店原画的字。裁边避开树叶、铆钉和爪印，色彩矩阵分别提取深色墨迹与金色浮雕。
-function innInk(night, id, [x, y, w, h], outline, matrix, shadow = "") {
-  return `
-    <clipPath id="${id}Edge"><path d="${outline}"/></clipPath>
-    <filter id="${id}" filterUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}" color-interpolation-filters="sRGB">
-      <feColorMatrix values="${matrix}"/>
-      ${shadow}
-      <feGaussianBlur stdDeviation="0.21"/>
-    </filter>
-    <image href="${artUrl(innArtKey(0, night))}" width="450" height="800" preserveAspectRatio="none"
-      clip-path="url(#${id}Edge)" filter="url(#${id})"/>`;
-}
-function roadSignInk(night, id = "roadInk") {
-  return innInk(night, id, [313, 266, 109, 35],
-    "M314 274L332 272L351 269L393 267H408L422 276L421 294L399 295L314 301Z",
-    ".4 0 0 .21 0   0 .38 0 .1 0   0 0 .38 .032 0   0 -1.7 0 1.38 0");
+// 同一张透明图集里的像素边界。按钮的形状和文字独立于旅店昼夜原画。
+const innTiles = {
+  journal: [610, 83, 317, 355],
+  shield: [930, 85, 309, 336],
+  compass: [302, 75, 309, 352],
+  green: [632, 485, 606, 195],
+  walnut: [13, 742, 605, 194],
+  maple: [632, 742, 606, 194],
+  ribbon: [12, 992, 604, 207],
+};
+function innTile(name) {
+  const [x, y, w, h] = innTiles[name];
+  const side = 1254;
+  const size = (n) => 100 * side / n + "%";
+  const offset = (p, n) => 100 * p / (side - n) + "%";
+  return `<i aria-hidden="true" class="innTile ${name}" style="background-size:${size(w)} ${size(h)};background-position:${offset(x,w)} ${offset(y,h)}"></i>`;
 }
 
-// 门楣、路牌和书封共用风铃旅店的 450 × 800 画面坐标，随背景一起缩放。
-function innLettering(lodge, fair, night) {
-  // 夜读室的木牌较高。麦田、阁楼、邮局、树屋和客栈的牌边较窄，整行收拢以避开两端的卷纹。
-  const nameTransform = [1, 2, 3, 6, 7].includes(lodge)
-    ? "translate(198.5 179) scale(0.9)"
-    : lodge === 9 ? "translate(200.5 173)" : "translate(200.5 179)";
-  const name = [...INNS[lodge]].map((letter, i, letters) => {
-    // 以牌心为原点，三字和四字店名共用同一条弧线。
-    const offset = i - (letters.length - 1) / 2;
-    const x = 27 * offset, y = 2.4 * offset ** 2;
-    return `<text transform="translate(${x} ${y}) rotate(${10 * offset})" y="9">${letter}</text>`;
-  }).join("");
-  const road = roadSignInk(night);
-  const book = fair ? "" : innInk(night, "bookGold", [136, 586, 134, 41],
-    "M136 596L152 586H177L225 588L270 592V627H235L213 623L174 622L136 619Z",
-    "1 0 0 0 0   0 1 0 0 0   0 0 1 0 0   1.5 2.2 0 -2.25 0",
-    '<feDropShadow dx="-0.4" dy="1.8" stdDeviation="0.67" flood-color="#390b04"/>');
-  return `<svg class="innLettering" viewBox="0 0 450 800" preserveAspectRatio="none" aria-hidden="true">
-    <g class="archName" text-anchor="middle" transform="${nameTransform}">${name}</g>
-    ${road}${book}
-  </svg>`;
+function innBar() {
+  const stage = g && (finalEndless() ? "无尽 · " : "") + "第" + g.stage + "关";
+  const gear = '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M13 1h6l1 4 3 1.5 3.5-2 3.5 4-2.7 3.4.6 3 3.6 2-.9 5-4.3.3-2 2.6.4 4-5 2-2.5-3.4h-3L11 31l-4.5-2.4.5-4.1-2-2.7-4.1-.4L.4 16l3.6-1.8.7-2.9-2.2-3.4 3.7-3.8 3.3 2.4 2.8-1.4ZM21.8 16a5.8 5.8 0 1 0-11.6 0 5.8 5.8 0 1 0 11.6 0"/></svg>';
+  return `<div class="hubTop${g ? "" : " beforeJourney"}">` +
+    (g ? btn(svg("flag") + stage, () => intel(), "intelLink" + (stage.length > 5 ? " long" : ""),
+      locationTitle() + " · 查看敌情") +
+      btn(gold(g.gold), bag, "purse" + (g.gold >= 1000 ? " long" : ""), "查看行囊") : "") +
+    btn(innTile("journal") + "纪念册", () => paint("book"), "bookSign", "纪念册") +
+    btn(gear, menu, "innMenu", "菜单") + "</div>";
 }
-/** 生成旅店主页。参数：无。返回：HTML 字符串。 */
+
+// 集市只添加靠右的两块挂签。草帽鼬奔袭者沿用手绘画像，其他首领用当前遭遇的立绘。
+function innPendants(chief, task) {
+  const sign = (label, illustration, tile, cls, fn) => btn(
+    '<span class="pendantArt">' + illustration + '</span><span class="pendantName">' +
+    innTile(tile) + label + "</span>", fn, "innPendant " + cls, label);
+  let html = "";
+  if (chief) {
+    const portrait = g.map === 1 && chief === "S1" ? "" :
+      '<span class="noticePortrait">' + art(enemyPicture(g.map, chief), "100%") + "</span>";
+    html += sign("首领悬赏", art("poster", "100%") + "<span>悬赏</span>" + portrait,
+      "maple", "fairNotice", () => intel());
+  }
+  if (task === "shop")
+    html += sign("旅行商人", art("merchant", "100%"), "walnut", "fairShop", () => visit("shop"));
+  return html;
+}
+
+/** 普通关、首领关和集市共用一套旅店入口。 */
 function home() {
-  let lodge = g?.lodge ?? db.lodge,
-    chief = g && bossCode(g),
-    fair = chief && g.pending === "shop",
-    marks = fair
-      ? { ...PLACES[lodge], book: [44, 91], sign: [82, 35], bell: [15, 24] }
-      : PLACES[lodge],
-    bell = !!g && (nextRoll(g) || g.lucky),
-    task = g?.pending;
-  /** 文字由场景绘制，按钮保留点击区域和无障碍名称。 */
-  let sign = (part, label, fn, w, h, cls, html = "") =>
-    positioned(
-      html,
-      fn,
-      label,
-      ...marks[part],
-      w,
-      h,
-      cls,
-    ) + innOutline(part, lodge, fair);
+  const lodge = g?.lodge ?? db.lodge, chief = g && bossCode(g);
+  const ready = g && (nextRoll(g) || g.lucky);
+  const { bell, door, bench } = PLACES[lodge];
   /** 打开旅店选择。参数：无。返回：无。 */
   let place = () =>
     lodgePicker(lodge, /* 选定旅店。参数：i。返回：无。 */ (i) => {
@@ -4820,91 +4707,35 @@ function home() {
   let blank = () => {
     if (awaitingFirstRoll() || !remindSummons()) openMaps();
   };
+  const name = INNS[lodge];
+  const prepare = g?.team.length ? () => visit("camp") : g ? openBell : blank;
   return (
-    `<div class="innPainting" data-lodge="${lodge}" data-market="${fair ? 1 : 0}">` +
-    innArtwork(lodge, fair, db.night) + "</div>" +
+    `<div class="innPainting" data-lodge="${lodge}">` + innArtwork(lodge, db.night) + "</div>" +
     air(lodge || 1) +
     (g?.retired.length
-      ? '<div class="visitor">' + hero(g.retired.at(-1), "13cqw") + "</div>"
+      ? `<div class="visitor" style="left:${door[0] / 4.5}%;top:${door[1] / 8}%">` +
+        hero(g.retired.at(-1), "13cqw") + "</div>"
       : "") +
-    sign("name", INNS[lodge], place, 33, 8, "innName") +
-    sign("sign", "出发去冒险", blank, 33, 10, "roadSign") +
-    sign(
-      "book",
-      "纪念册",
-      /* 打开纪念册。参数：无。返回：无。 */
-      () => paint("book"),
-      fair ? 32 : 46,
-      fair ? 12 : 15,
-      fair ? "fairBook" : "bookSign",
-    ) +
-    sign(
-      "bell",
-      "摇铃召唤",
-      g ? openBell : blank,
-      28,
-      19,
-      "bellTarget " + (bell ? "glint" : ""),
-      bell ? "摇铃" : "",
+    innBar() +
+    btn(innTile("maple") + "<span>" + name + '</span><span class="changeInn">' +
+      svg("exchange") + "更换旅店</span>", place, "innName", name + "，更换旅店") +
+    positioned(
+      '<svg class="ringLines" viewBox="0 0 164 40" aria-hidden="true"><path d="M23 4q4 15 19 20M19 16q5 13 18 16M134 4q-4 15-19 20M138 16q-5 13-18 16"/></svg>' +
+      innTile("ribbon") + "<span>摇铃召唤</span>", g ? openBell : blank,
+      "摇铃召唤", bell[0] / 4.5, (bell[1] - 24) / 8, 36.45, 21.625, "bellTarget" + (ready ? " glint" : ""),
     ) +
     positioned(
-      g?.team.length ? '<b class="benchTag">伙伴整备</b>' : "",
-      g ? /* 检查队伍后跳转。参数：无。返回：无。 */ () => (g.team.length ? visit("camp") : openBell()) : blank,
-      "伙伴整备",
-      49,
-      fair ? 76 : 55,
-      74,
-      fair ? 16 : 22,
-      "benchSpot",
+      g?.team.length ? '<span class="benchTag">' + innTile("walnut") + innTile("shield") + "伙伴整备</span>" : "",
+      prepare, "伙伴整备", bench[0] / 4.5, (bench[1] - 32) / 8, 64, 16, "benchSpot",
     ) +
-    innOutline("bench", lodge, fair) +
-    benchButtons(lodge, fair) +
-    `<div class="hubTop ${!lodge && !fair ? "windTop" : ""}">${arc(svg("back"),
-      /* 返回封面。参数：无。返回：无。 */
-      () => paint("cover"), "返回标题")}${g ? btn((finalEndless() ? "无尽 · " : "") + "第" + g.stage + "关",
-        /* 查看情报。参数：无。返回：无。 */
-        () => intel(), "crumb intelLink", locationTitle() + " · 查看敌情") + btn(gold(g.gold), bag, "crumb purse", "查看行囊") : ""}${arc(lodge || fair ? svg("menu") : "", menu, "菜单")}</div>` +
-    (!lodge && !fair
-      ? sceneOutline("M415 17L418 10L422 11L427 6H432L434 10L440 10L443 17L440 21L441 26L436 29L432 28L430 33L423 31L422 27L417 27L418 22Z")
-      : "") +
-    (chief
-      ? positioned(
-          fair
-            ? g.map === 1 && chief === "S1"
-              ? ""
-              : '<span class="noticePortrait">' +
-                art(enemyPicture(g.map, chief), "100%") +
-                "</span>"
-            : art("poster", "100%") + "<strong>悬赏</strong>",
-          /* 查看情报。参数：无。返回：无。 */
-          () => intel(),
-          "首领悬赏",
-          ...(fair
-            ? [79, 54, 34, 25, "fairNotice"]
-            : [83, 45, 27, 15, "stall posterSign"]),
-        ) + (fair ? innOutline("notice", lodge, fair) : "")
-      : "") +
-    (task === "shop"
-      ? positioned(
-          fair ? "" : art("merchant", "100%") + "<span>旅行商人</span>",
-          /* 前往商店。参数：无。返回：无。 */
-          () => visit("shop"),
-          "旅行商人",
-          ...(fair ? [26, 54, 50, 25, "fairShop"] : [17, 44, 34, 16, "stall"]),
-        ) + (fair ? innOutline("shop", lodge, fair) : "")
-      : "") +
-    (task === "event"
-      ? positioned(
-          "<i>!</i><span>奇遇</span>",
-          /* 进入奇遇。参数：无。返回：无。 */
-          () => visit("event"),
-          "旅途奇遇",
-          marks.door[0],
-          marks.door[1],
-          31,
-          15,
-          "eventDoor",
-        )
+    benchButtons(lodge) +
+    btn(innTile("green") + innTile("compass") + "出发去冒险" +
+      '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="m6 6 10 10L6 26M18 6l10 10-10 10"/></svg>',
+      blank, "roadSign", "出发去冒险") +
+    innPendants(chief, g?.pending) +
+    (g?.pending === "event"
+      ? positioned("<i>!</i><span>奇遇</span>", () => visit("event"), "旅途奇遇",
+        (door[0] + 8) / 4.5, door[1] / 8, 17.5, 14, "eventDoor")
       : "")
   );
 }
@@ -4958,7 +4789,7 @@ function mapTitle() {
   const art = db.night ? "windInnNight" : "windInn";
   return `<h2><svg class="departureSign" viewBox="289 244 159 82" preserveAspectRatio="none" role="img">
     <title>出发去冒险</title>
-    <clipPath id="departureEdge"><path d="${innSigns.sign}"/></clipPath>
+    <clipPath id="departureEdge"><path d="${mapSignEdge}"/></clipPath>
     <image href="art/story/${art}.webp" width="450" height="800" preserveAspectRatio="none"
       clip-path="url(#departureEdge)" transform="translate(0 -23) skewY(3.55)"/>
   </svg></h2>`;
@@ -5055,7 +4886,7 @@ function endJourneyButton() {
 function howTo() {
   modal(
     "旅人手札",
-    "<p>点路牌选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。每十关战胜大首领，可从三件稀有或以上道具中免费选一件。行囊满 8 件时可选择替换或放弃赠礼。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按技能或随机天赋即可跨排拖动。只有保留区会高亮，金框表示可升级，绿色加号表示可放入。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>普通关、小首领和大首领胜利分别获得 2、5、9 金币。伙伴回店可额外获得金币，合成不返还金币。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
+    "<p>点「出发去冒险」选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。每十关战胜大首领，可从三件稀有或以上道具中免费选一件。行囊满 8 件时可选择替换或放弃赠礼。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点「伙伴整备」或座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按技能或随机天赋即可跨排拖动。只有保留区会高亮，金框表示可升级，绿色加号表示可放入。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>普通关、小首领和大首领胜利分别获得 2、5、9 金币。伙伴回店可额外获得金币，合成不返还金币。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
       `<p>每局可看广告重新整备 ${retryLimit} 次。放弃重试，或用完机会后再次战败，队伍全部重置，赠送一次三人开局召唤，从已解锁的最后一张地图第 1 关重新出发。撤退也算战败。</p>` +
       "<p>打赢第 30 关首领后，可以带原队伍继续无尽，等结束旅程时再解锁下一张地图。</p>" +
       "<p>最后一张地图通关后自动进入无尽模式。战败或撤退后可在原关卡反复挑战。想从头开始，在「菜单 → 更多」中选择「手动重置旅程」。</p>" +
@@ -5270,21 +5101,14 @@ function bounty(code, back) {
 
 
 // ui/settings.js
-// 旅店大图和设置页缩略图共用同一套画面，昼夜偏好不参与旅店解锁与抽取。
-const innArtKey = (lodge, night) => lodge ? "inn" + lodge : night ? "story/windInnNight" : "story/windInn";
-function innArtwork(lodge, fair, night, preview = false) {
-  const inn = innArtKey(lodge, night);
-  // 风铃旅店有独立的夜景原画。其他旅店保留各自的建筑、伙伴和招牌。
-  const moon = lodge === 9 ? "" : '<i class="crescent"></i>';
-  const front = backArt(inn) + (night && lodge ? '<div class="moonlight"></div>' + moon : "");
-  const roof = fair && (lodge || night)
-    ? '<div class="fairRoof">' + front + "</div>"
+// 集市与平日共用全幅场景。风铃旅店使用独立夜景，夜读室的原画已有月亮。
+const innArtKey = (lodge, night) => "inn" + lodge + (!lodge && night ? "Night" : "");
+function innArtwork(lodge, night) {
+  const shade = night && lodge
+    ? '<div class="moonlight"></div>' + (lodge === 9 ? "" : '<i class="crescent"></i>')
     : "";
-  const fairLight = night ? '<div class="moonlight nightFair"></div>' : "";
-  const scene = fair ? backArt("story/fair") + fairLight + roof : front;
-  // 风铃旅店已有手绘文字，集市也自带小书封。缩略图只展示屋顶。
-  const lettering = lodge && !preview ? innLettering(lodge, fair, night) : "";
-  return `<div class="innScene${night ? " atNight" : ""}">${scene}${lettering}</div>`;
+  return '<div class="innScene' + (night ? ' atNight' : '') + '">' +
+    backArt(innArtKey(lodge, night)) + shade + '</div>';
 }
 
 /** 两页共用绘本底图、声音总开关和底部的收起按钮。 */
@@ -5326,7 +5150,6 @@ function settingSwitch(key, title) {
 function menu() {
   actions.length = keep;
   const lodge = g?.lodge ?? db.lodge;
-  const fair = g && bossCode(g) && g.pending === "shop";
   const volume = (music, title) => {
     const level = audioLevel(music);
     return `<label class="settingRow ${music ? "musicRow" : "effectsRow"}">
@@ -5337,7 +5160,7 @@ function menu() {
       </span></label>`;
   };
   const card = (night, title) => btn(
-    `<span class="innPreview">${innArtwork(lodge, fair, night, true)}</span>
+    `<span class="innPreview">${innArtwork(lodge, night)}</span>
      <span class="timeCaption">${title}</span><i aria-hidden="true">${svg("check")}</i>`,
     () => {
       if (!!db.night === night) return;
@@ -5345,7 +5168,7 @@ function menu() {
       for (const id of ["day", "night"])
         layer.querySelector("." + id + "Card").setAttribute("aria-pressed", String((id === "night") === night));
       if (mode === "home") {
-        view.querySelector(".innPainting").innerHTML = innArtwork(lodge, fair, night);
+        view.querySelector(".innPainting").innerHTML = innArtwork(lodge, night);
         mountInn();
         Transition.shift(view.querySelector(".innPainting"), night ? 1 : -1);
         Mixer.music(musicFor(mode));
@@ -13590,10 +13413,8 @@ function openingAssets(data, lite = false) {
   const map = run?.map || 1;
   const required = ["title", innArtKey(lodge, data.night)];
   const common = ["leaves", "map" + map];
-  if (lodge) common.push(innArtKey(0, data.night)); // 路牌和书封取自风铃旅店
   if (run) {
     const chief = bossCode(run);
-    if (chief && run.pending === "shop") required.push("story/fair");
     if (chief) common.push("poster", enemyPicture(map, chief));
     if (run.pending === "shop") common.push("merchant");
     if (run.retired.length) common.push(portrait(run.retired.at(-1)));
@@ -13615,6 +13436,7 @@ function openingAssets(data, lite = false) {
     for (let i = 1; i < WORLDS.length; i++) common.push("view" + i, enemyPicture(i, "B3"));
   }
   const essential = new Set(required.map(artUrl));
+  essential.add("assets/inn-ui.webp");
   const files = new Set([
     ...essential, "assets/brush.webp", "assets/icons.webp",
     ...common.map(artUrl),

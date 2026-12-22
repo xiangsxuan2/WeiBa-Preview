@@ -17,8 +17,8 @@
 }
 .innButterfly {
   position: absolute;
-  left: 18%;
-  top: 36%;
+  left: 35%;
+  top: 29%;
   width: 5.4%;
   aspect-ratio: 1.36;
   perspective: 6cqw;
@@ -60,7 +60,7 @@
 .innJoint.tilt { --motion: innListen; --period: 5.7s; }
 .innJoint.doze { --motion: innDoze; --period: 6.3s; }
 .innJoint.kick { --motion: innKick; --period: 2.6s; }
-.innJoint.wave, .innJoint.merchantWave { --motion: innWave; --period: 5.4s; }
+.innJoint.wave { --motion: innWave; --period: 5.4s; }
 .innJoint.toast { --motion: innToast; --period: 6.7s; }
 .innJoint.read { --motion: innRead; --period: 5.1s; }
 .innJoint.tail { --motion: innWag; --period: 3.2s; }
@@ -117,12 +117,12 @@
 
 .innJoint.clapper { --motion: innRing; --period: 6s; }
 .home:has(.bellTarget.glint, .bellTarget:hover) .clapper { --period: 2.8s; }
-.innJoint.quill, .innJoint.vine { --motion: innBreeze; --period: 5.6s; }
+.innJoint.vine { --motion: innBreeze; --period: 5.6s; }
 .innJoint.lantern { --motion: innBreeze; --period: 4.3s; }
 .innJoint.lantern + .lantern { --phase: -1.4s; }
 .innJoint.pennant { --motion: innFlutter; --period: 2.2s; }
 .innJoint.mill {
-  clip-path: polygon(20% 0, 100% 0, 100% 100%, 50% 100%, 50% 81%, 26% 64%, 28% 61%, 28% 35%, 20% 26%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 53% 100%, 51% 85%, 29% 59%, 29% 50%, 0 30%);
 }
 .innJoint.mill canvas { animation: innMill 26s linear infinite; }
 .innJoint.soar { --motion: innSoar; --period: 4.2s; }
@@ -225,29 +225,10 @@
 @media (hover: hover) {
   .benchFriend:hover::before { opacity: 1; }
 }
-.benchTag {
-  position: absolute;
-  top: 99%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(1deg);
-  padding: .72cqw 2.8cqw 1cqw;
-  font-size: 3.85cqw;
-  white-space: nowrap;
-  letter-spacing: .16cqw;
-  color: #fff2ba;
-  text-shadow: 0 .32cqw #5e2c10;
-  border: .47cqw solid #542809;
-  border-radius: 1.5cqw;
-  background:
-    radial-gradient(circle at 6% 50%, #ffd675 .3cqw, #603009 .51cqw, transparent .61cqw),
-    radial-gradient(circle at 94% 50%, #ffd675 .3cqw, #603009 .51cqw, transparent .61cqw),
-    linear-gradient(#b86a25, #884111);
-  box-shadow: inset 0 0 0 .33cqw #ffc564, 0 .55cqw .65cqw #49200380;
-}
 .innTalk { z-index: 4; }
 .innTalk span {
   position: absolute;
-  bottom: 57.2%;
+  bottom: 49%;
   translate: -50% 0;
   padding: 1.3cqw 2.3cqw;
   background: #fff9dc;
@@ -275,11 +256,9 @@
 }
 .innTalk span + span {
   animation-delay: .64s;
-  bottom: 58.8%;
+  bottom: 50.5%;
   color: #225948;
 }
-.innPainting[data-market="1"] ~ .innTalk span { bottom: 32%; font-size: 3.5cqw; }
-.innPainting[data-market="1"] ~ .innTalk span + span { bottom: 35.6%; }
 @keyframes innTalk {
   0% { opacity: 0; transform: scale(.45); }
   9% { opacity: 1; transform: scale(1.08); }
@@ -289,4 +268,241 @@
 #game.still .innMotion, #game.still .innTalk { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .innMotion, .innTalk { display: none; }
+}
+
+/* 450 × 800 的公共界面。挂签只占用右侧空地，平日和集市共用全部操作位置。 */
+.home {
+  --inn-top: max(1.75%, env(safe-area-inset-top));
+  /* 刘海占用上方留白后，缩短两张挂签，保留铃铛和伙伴的原画坐标。 */
+  --sign-shift: max(0%, calc(env(safe-area-inset-top) - 2.6%));
+  --inn-gold: #fff9d7;
+  --inn-ink: 0 .44cqw #492108, 0 -.22cqw .22cqw #562104, .22cqw .22cqw .67cqw #4f2206;
+}
+.home button {
+  white-space: nowrap;
+  line-height: 1;
+  isolation: isolate;
+}
+.innTile {
+  display: block;
+  background: url(assets/inn-ui.webp) no-repeat;
+  flex: none;
+  pointer-events: none;
+  filter: drop-shadow(0 .22cqw #fff8cd) drop-shadow(0 .89cqw .67cqw #4920069e);
+}
+.innTile:is(.walnut, .maple, .green, .ribbon) {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  filter: drop-shadow(0 .65cqw #73320bc9) drop-shadow(0 .89cqw .67cqw #401d0770);
+}
+.hubTop, .hubTop .innMenu {
+  border: .22cqw solid #8e531f;
+  border-radius: 7cqw;
+  box-shadow: 0 .33cqw #884617, 0 .67cqw 1.1cqw #61270a62,
+    inset 0 0 0 .44cqw #ffe6a4, inset 0 0 0 .67cqw #bf843e;
+}
+.hubTop {
+  position: absolute;
+  top: var(--inn-top);
+  left: 3.11%;
+  right: 3.11%;
+  height: 5.75%;
+  background: linear-gradient(#774026, #48250e);
+  display: grid;
+  grid-template-columns: 124fr 105fr 132fr 56fr;
+  grid-template-rows: 100%;
+  align-items: center;
+  z-index: 3;
+}
+.hubTop.beforeJourney {
+  left: auto;
+  width: 43%;
+  grid-template-columns: 132fr 56fr;
+}
+.hubTop > button {
+  position: relative;
+  height: 120%;
+  font: 5cqw/1 var(--body-font);
+  gap: 1.45cqw;
+  color: #fff2ca;
+  text-shadow: 0 .22cqw .44cqw #311304;
+  border-radius: 5cqw;
+}
+.hubTop > button:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  height: 42%;
+  border-right: .22cqw solid #ebc78085;
+}
+.hubTop .intelLink .svg { fill: #ffe080; color: #ffe080; width: 1em; }
+.hubTop .intelLink.long { font-size: 3.18cqw; gap: .3cqw; }
+.hubTop .purse { font-size: 5.5cqw; gap: 2.2cqw; }
+.hubTop .purse.long { font-size: 4.1cqw; gap: 1cqw; }
+.hubTop .bookSign { font-size: 4.67cqw; }
+.hubTop .journal { width: 6.67cqw; height: 7.56cqw; rotate: -6deg; }
+.hubTop .innMenu {
+  justify-self: center;
+  width: 11.33cqw;
+  height: auto;
+  aspect-ratio: 1;
+  background: radial-gradient(ellipse at 50% 30%, #fffbec, #fff0c9 78%, #e9b56a);
+  color: #135a51;
+}
+.innMenu svg { width: 6.22cqw; }
+
+.home .innName {
+  position: absolute;
+  top: calc(9.375% + var(--sign-shift));
+  left: 16.22%;
+  width: 67.56%;
+  height: 7.375%;
+  font: 6.22cqw/1 var(--brush-font);
+  color: #58300f;
+  text-shadow: 0 .22cqw #fff7cc;
+  border-radius: 7cqw;
+}
+.innName span {
+  position: absolute;
+  left: 11%;
+  width: 41%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.innName .changeInn {
+  left: 53%;
+  width: 35.5%;
+  height: 54%;
+  font: 4cqw/1 var(--body-font);
+  color: #fffae2;
+  background: linear-gradient(#167568, #065349);
+  border: .22cqw solid #633514;
+  border-radius: 5cqw;
+  box-shadow: inset 0 0 0 .36cqw #ffe09a, 0 .44cqw #602b0a, 0 .89cqw 1.11cqw #5c280759;
+  text-shadow: 0 .22cqw #122d23;
+}
+.changeInn .svg { color: #ffe199; width: .95em; }
+
+.bellTarget, .benchTag, .home .roadSign, .pendantName {
+  font-family: var(--brush-font);
+  color: var(--inn-gold);
+  text-shadow: var(--inn-ink);
+}
+.ringLines {
+  position: absolute;
+  left: 0;
+  top: 44.5%;
+  width: 100%;
+  height: 23%;
+  fill: none;
+  stroke: #ffffdc;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 1cqw #ffce53);
+}
+.bellTarget .ribbon { inset: 63.6% .6% 2.9% 1.2%; }
+.bellTarget span { position: absolute; top: 67.5%; font-size: 5.75cqw; }
+.glint .ribbon { animation: bellReady 2.6s ease-in-out infinite; }
+@keyframes bellReady {
+  40% { filter: brightness(1.21) drop-shadow(0 0 1.5cqw #fff897); }
+}
+.benchTag {
+  position: absolute;
+  left: 50%;
+  top: 75%;
+  translate: -50% -50%;
+  width: 55%;
+  height: 45%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+  padding-left: 6.7cqw;
+  font-size: 4.9cqw;
+}
+.benchTag .walnut { inset: 13.8% 0 12% 3.8%; }
+.benchTag .shield { position: absolute; left: 0; width: 31%; height: 92%; }
+.home .roadSign {
+  position: absolute;
+  left: 8%;
+  bottom: max(4.125%, env(safe-area-inset-bottom));
+  width: 84%;
+  height: 14%;
+  padding: 1.5% 0 0 5%;
+  border-radius: 12cqw;
+  font-size: 8.67cqw;
+}
+.roadSign .green { inset: 17.9% 0 5.4% 2.38%; }
+.roadSign .compass { position: absolute; inset: 0 auto 0 0; width: 25.93%; }
+.roadSign svg {
+  position: absolute;
+  top: 37.5%;
+  right: 6.9%;
+  width: 8.47%;
+  fill: none;
+  stroke: #ffdd81;
+  stroke-width: 4.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 .65cqw #5b280d);
+}
+
+.innPendant {
+  position: absolute;
+  left: 71.33%;
+  width: 27.56%;
+  height: calc(15% - var(--sign-shift) / 2);
+  border-radius: 20%;
+}
+.fairNotice { top: calc(18% + var(--sign-shift)); }
+.fairShop { top: calc(34% + var(--sign-shift) / 2); }
+.pendantArt {
+  position: absolute;
+  top: -1.67%;
+  aspect-ratio: 1;
+  height: 80%;
+  width: auto;
+  color: #8d2711;
+  font: min(3.55cqw, 2cqh)/1 var(--brush-font);
+  text-shadow: 0 .22cqw #fffbea;
+}
+.pendantArt::before {
+  content: "";
+  position: absolute;
+  inset: 7%;
+  z-index: -1;
+  background: radial-gradient(ellipse at 50% 25%, #fffbcb, #fbd382 60%, #cca15c);
+  border: .44cqw solid #9a5d23;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 .44cqw #fff5af, inset 0 0 0 .89cqw #b17c2e, 0 .67cqw .67cqw #5734117a;
+}
+.pendantArt > img {
+  width: 100%;
+  filter: drop-shadow(0 .22cqw #fff7bb) drop-shadow(0 .89cqw .67cqw #44210588);
+}
+.pendantArt > span:first-of-type { position: absolute; inset: 19% 0 auto; }
+.noticePortrait {
+  position: absolute;
+  inset: 33.5% 24% 26%;
+  background: radial-gradient(#fff7cd, #ffdfa5);
+  clip-path: polygon(2% 0, 98% 0, 100% 74%, 82% 78%, 76% 100%, 7% 100%, 3% 91%);
+}
+.noticePortrait img { width: 90%; max-height: 96%; }
+.pendantName {
+  position: absolute;
+  top: 65.83%;
+  width: 100%;
+  height: 31.67%;
+  font-size: 4.45cqw;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+.fairNotice .pendantName { color: #8d2711; text-shadow: 0 .22cqw #fffbea; }
+@media (hover: hover) {
+  .home :is(.hubTop button, .innName, .roadSign, .innPendant, .bellTarget, .benchSpot):hover {
+    filter: brightness(1.1);
+  }
 }

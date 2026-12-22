@@ -52,16 +52,14 @@
   animation: doorBounce 1.45s ease-in-out infinite;
 }
 .eventDoor span {
-  padding: 0.2em 0.72em;
+  padding: .2em .45em;
   border-radius: 40% 28% 24% 36%/45%;
   background: #086348;
   border: 0.56cqw solid #ffdb63;
   color: #fffbe4;
-  font-size: 5.6cqw;
+  font-size: 4.85cqw;
   white-space: nowrap;
   box-shadow: 0 0.3cqw 0.45cqw #60310e9c;
-}
-.eventDoor span {
   rotate: -4deg;
 }
 @keyframes doorBounce {
@@ -1254,78 +1252,6 @@
   animation: none;
   object-fit: fill;
 }
-.hubTop {
-  justify-content: flex-start;
-  gap: 2.2cqw;
-  pointer-events: none;
-  top: 1%;
-  left: 2%;
-  right: 2%;
-}
-.hubTop > button {
-  pointer-events: auto;
-}
-.hubTop .arc:last-child {
-  margin-left: auto;
-}
-.hubTop.windTop .arc:last-child {
-  position: absolute;
-  right: -2cqw;
-  top: -1.35cqw;
-  width: 10.5cqw;
-  height: 11.5cqw;
-}
-.hubTop.windTop .arc:last-child:before {
-  display: none;
-}
-.hubTop .crumb {
-  font-size: 4.35cqw;
-  min-height: 9.6cqw;
-}
-.hubTop .purse {
-  gap: 1cqw;
-}
-.hubTop .intelLink,
-.hubTop .purse {
-  padding-inline: 1.9cqw;
-  font-size: 4.1cqw;
-}
-.hubTop .intelLink {
-  max-width: 40cqw;
-  overflow: hidden;
-}
-.home .innName,
-.home .roadSign,
-.home .bookSign {
-  margin: 0;
-  rotate: none;
-  padding: 0;
-  line-height: 1;
-  white-space: nowrap;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-.innLettering {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.innLettering .archName {
-  font: 26.8px var(--brush-font);
-  fill: #672e0e;
-  stroke: #672e0e;
-  stroke-width: 1.05;
-  stroke-linejoin: round;
-}
-#game .home .roadSign {
-  transform: translate(-53%, -45%) rotate(-5deg);
-}
-.home .bookSign {
-  transform: translate(-50%, -50%) rotate(4deg) skew(-16deg) scaleX(1.18);
-}
 .sheet:not(.folio) header .arc {
   order: -1;
 }
@@ -1471,52 +1397,6 @@
   border: 0.5cqw solid #e0a849;
   border-radius: 50%;
   box-shadow: 0 0.5cqw 0.75cqw #8d530f66;
-}
-/* The fair is taller below the sign. The book and bench move with the art. */
-.fairRoof {
-  position: absolute;
-  inset: 0;
-  mask-image: linear-gradient(#000 38.9%, transparent 41.6%);
-  -webkit-mask-image: linear-gradient(#000 38.9%, transparent 41.6%);
-}
-.noticePortrait {
-  position: absolute;
-  left: 11.5%;
-  top: 31%;
-  width: 70%;
-  height: 45%;
-}
-/* 用悬赏卷轴的空白纸纹盖住 fair.webp 中原有的首领画像，避开标题和两枚铆钉。 */
-.noticePortrait::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: #ffeabd url(art/story/bounty.webp) center / 330% auto;
-  background-blend-mode: multiply;
-  clip-path: polygon(
-    6% 0, 100% 1%, 98% 90%, 91% 89%, 85% 93%,
-    84% 100%, 16% 99%, 11% 91%, 0 90%
-  );
-  mask-image:
-    linear-gradient(to right, transparent, #000 3% 97%, transparent),
-    linear-gradient(transparent, #000 3% 96%, transparent);
-  mask-composite: intersect;
-}
-/* 将夜间集市的照明中心和半径换算到悬赏纸纹的局部坐标。 */
-.home:has(.atNight) .noticePortrait::before {
-  background-image:
-    radial-gradient(ellipse 118% 187% at 55% 16%, #ffe6a8, #555389),
-    url(art/story/bounty.webp);
-  background-size: 100% 100%, 330% auto;
-}
-.noticePortrait img {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 90%;
-  max-height: 91%;
-  transform: rotate(2deg);
-  transition: filter 0.18s;
 }
 .wantedArt,
 .wantedName,
@@ -2540,16 +2420,9 @@ button:enabled:active + .sceneOutline {
   animation: breatheLand 16s ease-in-out infinite alternate;
 }
 @media (hover: hover) {
-  .windTop:has(.arc:last-child:hover) + .sceneOutline,
   button:enabled:hover + .sceneOutline {
     opacity: 1;
   }
-  .fairNotice:hover .noticePortrait img {
-    filter: brightness(1.12);
-  }
-}
-.fairNotice:active .noticePortrait img {
-  filter: brightness(0.9);
 }
 
 .fuseBoard,
