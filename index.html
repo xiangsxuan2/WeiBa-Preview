@@ -236,6 +236,22 @@
       </div>
     </div>
     <div id="valley"></div>
+    <!-- 转职被动图标带深青底。按各通道与底色的差异估算底色占比，扣除底色及透明边缘的混色。 -->
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <defs>
+        <filter id="passiveInk" color-interpolation-filters="sRGB">
+          <feColorMatrix values="2.7 0 0 0 -0.18
+                                 0 4 0 0 -0.96
+                                 0 0 4 0 -1.08
+                                 0 5 5 0 -0.62" />
+          <feColorMatrix result="matte" values="0 0 0 0 0
+                                               0 0 0 0 0.18
+                                               0 0 0 0 0.205
+                                              -1 -1 -1 1 0" />
+          <feComposite in="SourceGraphic" in2="matte" operator="arithmetic" k2="1" k3="-1" />
+        </filter>
+      </defs>
+    </svg>
     <main id="game" aria-label="尾巴冒险团" inert>
       <div id="view"></div>
       <canvas
@@ -272,7 +288,7 @@
         const files = [
           "style.css", "stage.css", "review.css", "journey.css", "storybook.css",
           "greetings.css", "settings.css", "inn.css", "cover.css", "story.css", "camp.css",
-          "atlas.js", "data.js?v=1daf58013c2b", "rules.js?v=3e83fa138580", "battle.js?v=fb495e693389", "app.js?v=599a4df381ef",
+          "atlas.js", "data.js?v=1daf58013c2b", "rules.js?v=3e83fa138580", "battle.js?v=fb495e693389", "app.js?v=b776e58ab9d3",
         ];
         let loaded = 0;
         window.gameBoot = {};

@@ -358,6 +358,7 @@
   font-size: 3.1cqw;
   color: #663814;
   line-height: 1.05;
+  word-spacing: -.15em;
   white-space: nowrap;
 }
 .skillGrid.few .skillIcon {
@@ -368,11 +369,10 @@
 .skillGrid .skillIcon:only-child {
   width: 100%;
 }
-.skillIcon .sprite {
+.skillGrid .spellArt {
   max-height: 68%;
-  filter: drop-shadow(.2cqw .6cqw .35cqw #90551153);
 }
-.few .skillIcon .sprite {
+.skillGrid.few .spellArt {
   max-height: 56%;
 }
 .skillIcon em {
@@ -472,7 +472,6 @@
 }
 .skillPortrait img {
   position: relative;
-  box-shadow: none;
 }
 .skillFacts {
   top: calc(var(--landscape) * .41);
@@ -1608,14 +1607,16 @@
   position: relative;
   align-items: center;
   justify-content: center;
-  background: #fffbef;
   width: min(9cqw, 5.45cqh);
   height: min(9cqw, 5.45cqh);
   border-radius: 1.7cqw;
-  box-shadow: 0 0.3cqw 0.45cqw #60360242;
   touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+.fusSlot:has(> .rarityFrame) {
+  background: #fffbef;
+  box-shadow: 0 0.3cqw 0.45cqw #60360242;
 }
 .fusSlot > * {
   pointer-events: none;
@@ -1683,9 +1684,9 @@
   bottom: 32%;
   opacity: 0.48;
 }
-/* 拿起时保留「新」「升」角标，边框只指示本次拖动。 */
-.fusReview .selectedSkill,
-.fuseBoard:not(:has(.held)) .selectedSkill {
+/* 技能变更用「新」「升」角标，拖动时才高亮技能槽。 */
+.fusReview .selectedSkill:has(> .rarityFrame),
+.fuseBoard:not(:has(.held)) .selectedSkill:has(> .rarityFrame) {
   outline: 0.48cqw solid #388649;
 }
 .fusSlot.held {
@@ -2162,23 +2163,14 @@
 }
 .spellArt {
   aspect-ratio: 1;
-  border-radius: 18%;
-  box-shadow:
-    0 0 0 0.32cqw #b27733,
-    0 0.36cqw 0.5cqw #35210847;
 }
 .passiveArt {
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 0.38cqw #1d957f,
-    0 0.35cqw 0.44cqw #47332857;
+  filter: url(#passiveInk);
 }
-.spellArt.jobRank2 {
-  outline: 0.65cqw double #16a5b0;
-}
-.spellArt.jobRank3 {
-  outline: 0.78cqw double #efaf24;
-  filter: drop-shadow(0 0 0.7cqw #ffdb59);
+/* 两张素材最右侧约 9px 混入了相邻图案。 */
+.passiveArt[src$="/H3p.webp"],
+.passiveArt[src$="/M3p.webp"] {
+  clip-path: inset(0 7% 0 0);
 }
 #game .prism {
   color: transparent;

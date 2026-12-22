@@ -3034,12 +3034,11 @@ function place(p, on, x, y) {
 
 /** 根据职业和技能选择图标。参数：id（技能编号）、h（高度）。返回：HTML 字符串。 */
 function skillArt(id, h) {
-  if (!SK[id]?.texts) return art("jobs/" + id, h);
   return art(
-    "skills/" + id,
+    (SK[id].texts ? "skills/" : "jobs/") + id,
     h,
     SK[id].name,
-    "spellArt " + (id.endsWith("p") ? "passiveArt" : "activeArt"),
+    id.endsWith("p") ? "spellArt passiveArt" : "spellArt",
   );
 }
 /** 生成职业或技能徽章。参数：id（编号）、h（高度）。返回：HTML 字符串。 */
@@ -6818,7 +6817,7 @@ function partnerPage(s, back) {
                     skillArt(k, "12cqw"),
                     /* 打开技能详情。参数：无。返回：无。 */
                     () => skillDetail(k, 1, /* 返回物种档案。参数：无。返回：无。 */ () => partnerPage(s, back)),
-                    "mini",
+                    "skillIcon",
                     SK[k].name,
                   ),
                 )
