@@ -1,6 +1,39 @@
 // 启动游戏界面，处理输入、存档、页面切换和声画表现。由 tools/build.py 自动生成，请勿直接修改。
 'use strict';
 (()=>{
+const styleArtwork = {
+  "assets/wide.webp": "#valley, .sceneBanner, .promopic, .vista, .sheet.lodgeSheet, .campHead",
+  "assets/brush.webp": ".paint, .arc, .light, .regionChoice, .fuseCaps > span:not(:first-child), .settingsMore, .soundMaster, .battleChoice, #game .settingsFolio header .arc",
+  "assets/bellDice.svg": ".bellOdds i",
+  "art/score.webp": ".bossGifts",
+  "art/paper.webp": "#game .sheet.catalog, .pathDock, .postcard, .cardPaper, .sheet.stageJournal, .sheet.roadPoster, .volumeTrack, .paperSwitch, .paperSwitch, .settingCard, .lodgePaper",
+  "art/talents.webp": ".talentArt",
+  "art/meadow.webp": ".meadowStart",
+  "art/trail-head.webp": ".pathHeading",
+  "art/shield.webp": ".waypoint",
+  "art/flag.webp": ".waypoint.chief",
+  "assets/settingRays.svg": ".detailTitle, .detailTitle, .settingsDone, .settingsSubtitle",
+  "art/story/job.webp": ".palPanels section, .skillNote, .skillCard, .effectPaper, .pathCards.twin",
+  "art/story/profile.webp": ".skillCard",
+  "art/story/skill-physical.webp": ".skillCard.physical",
+  "art/story/skill-magic.webp": ".skillCard.magic",
+  "art/story/skill-support.webp": ".skillCard.support",
+  "art/story/talent-animal.webp": ".skillCard.animalTalent",
+  "art/story/talent-random.webp": ".skillCard.randomTalent",
+  "assets/skillUnderline.svg": ".skillHero",
+  "assets/skillLimit.svg": ".skillLimit",
+  "art/story/fuse.webp": ".confirmPair",
+  "assets/passiveWash.svg": ".skillRing[data-passive]",
+  "assets/talentWash.svg": ".skillRing.rarityFrame, .skillRing.animalTrait",
+  "assets/settingBell.svg": ".volumeKnob",
+  "assets/settingStick.svg": ".effectsRow .volumeKnob",
+  "art/story/settings.webp": ".moreFolio .sheetbody",
+  "art/g119.webp": ".moreFolio .sheetbody",
+  "assets/inn-ui.webp": ".innTile, .reserveTag",
+  "assets/inn-thumbs.webp": ".lodgeThumb i",
+  "assets/camp.webp": ":is(#view, #pastView).camp, .campMeadow",
+  "assets/camp-road.webp": ":is(#view, #pastView).camp"
+};
 
 // ui/base.js
 // 初始化界面状态，读写本地存档，提供弹窗、提示和图鉴记录工具。
@@ -104,7 +137,6 @@ const esc = (v) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-const cache = {};
 let replaying = false,
   trialMap = 1,
   trialStage = 1;
@@ -1404,6 +1436,27 @@ function victoryCheers(game, rand = Math.random) {
   });
 }
 
+// 离线包的音轨和故事书插图共用本地脚本入口，按索引读取单个文件。
+async function offlineData(group, key) {
+  const index = offlineMedia[group][key];
+  if (!Number.isInteger(index)) throw new Error("离线包缺少素材 " + key);
+  const script = document.createElement("script");
+  let timer;
+  try {
+    return await new Promise((resolve, reject) => {
+      const fail = () => reject(new Error("无法读取离线素材 " + key));
+      timer = setTimeout(fail, 20000);
+      script.src = group + "/" + index + ".js";
+      script.provide = resolve;
+      script.onerror = fail;
+      document.head.append(script);
+    });
+  } finally {
+    clearTimeout(timer);
+    script.remove();
+  }
+}
+
 // Decode on demand and let one context handle concurrent cues on mobile.
 const Mixer = (/* 创建音频管理器。参数：无。返回：音频接口。 */ () => {
   const nextDeparture = departurePicker();
@@ -1462,7 +1515,9 @@ const Mixer = (/* 创建音频管理器。参数：无。返回：音频接口�
     if (!samples.has(id))
       samples.set(
         id,
-        fetch("music/" + id + ".mp3")
+        (typeof offlineMedia === "undefined"
+          ? fetch("music/" + id + ".mp3", { priority: table.get(id)?.loop ? "low" : "auto" })
+          : offlineData("music", id).then(data => fetch(data)))
           .then(/* 处理异步结果。参数：r。返回：响应二进制数据的 Promise。 */ (r) => {
             if (r.ok === false) throw new Error("Missing sound " + id);
             return r.arrayBuffer();
@@ -1651,7 +1706,7 @@ const Mixer = (/* 创建音频管理器。参数：无。返回：音频接口�
     gain.setTargetAtTime(musicGain(table.get(current.id)), ac.currentTime, 0.025);
   }
   /** 在用户交互后启用音频。参数：无。返回：无。 */
-  function unlock() {
+  function unlock(event) {
     try {
       if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
       if (!bus) {
@@ -1683,7 +1738,8 @@ const Mixer = (/* 创建音频管理器。参数：无。返回：音频接口�
             "swap",
           ]);
         }
-        music();
+        // 第一次点击就出发时，避免下载即将切走的整首封面配乐。
+        if (mode !== "cover" || !event?.target?.closest?.(".titleButton")) music();
       }
     } catch {}
   }
@@ -1815,15 +1871,7 @@ function withClickSound(element, action) {
   }
 }
 // 预载、画布和页面使用同一资源地址。失败后允许下一次进入场景时重试。
-function cachedImage(url, priority = "auto") {
-  if (!cache[url]) {
-    const image = (cache[url] = new Image());
-    image.fetchPriority = priority;
-    image.onerror = () => { delete cache[url]; };
-    image.src = url;
-  }
-  return cache[url];
-}
+const cachedImage = Artwork.get;
 const artUrl = (key) => "art/" + key + ".webp";
 const picture = (key) => cachedImage(artUrl(key));
 /** 生成独立插图。参数：k（资源键）、h（高度）、alt（替代文字）、cls（样式类）。返回：HTML 字符串。 */
@@ -1920,7 +1968,7 @@ function air(n = g?.map || 1) {
     )
     .join("")}</div>`;
 }
-const leaves = picture("leaves");
+let leaves = picture("leaves");
 let returnToCamp = false;
 /** 匹配页面配乐。参数：screen（页面标识）。返回：音轨编号。 */
 function musicFor(screen) {
@@ -1932,6 +1980,7 @@ function musicFor(screen) {
 }
 /** 切换页面并更新画面和声音。参数：screen（页面标识）、celebrating（是否庆祝）。返回：无。 */
 function paint(screen, celebrating = false) {
+  cancelArtwork();
   let prev = mode;
   mode = screen || g?.phase || "home";
   if (prev === "win" && mode !== "win") Mixer.stopCheers();
@@ -1949,11 +1998,9 @@ function paint(screen, celebrating = false) {
   const finale = celebrating && mode === "win";
   const chief = finale && isBoss(g.clear);
   const to = mode === "battle" && replaying ? "vReplay" : pages[mode];
-  Transition.scene(to, finale ? (chief ? "fireworks" : "victory") : "");
   view.inert = false;
   actions = [];
   touch = null;
-  view.className = mode;
   game.classList.toggle("still", !!reduce());
   const render = {
     cover,
@@ -1975,20 +2022,27 @@ function paint(screen, celebrating = false) {
     g.battle ??= battle(g);
     b = g.battle;
   }
-  view.innerHTML = render[mode]();
+  let mounted;
+  const html = render[mode](fn => { mounted = fn; });
   keep = actions.length;
-  if (mode === "cover") mountCover();
-  if (mode === "home") mountInn();
-  if (mode === "inn") BellStage.rest();
-  if (mode === "roll") mountLineShow();
-  if (mode === "path") bindRoad();
-  if (mode === "map") bindPostcardSwipe($(".postcard"), flipPostcard);
-  Mixer.music(finale ? (chief ? "bossWin" : "victory") : musicFor(mode));
-  if (mode === "inn") Mixer.preload(["summon", "special", "latches", "pop"]);
-  if (mode === "battle") startArena();
-  if (prev !== mode) warmNextScene();
-  if (mode === "home" && !storage) note("当前浏览器无法存档，请保持本页开启");
   save();
+  presentMarkup(html, (install, waited) => {
+    Transition.scene(to, finale ? (chief ? "fireworks" : "victory") : "", waited);
+    view.className = mode;
+    install(view);
+    mounted?.();
+    if (mode === "cover") mountCover();
+    if (mode === "home") mountInn();
+    if (mode === "inn") BellStage.rest();
+    if (mode === "roll") mountLineShow();
+    if (mode === "path") bindRoad();
+    if (mode === "map") bindPostcardSwipe($(".postcard"), flipPostcard);
+    Mixer.music(finale ? (chief ? "bossWin" : "victory") : musicFor(mode));
+    if (mode === "inn") Mixer.preload(["summon", "special", "latches", "pop"]);
+    if (mode === "battle") startArena();
+    if (prev !== mode || mode === "map" || mode === "cover") warmNextScene();
+    if (mode === "home" && !storage) note("当前浏览器无法存档，请保持本页开启");
+  }, mode);
 }
 /** 导航到指定页面。参数：where（目标页）。返回：无。 */
 function visit(where) {
@@ -2153,40 +2207,44 @@ const Transition = (() => {
     }
   }
 
-  function scene(to, celebration = "", actorReveal = false) {
+  function scene(to, celebration = "", skipReveal = false) {
     const from = current;
     current = to;
     const lodge = from === to && to === "vHub" ? view.querySelector(".innPainting")?.dataset?.lodge : null;
     const movingInn = lodge != null && +lodge !== departureLodge();
     const f = movingInn ? { type: "breeze", ms: 335 } : Flow.route(from, to);
     if (f.sound) sound(f.sound);
-    if (!f.ms) return panel("");
+    if (!f.ms && !skipReveal) return panel("");
     // 玩家在柜台入场途中就摇铃时，沿用正在播放的入场转场。
-    if (from === "vBell" && to === "vIntro" && past && !layer.firstChild) return;
+    if (!skipReveal && from === "vBell" && to === "vIntro" && past && !layer.firstChild) return;
     stop();
-    if (actorReveal || reduce() || !view.firstChild || !context) {
+    if ((skipReveal && !celebration) || reduce() || !view.firstChild || !context) {
       layer.innerHTML = "";
       return;
     }
 
-    // 在第一帧前确定整段样式。跳过演出、同页重绘和减少动态均不消耗候选。
-    const variant = nextTransition(f.type, from, to, f.back);
+    // 已从加载页进入时不再闪回旧画面，胜利礼花仍从战报出现时开始播放。
     const finale = celebration ? nextTransition(celebration) : 0;
-    const center = anchor(f);
-    past = archive(game, "pastPage" + (f.back ? " returning" : ""));
-    const page = archive(past, view.className);
-    page.id = "pastView";
-    transfer(view, page);
-    transfer(layer, past);
-    const mask = f.back ? past : view;
-    if (!f.back) view.style.opacity = "0";
+    let page, mask, variant, center;
+    if (skipReveal) layer.innerHTML = "";
+    else {
+      variant = nextTransition(f.type, from, to, f.back);
+      center = anchor(f);
+      past = archive(game, "pastPage" + (f.back ? " returning" : ""));
+      page = archive(past, view.className);
+      page.id = "pastView";
+      transfer(view, page);
+      transfer(layer, past);
+      mask = f.back ? past : view;
+      if (!f.back) view.style.opacity = "0";
+    }
     const duration = celebration === "fireworks" ? 3080 : celebration ? 1660 : f.ms;
     let start;
     function frame(now) {
       if (reduce() || document.hidden) return stopScene();
       if (start == null) {
         start = now;
-        if (["compass", "chime", "doors", "breeze", "meadow"].includes(f.type)) {
+        if (!skipReveal && ["compass", "chime", "doors", "breeze", "meadow"].includes(f.type)) {
           const zoom = f.type === "compass" ? 1.12 : 1.045;
           play(f.back ? view : page, {
             scale: f.back ? [zoom, 1] : [1, zoom],
@@ -2200,7 +2258,7 @@ const Transition = (() => {
       // 木轴、金扣等从画面中间出现的边饰短暂淡入淡出。胜利礼花沿用自己的时长。
       canvas.style.opacity = elapsed < duration
         ? String(Math.min(1, elapsed / 48, (duration - elapsed) / 56)) : "";
-      if (elapsed < f.ms) {
+      if (!skipReveal && elapsed < f.ms) {
         const t = elapsed / f.ms;
         TailFX.reveal(context, mask.style, f.type, f.back ? 1 - t : t, center, leaves, variant);
       } else if (past) finishPage();
@@ -2260,21 +2318,25 @@ const Transition = (() => {
   }
 
   // 弹层之间按导航方向切换。合上最后一层时反向播放它的入场动作。
-  function panel(html, cue = "") {
+  function panel(html, cue = "", extras = []) {
     if (!html && !layer.innerHTML) return;
+    const back = returning || cue === "unleaf";
+    if (!html) return swapPanel(host => { host.innerHTML = ""; }, back);
+    presentMarkup(html, (install, waited) => swapPanel(install, back, waited), "", extras);
+  }
+  function swapPanel(install, back, waited = false) {
     stopPanel();
     const old = layer.firstElementChild;
     const sheet = old?.firstElementChild;
-    if (old && !reduce() && old.animate) {
+    if (old && !waited && !reduce() && old.animate) {
       oldPanel = archive(game, "pastPanel");
       transfer(layer, oldPanel);
     }
-    layer.innerHTML = html;
+    install(layer);
     const veil = layer.firstElementChild;
     if (reduce() || (!veil && !oldPanel)) return;
     const next = veil?.firstElementChild;
     const book = ".catalog,.storyReader";
-    const back = returning || cue === "unleaf";
     const sign = back ? -1 : 1;
     const same = next && sheet && next.className === sheet.className &&
       next.getAttribute("aria-label") === sheet.getAttribute("aria-label");
@@ -2324,6 +2386,7 @@ const Transition = (() => {
 
 function syncMotion() {
   game.classList.toggle("still", !!reduce());
+  if (loading) return;
   if (reduce()) Transition.stop();
   else if (mode === "home") mountInn();
   if (mode === "roll" && !anim) mountLineShow();
@@ -2708,7 +2771,7 @@ function campBench(wait, summon) {
     return btn(svg("chevron"), next < 0 || next > last ? null : () => {
       campPage = next;
       paint();
-      Transition.shift(view.querySelector("#blanket"), step);
+      afterArtwork(() => Transition.shift(view.querySelector("#blanket"), step));
     }, step < 0 ? "benchPrev" : "benchNext", step < 0 ? "上一页备战伙伴" : "下一页备战伙伴");
   };
   const paging = last ? `<div class="benchPages">${arrow(-1)}<small>${campPage + 1}/${last + 1} 页</small>${arrow(1)}</div>` : "";
@@ -3681,11 +3744,11 @@ function fusion(a, c, back = close) {
       "folio fusFolio",
       "tab",
     );
-    bindFusionDrag(
+    afterArtwork(() => bindFusionDrag(
       rows.flatMap(/* 展开条目。参数：r。返回：两侧槽位。 */ (r) => [...r.left, ...r.right]),
       previewDrop,
       choose,
-    );
+    ));
   }
   /** 校验草稿并打开确认预览。参数：无。返回：无。 */
   function showPreview() {
@@ -5252,28 +5315,38 @@ function lodgePicker() {
         ${choices[i]}
       </div>`, close, "lodgeSheet");
 
-    const sheet = layer.querySelector(".lodgeSheet");
-    const paper = sheet.querySelector(".lodgePaper");
-    const track = paper.querySelector(".lodgeTrack");
-    let selected = track.querySelector('[aria-pressed="true"]');
-    selected.focus?.({ preventScroll: true });
-    bindLodgeStrip(paper, flip, step, moved, n => {
-      const j = at(n);
-      selected.setAttribute("aria-pressed", "false");
-      selected = track.children[middle + n];
-      selected.setAttribute("aria-pressed", "true");
-      sheet.querySelector(".innScene").outerHTML = innArtwork(j, db.night);
-      sheet.querySelector(".lodgeIndex").textContent = (j + 1) + " / " + count;
-      paper.querySelector(".lodgeSummary").outerHTML = lodgeSummary(j, j === chosen);
-      paper.querySelector(".lodgeChoose, .lodgeLocked").outerHTML = choices[j];
-    });
-    bindPostcardSwipe(sheet.querySelector(".lodgeLandscape"), flip);
-    sheet.addEventListener("keydown", e => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault();
-      flip(e.key === "ArrowLeft" ? -1 : 1);
-    });
-    if (step && !moved) Transition.shift(sheet.querySelector(".innScene"), Math.sign(step));
+    afterArtwork(bind);
+    function bind() {
+      const sheet = layer.querySelector(".lodgeSheet");
+      const paper = sheet.querySelector(".lodgePaper");
+      const track = paper.querySelector(".lodgeTrack");
+      let selected = track.querySelector('[aria-pressed="true"]');
+      selected.focus?.({ preventScroll: true });
+      bindLodgeStrip(paper, flip, step, moved, n => {
+        const j = at(n);
+        selected.setAttribute("aria-pressed", "false");
+        selected = track.children[middle + n];
+        selected.setAttribute("aria-pressed", "true");
+        // 拖动时保持触点和上一幅完整画面，松手后由整张纸页统一等待素材。
+        const landscape = innArtKey(j, db.night);
+        const keys = [landscape, ...INN_GROUP[j].map(s => "p" + s)];
+        if (keys.some(key => !Artwork.ready(artUrl(key)))) {
+          warmArtwork(keys);
+          return;
+        }
+        sheet.querySelector(".innScene").outerHTML = innArtwork(j, db.night);
+        sheet.querySelector(".lodgeIndex").textContent = (j + 1) + " / " + count;
+        paper.querySelector(".lodgeSummary").outerHTML = lodgeSummary(j, j === chosen);
+        paper.querySelector(".lodgeChoose, .lodgeLocked").outerHTML = choices[j];
+      });
+      bindPostcardSwipe(sheet.querySelector(".lodgeLandscape"), flip);
+      sheet.addEventListener("keydown", e => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        flip(e.key === "ArrowLeft" ? -1 : 1);
+      });
+      if (step && !moved) Transition.shift(sheet.querySelector(".innScene"), Math.sign(step));
+    }
   }
   show(chosen);
 }
@@ -5368,6 +5441,9 @@ function menu() {
     "完成",
     close,
   );
+  afterArtwork(bindVolumeControls);
+}
+function bindVolumeControls() {
   for (const music of [true, false]) {
     const range = layer.querySelector(music ? ".musicRow input" : ".effectsRow input");
     range.addEventListener("input", () => {
@@ -5699,7 +5775,7 @@ function showPostcard(m) {
 function flipPostcard(step) {
   const count = WORLDS.length - 1;
   showPostcard(1 + (postcardMap - 1 + count + step) % count);
-  Transition.shift($(".vista"), step);
+  afterArtwork(() => Transition.shift($(".vista"), step));
 }
 function mapCondition(m) {
   return pendingUnlock(m) ? "结束无尽后解锁" : "通关" + WORLDS[m - 1].name + "并结束旅程后解锁";
@@ -6651,8 +6727,10 @@ function skillDialog(cls, title, label, content) {
     sound("close");
   };
   sound("tab");
-  dialog.showModal();
-  Transition.shift(dialog);
+  whenArtwork(loadingUI ? markupArtwork(dialog) : [], () => {
+    dialog.showModal();
+    Transition.shift(dialog);
+  });
   return dialog;
 }
 
@@ -6681,8 +6759,10 @@ function showEffectDetails(name, subtitle, rows) {
       scrollHint();
     };
   });
-  if (body.scrollHeight > body.clientHeight) body.tabIndex = 0;
-  scrollHint();
+  afterArtwork(() => {
+    if (body.scrollHeight > body.clientHeight) body.tabIndex = 0;
+    scrollHint();
+  });
 }
 
 
@@ -7174,6 +7254,9 @@ function catalog(section, index = 0, cue = "", group = 0) {
     cue,
   );
   // Mirror the header's back mark on the painted paper, including its accessible name.
+  afterArtwork(() => bindCatalog(index, total, go));
+}
+function bindCatalog(index, total, go) {
   const panel = $(".catalog");
   const exit = panel.querySelector?.("header button");
   if (exit) exit.setAttribute("aria-label", "返回纪念册");
@@ -7981,12 +8064,14 @@ const BellStage = (() => {
     ? dogParts.map(key => "husky/" + key) : ["bell/" + actor];
   let pics, staged;
   const ready = () => pics && Object.values(pics).every(image => image.naturalWidth);
-  function scene(style) {
+  function prepare(style) {
     staged = style;
     pics = { back: picture("husky/back") };
     if (style.actor === "husky") {
       for (const key of dogParts) pics[key] = picture("husky/" + key);
     } else pics.sheet = picture("bell/" + style.actor);
+  }
+  function scene(style) {
     return backArt("husky/back") +
       `<canvas class="bellActor" data-actor="${style.actor}" width="540" height="960" aria-hidden="true"></canvas>`;
   }
@@ -7999,27 +8084,23 @@ const BellStage = (() => {
     if (ctx) render(ctx, staged.actor === "husky" ? { ...staged, index: 0 } : staged, 0, amount);
   }
   function rest() {
-    if (ready()) return drag(0);
-    Promise.all(Object.values(pics).map(image => image.decode?.()))
-      .then(() => drag(0))
-      .catch(() => {}); // 缺图时仍可使用召唤按钮。
+    prepare(nextBellMotion);
+    drag(0);
   }
 
   function play(style, speed, current, reveal) {
     style = { ...style, curtain: nextTransition("portal") };
+    prepare(style);
     view.innerHTML = scene(style);
     const canvas = $(".bellActor");
     const ctx = canvas?.getContext("2d");
     if (!ctx) return reveal();
     canvas.setAttribute("data-motion", style.title);
     let time = 0, last = 0, strike = 0, opened = false;
-    const start = performance.now();
     function frame(now) {
       if (!current() || !canvas.isConnected) return;
       if (reduce()) return opened ? canvas.remove() : reveal();
-      if (document.hidden || !ready()) {
-        // 首次加载失败也要揭晓本次已经保存的结果。
-        if (!document.hidden && now - start > 1800) return reveal();
+      if (document.hidden) {
         last = 0;
         raf = requestAnimationFrame(frame);
         return;
@@ -9042,9 +9123,12 @@ function ring(bonus = false) {
   anim = 1;
   view.inert = false;
   if (clickCue) clickCue.id = "";
-  Transition.scene("vSpecial");
-  view.className = "sequence";
-  view.innerHTML = SummonScenes.intro();
+  presentMarkup(SummonScenes.intro(), (install, waited) => {
+    Transition.scene("vSpecial", "", waited);
+    view.className = "sequence";
+    install(view);
+    gate = setTimeout(afterFestival, reduce() ? 950 : 1610);
+  }, "sequence");
   function afterFestival() {
     if (g !== run || !anim || nextRoll(g) !== "boss") return;
     if (document.hidden) {
@@ -9053,7 +9137,6 @@ function ring(bonus = false) {
     }
     drawSummon(false);
   }
-  gate = setTimeout(afterFestival, reduce() ? 950 : 1610);
 }
 
 /** 抽取后先保存房屋和盘面，再摇铃揭窗。中断揭晓不会重抽。 */
@@ -9082,14 +9165,9 @@ function drawSummon(bonus) {
     q = bestQuality(r);
   const cue = q < 0 ? "blank" : rewardCues[q];
   Mixer.preload([cue, "portal"]);
-  // 趁铃声响起预载立绘，避免第一次探头时才开始下载。
-  picture(SummonScenes.wall(r));
-  for (const s of new Set(r.board)) picture("p" + s);
-  // 连续揭窗不会切换页面，趁本次演出准备下一座房屋及可能的赠礼入场画。
-  const upcoming = nextRoll(g);
-  if (!liteLoading && upcoming) warmArtwork(SummonScenes.upcoming(upcoming));
-  // 已确定最后一盘会弹出保底提示时，趁揭窗预载卡皮巴拉。
-  if (!upcoming && g.lucky) picture(luckyPortrait);
+  // 用已经保存的盘面计算实际素材。重试只重放这次演出，不再抽取伙伴或扣次。
+  const keys = boardArt(r);
+  if (style) keys.push(...bellArt(style.actor));
   const run = g;
   const current = () => g === run && anim && g.board === r;
   /** 摇铃画布在最上层，遮罩下只显示已结算的九扇窗。 */
@@ -9119,10 +9197,16 @@ function drawSummon(bonus) {
       }, beats.end - beats.pop);
     }, beats.pop);
   }
-  if (!style) return openWindows();
-  Transition.scene("vIntro");
-  view.className = "sequence";
-  BellStage.play(style, speed, current, openWindows);
+  whenArtwork(keys.map(artUrl), waited => {
+    if (!current()) return;
+    if (nextRoll(g)) warmArtwork(nextSummonArt());
+    // 最后一盘的保底提示等揭窗开始再预取，不抢占本次演出素材。
+    else if (g.lucky) warmArtwork([luckyPortrait]);
+    if (!style) return openWindows();
+    Transition.scene("vIntro", "", waited);
+    view.className = "sequence";
+    BellStage.play(style, speed, current, openWindows);
+  });
 }
 
 // Animation randomness never advances the saved board / combat streams.
@@ -9240,7 +9324,7 @@ function windows(r, beats, title = "") {
   return SummonScenes.room(r, title + cells);
 }
 /** 组装召唤结果页。参数：无。返回：HTML 字符串。 */
-function drawResult() {
+function drawResult(onMount) {
   const r = g.board,
     again = nextRoll(g),
     offer = !again && g.lucky;
@@ -9264,7 +9348,7 @@ function drawResult() {
     afterSummons();
   }
   // 留出查看结果的时间，也允许轻触提前打开。切页或下次摇铃会清除计时。
-  if (offer) gate = setTimeout(advanceBoard, 1200);
+  if (offer) onMount(() => { gate = setTimeout(advanceBoard, 1200); });
   const title = r.got.length
     ? rewardArt(r)
     : '<b class="giftTag">' + label + " · 未连线</b>";
@@ -11842,6 +11926,11 @@ const BattleCamera = (() => {
 
   // 所有构图在 900 × 1560 世界坐标中计算。标签、播放控件与预警标题留在屏幕空间。
   function frameLens(reel, t, mode, speed, shake) {
+    // 预演尚未生成镜头表时按原始战场坐标绘制静帧。
+    if (!reel) return {
+      mode: 0, zoom: 1, x: 0, y: 0, roll: 0, tint: 0, mask: 0, recent: [],
+      X: x => x, Y: y => y,
+    };
     const cinema = mode === 2,
       fast = speed > 1;
     const centerIndex = Math.max(0, Math.floor((t - reel.start) / 6));
@@ -12346,11 +12435,17 @@ function waveArt(map, waves, seed) {
   );
   return artKeys;
 }
+const actorPicture = (fight, u) => u.enemy ? enemyPicture(fight.map, u.code, u.variant) : portrait(u);
+function battleArt(fight) {
+  const keys = waveArt(fight.map, fight.waves, fight.trickSeed ?? fight.stage);
+  for (const u of fight.units) keys.add(actorPicture(fight, u));
+  return [...keys, "map" + fight.map, "effects/parchment", ...effectSheets, "leaves"];
+}
 function screenPainter(canvas, b, g, calm) {
   const { fit, ramp, jointClock } = BattleCamera;
   const c = canvas.getContext("2d");
   const drawScenery = calm ? null : battleScenery(c, b, g.seed);
-  const actorArt = (u) => (u.enemy ? enemyPicture(b.map, u.code, u.variant) : portrait(u));
+  const actorArt = u => actorPicture(b, u);
   const layout = battleLayout(b, (u) => picture(actorArt(u)));
   const drawSigns = statusRenderer(c, calm, layout),
     motion = battleMotion(b, calm, layout);
@@ -12379,10 +12474,7 @@ function screenPainter(canvas, b, g, calm) {
     c.fillText(s, x, y);
     c.restore();
   };
-  const artKeys = waveArt(b.map, b.waves, b.trickSeed ?? b.stage);
-  for (const u of b.units) artKeys.add(actorArt(u));
   const labels = battleLabels(c);
-  const assets = [...artKeys].map(picture).concat(effects.assets, labels.paper);
 
   /** 绘制战斗单位。参数：u（单位）、t（当前时间）。返回：无。 */
   function actor(u, t) {
@@ -12510,7 +12602,6 @@ function screenPainter(canvas, b, g, calm) {
   }
 
   const back = picture("map" + b.map);
-  assets.push(back, leaves);
   const washed = new WeakMap();
   function soften(image, background = false) {
     if (!washed.has(image)) {
@@ -12921,7 +13012,7 @@ function screenPainter(canvas, b, g, calm) {
       c.restore();
     }
   }
-  return { paint, assets, beforeStep: motion.beforeStep };
+  return { paint, beforeStep: motion.beforeStep };
 }
 
 
@@ -13001,7 +13092,7 @@ function endFight(cheers) {
     return resolveDefeat(true);
   }
   paint(undefined, celebrate);
-  if (celebrate) Mixer.celebrate(cheers ?? victoryCheers(g));
+  if (celebrate) afterArtwork(() => Mixer.celebrate(cheers ?? victoryCheers(g)));
 }
 /** 战败和读档共用同一判断，重试耗尽时直接建立下一局存档。 */
 function resolveDefeat(playSound = false) {
@@ -13206,12 +13297,10 @@ function startArena() {
         const part = plan.next();
         if (part.done) { reel = part.value; break; }
       } while (performance.now() < until);
-      if (!reel) return again();
     }
     if (!timeline) {
-      if (now < opened + 1900 && renderer.assets.some(i => !i.complete)) return again();
-      // 战旗掠过时先画就位的队伍，不启动模拟、音效或镜头时钟。
-      if (!calm && now < opened + 600) {
+      // 预演可能需要多帧，第一帧直接绘制队伍。战旗掠过时不推进模拟和时钟。
+      if (!reel || (!calm && now < opened + 600)) {
         if (!staged) {
           const rate = activeClip?.speed ?? db.speed;
           renderer.paint(tick, BattleCamera.frameLens(reel, tick, 0, rate, false), rate);
@@ -13231,7 +13320,7 @@ function startArena() {
       elapsed = timeline.toClock(tick);
       frozen = false;
     }
-    const hold = pause && !b.result && renderer.assets.every(i => i.complete) && document.fonts?.status !== "loading";
+    const hold = pause && !b.result && document.fonts?.status !== "loading";
     if (hold && frozen) return again();
     frozen = hold;
     if (!pause || b.result) {
@@ -13338,6 +13427,7 @@ function openStory(book, back = close, arrival = false) {
     action, cls, "", "disabled",
   );
   const heading = !storage ? "请保存故事长图" : arrival ? "新故事已入册" : "旅程故事书";
+  const artwork = storyArtwork(book);
   Transition.panel(`<div class="storyVeil"><section role="dialog" aria-modal="true" aria-label="旅程故事书" class="storyReader">
     <header>${svg("flag")}<h2>${heading}</h2><span>${esc(book.date)}</span></header>
     <div class="storyScroll" tabindex="0" aria-label="上下滑动阅读故事">
@@ -13346,16 +13436,14 @@ function openStory(book, back = close, arrival = false) {
     </div>
     <footer>${tool(saveIcon, "保存长图", savePage, "saveStory")}${tool(shareIcon, "分享", sharePage, "shareStory")}
       ${btn(arrival ? "继续召唤" : "合上故事书", back, "closeStory")}</footer>
-  </section></div>`);
-  const reader = $(".storyReader");
-  const scroller = reader.querySelector(".storyScroll");
-  scroller.focus?.({ preventScroll: true });
-  const canvas = reader.querySelector("canvas");
-  // 先显示可读正文。只在阅读时合成长图，既不把位图写入存档，也不阻塞离店。
-  async function prepare() {
+  </section></div>`, "", artwork.files);
+  // 阅读前绘好长图，PNG 导出留在后台，浏览器不支持导出时仍可保存文字。
+  afterArtwork(async () => {
+    const reader = $(".storyReader");
+    reader.querySelector(".storyScroll").focus?.({ preventScroll: true });
+    const canvas = reader.querySelector("canvas");
     try {
-      await illustrateStory(canvas, book);
-      if (!reader.isConnected) return;
+      illustrateStory(canvas, book, artwork);
       reader.querySelector("article").hidden = true;
       canvas.hidden = false;
       image = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
@@ -13366,30 +13454,15 @@ function openStory(book, back = close, arrival = false) {
     if (!image) reader.querySelector(".saveStory span").textContent = "保存文字";
     reader.querySelector(".saveStory").disabled = false;
     reader.querySelector(".shareStory").disabled = false;
-  }
-  prepare();
+  });
 }
 
 
 // ui/storyIllustration.js
 // 离线包仅按需加载这本书用到的内嵌原图，避免 file:// 下跨源画布无法导出。
-async function storyPicture(key) {
-  if (typeof offlineStoryFiles === "undefined") {
-    const img = picture(key);
-    await img.decode();
-    return img;
-  }
-  const id = offlineStoryFiles[key];
-  if (!Number.isInteger(id)) throw new Error("故事书缺少插图 " + key);
+async function offlineStoryPicture(key) {
   const img = new Image();
-  await new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "story-art/" + id + ".js";
-    script.provide = (data) => { img.src = data; };
-    script.onload = () => { script.remove(); resolve(); };
-    script.onerror = () => { script.remove(); reject(new Error(key)); };
-    document.head.append(script);
-  });
+  img.src = await offlineData("story-art", key);
   await img.decode();
   return img;
 }
@@ -13409,19 +13482,23 @@ function storyLines(c, text, width) {
   return lines;
 }
 
-async function illustrateStory(canvas, book) {
+function storyArtwork(book) {
   const { map, passages, scenes, team } = book;
   const artKey = (p) => p.enemy ? enemyPicture(map, p.code) : portrait(p);
   const actors = team.concat(passages.map((p) => p.actor), scenes.flatMap((s) => [s.from, s.to]));
   const keys = new Set(["map" + map, "road" + map, ...actors.map(artKey)]);
   if (map === 1) keys.add("meadow");
   const images = {};
-  await Promise.all([
-    ...Array.from(keys, async (k) => { images[k] = await storyPicture(k); }),
-    // 字体不可用时照常使用候补字体绘制。
-    document.fonts?.load("40px TrailKai").catch(() => {}),
-    document.fonts?.load("78px TrailInk").catch(() => {}),
-  ]);
+  const files = Array.from(keys, key => typeof offlineMedia === "undefined"
+    ? artUrl(key)
+    : async () => { images[key] = await offlineStoryPicture(key); });
+  return { files, artKey, images, keys };
+}
+
+function illustrateStory(canvas, book, artwork) {
+  const { map, passages, scenes, team } = book;
+  const { images, artKey, keys } = artwork;
+  for (const key of keys) images[key] ??= picture(key);
   const c = canvas.getContext("2d");
   const font = (size, brush = false) => size + "px " + (brush ? "TrailInk, " : "") + "TrailKai, KaiTi, serif";
   const ink = "#164f40", rust = "#a34425", brown = "#573723", gold = "#bc8746", paper = "#fff8e4";
@@ -13893,7 +13970,7 @@ function showBossItem(selected) {
     </div>
     ${positioned(action, selected ? confirm : null, action, 67, 93, 54, 10, "scoreAction")}
   </section></div>`);
-  if (selected) layer.querySelector('[aria-pressed="true"]').focus?.({ preventScroll: true });
+  if (selected) afterArtwork(() => layer.querySelector('[aria-pressed="true"]').focus?.({ preventScroll: true }));
 }
 
 /** 组装战报页面。参数：无。返回：HTML 字符串。 */
@@ -14315,6 +14392,9 @@ function reviewPanel(tab = 0, enemy = false, scroll, selected = -1) {
   modal(during ? "双方数据" : "冒险复盘",
     tabs + (tab ? comparison(state, tab, enemy) : momentList(state, selected)),
     during ? currentReport : close, "reviewSheet");
+  afterArtwork(() => positionReview(scroll, selected));
+}
+function positionReview(scroll, selected) {
   const sheet = $(".reviewSheet .sheetbody");
   sheet.scrollTop = scroll ?? 0;
   if (scroll == null && selected > 0)
@@ -14323,168 +14403,205 @@ function reviewPanel(tab = 0, enemy = false, scroll, selected = -1) {
 
 
 // ui/loading.js
-// 封面和当前旅店的按钮直接叠在原画上。先确保能看见它们，再准备常用入口。
-const summonArt = ["husky/back", ...seq(8).map(s => "p" + s)];
+// 启动只等待封面。其余图片由当前画面决定，下一步最可能用到的排在预取队首。
+const loadingUI = window.gameBoot;
+const connection = window.navigator?.connection;
+const liteLoading = connection?.saveData || ["slow-2g", "2g"].includes(connection?.effectiveType);
 const campBackgrounds = ["assets/camp.webp", "assets/camp-road.webp"];
+const bellArt = actor => ["husky/back", ...BellStage.artKeys(actor)];
 const nextSummonArt = (run = g) => [
+  ...bellArt(nextBellMotion.actor),
   ...SummonScenes.upcoming(run && nextRoll(run)),
-  ...BellStage.artKeys(nextBellMotion.actor),
-  ...summonArt,
+  ...seq(8).map(s => "p" + s),
 ];
-function openingAssets(data, lite = false) {
-  const run = data.g ?? null;
-  const lodge = departureLodge(run, data);
-  const map = run?.map || 1;
-  const required = ["title", innArtKey(lodge, data.night)];
-  const common = ["leaves", "map" + map];
-  if (run) {
-    const chief = bossCode(run);
-    if (chief) common.push("poster", enemyPicture(map, chief));
-    if (run.pending === "shop") common.push("merchant");
-    if (run.retired.length) common.push(portrait(run.retired.at(-1)));
-    common.push(...run.team.map(portrait));
-    if (run.phase === "battle") {
-      required.push("map" + map);
-      common.push(...encounterArt(run), "effects/parchment");
-      if (!lite) common.push(...effectSheets);
-    }
-    if (["win", "fail"].includes(run.phase)) required.push("score");
-    if (run.phase === "roll" && run.board)
-      common.push(SummonScenes.wall(run.board), ...run.board.board.map(s => "p" + s));
-  }
-  // 开局和领奖后会直接进入摇铃，九窗揭晓时必须能画出任意一种伙伴。
-  if (run && nextRoll(run)) common.push(...nextSummonArt(run));
-  if (!lite) {
-    if (!run || run.phase === "win") common.push(...nextSummonArt(run));
-    common.push("paper", "story/settings", ...albumArt);
-    for (let i = 1; i < WORLDS.length; i++) common.push("view" + i, enemyPicture(i, "B3"));
-  }
-  const essential = new Set(required.map(artUrl));
-  essential.add("assets/inn-ui.webp");
-  const files = new Set([
-    ...essential, "assets/brush.webp", "assets/icons.webp",
-    ...common.map(artUrl),
-    ...(run?.team.length ? campBackgrounds : []),
-  ]);
-  return { essential, files: [...files] };
-}
+const boardArt = r => [SummonScenes.wall(r), ...new Set(r.board.map(s => "p" + s))];
 
-// 不创建战场，不推进存档中的随机数。
+// 不创建战场，不推进存档中的随机数。回放和读档以实际战场为准。
 function encounterArt(run) {
   const fight = run.phase === "battle" && run.battle;
-  if (fight) return waveArt(fight.map, fight.waves, fight.trickSeed ?? fight.stage);
+  if (fight) return battleArt(fight);
   return waveArt(run.map, battleWaves(run), encounter(run).seed);
 }
 
-async function loadImage(url, background = false) {
-  const image = cachedImage(url, background ? "low" : "auto");
-  if (!background && image.decode) return image.decode();
-  if (image.complete) {
-    if (!image.naturalWidth) throw new Error(url);
-    return;
+function openingAssets(data, lite = false) {
+  const essential = [artUrl("title"), artUrl("leaves"), "assets/wide.webp"];
+  if (lite) return { essential, warm: [] };
+  const run = data.g;
+  const next = [innArtKey(departureLodge(run, data), data.night)];
+  const files = ["assets/inn-ui.webp"];
+  if (run) {
+    const chief = bossCode(run);
+    if (chief) next.push("poster", enemyPicture(run.map, chief));
+    if (run.pending === "shop") next.push("merchant");
+    if (run.retired.length) next.push(portrait(run.retired.at(-1)));
+    files.push("assets/icons.webp");
+    if (run.phase === "battle" && run.battle) next.unshift(...battleArt(run.battle));
+    if (["win", "fail"].includes(run.phase)) next.unshift("score", ...run.team.map(portrait));
+    if (run.phase === "roll" && run.board) next.unshift(...boardArt(run.board));
   }
-  await new Promise((resolve, reject) => {
-    image.addEventListener("load", resolve, { once: true });
-    image.addEventListener("error", reject, { once: true });
-  });
+  return { essential, warm: [...new Set([...next.map(artUrl), ...files])] };
 }
 
-// 预取仅保留相邻场景，两条低优先级请求给用户当前打开的页面留出带宽。
-const connection = window.navigator?.connection;
-const liteLoading = connection?.saveData || ["slow-2g", "2g"].includes(connection?.effectiveType);
+// 最多两条低优先级请求。切页替换待取队列，前台加载期间不再派发新预取。
 let pendingArt = new Set();
 let warming = 0;
-function warmArtwork(keys, files = []) {
-  const next = [...keys.map(artUrl), ...files].filter(url => !cache[url]);
-  // 玩家已切换页面时，优先处理新场景的下一步。
-  pendingArt = new Set([...next, ...pendingArt]);
-  function pump() {
-    while (warming < 2 && pendingArt.size) {
-      const url = pendingArt.values().next().value;
-      pendingArt.delete(url);
-      warming++;
-      loadImage(url, true).catch(() => {}).finally(() => {
-        warming--;
-        pump();
-      });
-    }
+let loading = null;
+function pumpArtwork() {
+  while (!loading && warming < 2 && pendingArt.size) {
+    const url = pendingArt.values().next().value;
+    pendingArt.delete(url);
+    if (Artwork.has(url)) continue;
+    warming++;
+    Artwork.load(url, true).catch(() => {}).finally(() => {
+      warming--;
+      pumpArtwork();
+    });
   }
-  pump();
 }
-
-function warmJourney() {
+function warmArtwork(keys, files = []) {
   if (liteLoading) return;
-  const map = g?.map || 1;
-  const next = ["trail-head", "g5", "p0", "shield", "flag"];
-  if (map === 1) next.push("meadow");
-  next.push("road" + map);
-  next.push(...nextSummonArt(), "story/profile");
-  if (!departureLodge()) next.push(innArtKey(0, !db.night));
-  warmArtwork(next, [...campBackgrounds, "assets/boss.webp", "assets/settingBell.svg",
-    "assets/settingStick.svg", "assets/settingRays.svg", "art/pointer.svg"]);
+  pendingArt = new Set([...keys.map(artUrl), ...files, ...pendingArt]);
+  pumpArtwork();
 }
-
-// 大图集等玩家走到相邻场景才排队，不在封面加载所有地图和战斗特效。
 function warmNextScene() {
   if (liteLoading) return;
-  if (mode === "path" || mode === "inn" || (mode === "roll" && nextRoll(g)))
-    warmArtwork(nextSummonArt());
-  if (mode === "camp") warmArtwork(["map" + g.map, ...encounterArt(g), "effects/parchment", ...effectSheets]);
+  pendingArt.clear();
+  if (mode === "cover") warmArtwork([], openingAssets(db).warm);
+  if (mode === "home") {
+    const map = g?.map || 1;
+    const road = ["road" + map, ...(map === 1 ? ["meadow"] : []), "paper", "shield", "flag", "p0", "g5",
+      ...[1, 2, 3].map(n => enemyPicture(map, "B" + n))];
+    const next = g && nextRoll(g) ? nextSummonArt() : [];
+    if (g?.pending === "shop") next.push("story/merchant");
+    if (g?.pending === "event") next.push("story/event", ...(map === 1 ? [] : ["story/tale" + map]));
+    if (g?.team.length) next.push(...g.team.map(portrait));
+    warmArtwork(next, [...(g?.team.length ? campBackgrounds : []), ...road.map(artUrl),
+      "assets/brush.webp", "assets/icons.webp", ...albumArt.map(artUrl), artUrl("story/settings")]);
+  }
+  if (mode === "map") {
+    const count = WORLDS.length - 1;
+    const adjacent = [postcardMap % count + 1, (postcardMap + count - 2) % count + 1];
+    warmArtwork(adjacent.flatMap(m => m === 1 ? ["p0", "p2", "p4"] : ["story/tale" + m]));
+  }
+  if (mode === "path" || mode === "inn" || (mode === "roll" && nextRoll(g)) || mode === "win")
+    warmArtwork([], ["assets/bellDice.svg", ...nextSummonArt().map(artUrl)]);
+  if (mode === "roll" && !nextRoll(g))
+    warmArtwork([...g.team.map(portrait), ...encounterArt(g)], [
+      ...campBackgrounds, "assets/icons.webp", "assets/boss.webp", "assets/brush.webp", "assets/inn-ui.webp",
+    ]);
+  if (mode === "camp")
+    warmArtwork(["map" + g.map, ...encounterArt(g), "effects/parchment", ...effectSheets, "story/profile"]);
   if (mode === "battle") warmArtwork(["score"]);
-  if (mode === "home" && g?.pending === "shop") warmArtwork(["story/merchant"]);
-  if (mode === "home" && g?.pending === "event")
-    warmArtwork(g.map === 1 ? ["story/event"] : ["story/event", "story/tale" + g.map]);
 }
 
-// 选读资源长时间无响应时，保留原请求在后台完成，不阻塞进入游戏。
+// 同一次操作可能同时切换整页并打开弹层。合并资源后按调用顺序挂载，重试只重新加载缺图。
+function afterArtwork(fn) {
+  if (loading) loading.mount.push(fn);
+  else fn(false);
+}
+function cancelArtwork() {
+  if (!loading) return;
+  loading = null;
+  loadingUI.hide();
+}
+function whenArtwork(files, mount) {
+  if (!loadingUI) return mount(false);
+  const needed = [...new Set(files)].filter(file => typeof file === "function" || !Artwork.ready(file));
+  if (!loading && !needed.length) return mount(false);
+  if (!loading) {
+    const batch = loading = { files: new Set(), done: 0, mount: [] };
+    loadingUI.show(reduce());
+    // 等同步的页面、弹层和绑定函数登记完再统计总数。
+    queueMicrotask(() => loadBatch(batch));
+  }
+  for (const file of needed) loading.files.add(file);
+  loading.mount.push(mount);
+}
+async function loadBatch(batch) {
+  if (loading !== batch) return;
+  const report = () => loadingUI.progress(
+    Math.floor(100 * batch.done / (batch.done + batch.files.size)), "正在集结伙伴");
+  report();
+  while (batch.files.size) {
+    const results = await Promise.allSettled([...batch.files].map(async file => {
+      // 离线故事书用内嵌脚本提供原图，其它场景共用图片缓存。
+      if (typeof file === "function") await file();
+      else await Artwork.load(file);
+      if (loading !== batch) return;
+      batch.files.delete(file);
+      batch.done++;
+      report();
+    }));
+    if (loading !== batch) return;
+    const failed = results.find(result => result.status === "rejected");
+    if (failed) {
+      console.warn("场景素材加载失败", failed.reason);
+      loadingUI.retry(() => loadBatch(batch));
+      return;
+    }
+  }
+  loading = null;
+  loadingUI.hide();
+  for (const mount of batch.mount) mount(true);
+  pumpArtwork();
+}
+
+// 在惰性模板内匹配真实标签和 CSS（含伪元素），不提前触发浏览器下载，也不重复执行渲染逻辑。
+function markupArtwork(root) {
+  const files = new Set();
+  for (const node of root.querySelectorAll("img[src], image[href], [style*='url(']")) {
+    const src = node.getAttribute("src") || node.getAttribute("href");
+    if (src && !src.startsWith("#")) files.add(src);
+    for (const match of (node.getAttribute("style") || "").matchAll(/url\(\s*["']?((?:art|assets)\/[^)"'\s]+)/g))
+      files.add(match[1]);
+  }
+  for (const [url, selector] of Object.entries(styleArtwork))
+    if (!Artwork.ready(url) && root.querySelector(selector)) files.add(url);
+  return files;
+}
+function presentMarkup(html, mount, page = "", extras = []) {
+  // 保留直接嵌入脚本、不带网页加载界面的入口。
+  if (!loadingUI) return mount(host => { host.innerHTML = html; }, false);
+  const template = document.createElement("template");
+  const target = page ? 'id="view" class="' + page + '"' : 'id="layer"';
+  template.innerHTML = '<div id="game"><div ' + target + '>' + html + '</div></div>';
+  const root = template.content;
+  const files = markupArtwork(root);
+  for (const file of extras) files.add(file);
+  if (page === "battle") for (const key of battleArt(b)) files.add(artUrl(key));
+  if (page === "inn") for (const key of bellArt(nextBellMotion.actor)) files.add(artUrl(key));
+  const content = root.firstElementChild.firstElementChild;
+  whenArtwork(files, waited => mount(host => host.replaceChildren(...content.childNodes), waited));
+}
+
+// 字体超时后使用系统候补字体。图片失败交由加载画面的重试按钮处理。
 async function optionalLoad(task) {
   let timer;
   try {
     await Promise.race([task, new Promise(resolve => { timer = setTimeout(resolve, 12000); })]);
   } catch {
-    // 图片可在打开页面时重试，字体可由系统字体替代。
+    // 浏览器仍可使用系统字体。
   } finally {
     clearTimeout(timer);
   }
 }
 
-// 程序与样式占前 20%，其余按首批去重资源的实际完成数推进，封面绘制后才到 100%。
 async function startGame(progress) {
-  const { essential, files } = openingAssets(db, liteLoading);
-  const screen = $("#loading");
-  screen.classList.toggle("still", !!reduce());
-  const total = files.length + 1; // 加上界面字体
-  let done = 0;
-  function report() {
-    progress(20 + Math.floor(79 * done / total),
-      done < total / 2 ? "出发去冒险" : "正在集结伙伴");
-  }
-  report();
-  const font = Promise.all([
+  const { essential } = openingAssets(db, true);
+  $("#loading").classList.toggle("still", !!reduce());
+  const tasks = [
+    ...essential.map(url => Artwork.load(url)),
     optionalLoad(document.fonts?.load("20px TrailKai")),
     optionalLoad(document.fonts?.load("48px TrailInk", "开始冒险")),
     optionalLoad(document.fonts?.load("44px Bangers", "-12")),
-  ]).then(() => {
-    done++;
-    report();
-  });
-  async function worker() {
-    while (files.length) {
-      const url = files.shift();
-      const task = loadImage(url);
-      if (essential.has(url)) await task;
-      else await optionalLoad(task);
-      done++;
-      report();
-    }
-  }
-  try {
-    await Promise.all([font, ...seq(5).map(worker)]);
-  } finally {
-    files.length = 0; // 关键图失败时停止派发其余任务。
-  }
+  ];
+  let done = 0;
+  progress(20, "出发去冒险");
+  await Promise.all(tasks.map(task => task.then(() => {
+    progress(20 + Math.floor(79 * ++done / tasks.length), "出发去冒险");
+  })));
+  leaves = picture("leaves");
   paint("cover");
-  warmJourney();
 }
 
 
@@ -14619,14 +14736,14 @@ game.addEventListener("click", /* 分派点击动作。参数：e。返回：无
 document.addEventListener("visibilitychange", /* 隐藏时暂停存档。参数：无。返回：无。 */ () => {
   if (document.hidden) {
     Transition.stop();
-    if (mode === "battle" && !pause) pauseArena();
+    if (mode === "battle" && !pause) afterArtwork(pauseArena);
     save();
   }
 });
 window.addEventListener("pagehide", save);
 document.addEventListener("keydown", /* 处理退出键。参数：e。返回：无。 */ (e) => {
   // 原生小窗自行处理退出键，不同时退回伙伴页。
-  if (e.key === "Escape" && !layer.querySelector("dialog[open]")) {
+  if (!game.inert && e.key === "Escape" && !layer.querySelector("dialog[open]")) {
     if (layer.innerHTML) layer.querySelector("header button")?.click();
     else if (mode === "map") paint("path");
     else if (mode === "battle") pauseArena();

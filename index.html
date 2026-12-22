@@ -10,6 +10,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="尾巴冒险团" />
     <title>尾巴冒险团 · 秘境之旅</title>
+    <link rel="icon" href="assets/settingBell.svg" />
     <link rel="preload" href="art/title.webp" as="image" fetchpriority="high" />
     <link
       rel="preload"
@@ -18,6 +19,7 @@
       type="font/woff2"
       crossorigin
     />
+    <link rel="preload" href="fonts/TrailInk.woff2" as="font" type="font/woff2" crossorigin />
     <!-- 弱网下先画出标题和进度，不依赖外部样式、字体或插画。 -->
     <style>
       /* 主画布的原始尺寸为 540 × 960，样式未到时也不能撑大手机视口。 */
@@ -172,7 +174,7 @@
         background: #00634f;
         border: 2px solid #fffde4;
       }
-      #loading [hidden] { display: none; }
+      #loading[hidden], #loading [hidden] { display: none; }
       @media (max-height: 490px) {
         #loading:has(button:not([hidden])) .journey { font-size: min(1em, 5vh); }
         #loading:has(button:not([hidden])) .party { margin: 3% auto 5%; }
@@ -303,8 +305,12 @@
         const bar = screen.querySelector(".trail");
         const label = screen.querySelector("[role=status]");
         const retry = screen.querySelector("button");
-        retry.onclick = () => location.reload();
-        let timeout, failed = false;
+        const game = document.getElementById("game");
+        const journey = screen.querySelector(".journey");
+        const output = screen.querySelector("output");
+        const reload = () => location.reload();
+        retry.onclick = reload;
+        let timeout, failed = false, fade, zoom;
         function progress(percent, message) {
           if (failed) return;
           clearTimeout(timeout);
@@ -312,19 +318,47 @@
           if (label.textContent !== message) label.textContent = message;
           bar.setAttribute("aria-valuenow", percent);
           bar.firstElementChild.style.width = percent + "%";
-          screen.querySelector("output").textContent = percent + "%";
+          output.hidden = false;
+          output.textContent = percent + "%";
           timeout = setTimeout(() => {
             label.textContent = "网络较慢，仍在加载";
-            retry.hidden = false;
+            retry.hidden = retry.onclick !== reload;
           }, 15000);
         }
         const files = [
           "style.css", "stage.css?v=6f0e7644ead2", "review.css", "journey.css", "storybook.css?v=6ddb116ab2e9",
           "greetings.css", "settings.css", "inn.css?v=76fbc178ba52", "cover.css", "story.css", "camp.css?v=bb61dff8c94e",
-          "atlas.js", "data.js?v=060e59f51300", "rules.js?v=1fd3e40d4bf1", "battle.js?v=622d7d2849e4", "lineShow.js?v=68676dbe2dcf", "app.js?v=529c5ee529f2",
+          "atlas.js", "data.js?v=060e59f51300", "rules.js?v=1fd3e40d4bf1", "battle.js?v=622d7d2849e4", "lineShow.js?v=628fc18d4571", "app.js?v=096fc9a056b4",
         ];
         let loaded = 0;
-        window.gameBoot = {};
+        // 同一张加载页用于启动和后续切页。快速点入游戏时终止尚未结束的首屏退场。
+        function hide() {
+          clearTimeout(timeout);
+          screen.hidden = true;
+          screen.style.pointerEvents = "";
+          game.inert = false;
+          retry.onclick = null;
+          if (fade) fade.onfinish = null;
+          zoom?.cancel();
+          fade?.cancel();
+        }
+        window.gameBoot = {
+          progress, hide,
+          show(still) {
+            hide();
+            game.inert = true;
+            screen.classList.toggle("still", !!still);
+            screen.hidden = false;
+            progress(0, "正在集结伙伴");
+          },
+          retry(resume) {
+            clearTimeout(timeout);
+            label.textContent = "加载失败，请检查网络";
+            output.hidden = true;
+            retry.onclick = resume;
+            retry.hidden = false;
+          },
+        };
         try {
           progress(0, "正在整理行囊");
           await Promise.all(files.map(file => new Promise((resolve, reject) => {
@@ -347,24 +381,24 @@
           await window.gameBoot.start(progress);
           progress(100, "准备出发");
           delete window.gameBoot;
-          document.getElementById("game").removeAttribute("inert");
+          game.inert = false;
           screen.style.pointerEvents = "none";
-          if (screen.classList.contains("still") || !screen.animate) screen.remove();
+          if (screen.classList.contains("still") || !screen.animate) hide();
           else {
             const [mask, exit] = [
               [["circle(75% at 50% 50%)", "circle(0% at 50% 50%)"], "translateY(-3%) scale(1.05)"],
               [["inset(0 0 0)", "inset(0 0 100%)"], "translateY(-12%)"],
               [["inset(0 0)", "inset(0 50%)"], "rotate(-4deg) scale(.84)"],
             ][Math.floor(Math.random() * 3)];
-            screen.querySelector(".journey").animate(
+            zoom = journey.animate(
               { transform: ["none", exit], opacity: [1, 0] },
               { duration: 210, fill: "forwards" },
             );
-            const fade = screen.animate(
+            fade = screen.animate(
               { clipPath: mask, opacity: [1, 1, 0] },
               { duration: 395, easing: "cubic-bezier(.52,.05,.22,1)" },
             );
-            fade.onfinish = fade.oncancel = () => screen.remove();
+            fade.onfinish = hide;
           }
         } catch (error) {
           failed = true;

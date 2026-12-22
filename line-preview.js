@@ -1,5 +1,6 @@
 // 独立展示页只加载立绘和演出代码。这里固定命中格与品质，方便交叉对比全部组合。
 (() => {
+  if (typeof LineShow === "undefined") return previewFailed();
   const $ = id => document.getElementById(id);
   const types = ["普通","稀有","史诗","传奇","梦幻"];
   const species = ["狗","猫","兔子","狼","狐狸","猴子","熊猫","卡皮巴拉"];
@@ -107,5 +108,29 @@
   preference.addEventListener("change", e => {
     if (e.matches && !paused) $("play").click();
   });
-  render();
+  // 所有选项只用这八张立绘。等背景、画布和头像同时就绪，之后切换无需再载入。
+  const screen = $("previewLoading");
+  const bar = screen.querySelector("progress"), retry = screen.querySelector("button");
+  const files = ["assets/wide.webp", "art/paper.webp", "art/windows.webp", "assets/settingBell.svg",
+    ...species.map((_, s) => "art/p" + s + ".webp")];
+  async function start() {
+    retry.hidden = true;
+    screen.querySelector("span").textContent = "正在集结伙伴";
+    bar.value = 0;
+    bar.max = files.length;
+    const results = await Promise.allSettled(files.map(async file => {
+      await Artwork.load(file);
+      bar.value++;
+    }));
+    if (results.some(result => result.status === "rejected")) {
+      screen.querySelector("span").textContent = "加载失败，请检查网络";
+      retry.hidden = false;
+      return;
+    }
+    render();
+    document.querySelector("main").inert = false;
+    screen.remove();
+  }
+  retry.onclick = start;
+  start();
 })();

@@ -1,6 +1,56 @@
 // 绘制召唤连线聚光灯和伙伴动作。由 tools/build.py 自动生成，请勿直接修改。
 'use strict';
 
+// ui/artwork.js
+// 游戏和连线预览共用。预取、页面和画布对同一地址只发起一次请求和解码。
+const Artwork = (() => {
+  const images = new Map();
+  const decoded = new WeakSet();
+  const tasks = new WeakMap();
+  function forget(url, image) {
+    if (images.get(url) === image) images.delete(url);
+  }
+  function get(url, priority = "auto") {
+    let image = images.get(url);
+    if (!image) {
+      image = new Image();
+      images.set(url, image);
+      image.fetchPriority = priority;
+      image.onerror = () => forget(url, image);
+      image.src = url;
+    } else if (priority === "high" && !image.complete) image.fetchPriority = "high";
+    return image;
+  }
+  const ready = url => decoded.has(images.get(url));
+
+  function load(url, background = false) {
+    const image = get(url, background ? "low" : "high");
+    if (tasks.has(image)) return tasks.get(image);
+    let timer;
+    const task = new Promise((resolve, reject) => {
+      const fail = () => reject(new Error("图片加载失败或超时 " + url));
+      timer = setTimeout(fail, 20000);
+      if (image.decode) image.decode().then(resolve, fail);
+      else if (image.complete) image.naturalWidth ? resolve() : fail();
+      else {
+        image.addEventListener("load", resolve, { once: true });
+        image.addEventListener("error", fail, { once: true });
+      }
+    }).then(() => {
+      if (!image.naturalWidth) throw new Error("图片为空 " + url);
+      decoded.add(image);
+      return image;
+    }).catch(error => {
+      forget(url, image);
+      throw error;
+    }).finally(() => clearTimeout(timer));
+    tasks.set(image, task);
+    return task;
+  }
+  return { get, ready, load, has: url => images.has(url) };
+})();
+
+
 // ui/lineActors.js
 // 连线后的循环动作。各关节分别绕颈、手腕、耳根等支点转动，坐标来自 414px 高的伙伴原画。
 const LineActors = (() => {
@@ -725,19 +775,14 @@ const LineShow = (() => {
     }).join("");
   }
 
-  // 同屏只用一个时钟。慢加载时保留原立绘，减少动态时等图片就绪后仅画静帧。
+  // 同屏只用一个时钟。挂载前已经解码立绘，减少动态时仅画静帧。
   function mount(root, { paused = false, still = false, speed = 1 } = {}) {
     const nodes = Array.from(root.querySelectorAll?.(".lineActor") || []);
     if (!nodes.length) return;
-    const images = new Map();
     const panes = nodes.map(node => {
       const {s,q,light,motion,phase} = node.dataset;
-      if (!images.has(s)) {
-        const image = new Image();
-        image.src = "art/p" + s + ".webp";
-        images.set(s,image);
-      }
-      return {ctx: node.getContext("2d"), image: images.get(s), s:+s, q:+q, light:+light, motion:+motion, phase:+phase};
+      const image = Artwork.get("art/p" + s + ".webp");
+      return {ctx: node.getContext("2d"), image, s:+s, q:+q, light:+light, motion:+motion, phase:+phase};
     });
     let now = 0, last = 0, frameId = 0, stopped = false;
     function paint() {
@@ -774,7 +819,6 @@ const LineShow = (() => {
       last = 0;
       frame(performance.now());
     }
-    for (const image of images.values()) if (!image.complete) image.onload = refresh;
     refresh();
     return {
       pause(value) { paused = value; refresh(); },
@@ -783,7 +827,6 @@ const LineShow = (() => {
       stop() {
         stopped = true;
         cancelAnimationFrame(frameId);
-        for (const image of images.values()) image.onload = null;
       },
     };
   }
