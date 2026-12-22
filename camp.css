@@ -103,11 +103,11 @@
   border-left: .48cqw dashed #c08337a6;
   rotate: 5deg;
 }
-.campTactics > *, .benchHead > *, .pal .name {
+.campTactics > *, .benchHead > * {
   position: relative;
   isolation: isolate;
 }
-.campTactics > *::before, .benchHead > *::before, .pal .name::before {
+.campTactics > *::before, .benchHead > *::before {
   content: "";
   position: absolute;
   inset: -6% -3%;
@@ -240,18 +240,21 @@
   touch-action: none;
   --size: min(24cqw, 11.9cqh);
   --label: 3.85cqw;
+  --ribbon: 24.6cqw;
 }
 #grass { top: 24%; bottom: calc(100% - var(--bench-top) + 1%); }
-/* 多排队伍把纵深拉开，给每排的职业签留出空间。 */
+/* 多排队伍把纵深拉开，给每排的飘带留出空间。 */
 #grass.compact { top: 21.7%; bottom: calc(100% - var(--bench-top) - 1.4%); }
 #grass.fullParty { top: 20.5%; bottom: calc(100% - var(--bench-top) - 3.4%); }
 .region.compact {
   --size: min(17cqw, 9.2cqh);
   --label: 3.12cqw;
+  --ribbon: 20.5cqw;
 }
 .region.fullParty {
   --size: min(14.5cqw, 7cqh);
-  --label: 2.85cqw;
+  --label: min(3cqw, 1.68cqh);
+  --ribbon: 19.8cqw;
 }
 .pal {
   position: relative;
@@ -265,13 +268,93 @@
   position: absolute;
   transform: translate(-50%, -50%);
 }
+/* 品质光跟随立绘的透明边缘，按立绘尺寸缩放，不给姓名飘带和脚圈染色。 */
+.pal[data-quality="0"] { --glow: #fffefa; }
+.pal[data-quality="1"] { --glow: #009aff; }
+.pal[data-quality="2"] { --glow: #9b42ff; }
 .pal .avatar {
   position: absolute;
   bottom: 0;
   width: calc(1.18 * var(--size));
-  max-width: none;
+  height: 100%;
+  pointer-events: none;
+  font-size: var(--size);
+  --rim: drop-shadow(0 0 .013em #fffde9) drop-shadow(0 0 .018em var(--glow));
+  filter: var(--rim) drop-shadow(0 0 .035em var(--glow));
+}
+.pal .avatar .sprite {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   object-position: center bottom;
-  filter: drop-shadow(0 .55cqw .28cqw #5c300d63);
+}
+/* 拖动和合成预览使用各自的落点提示。减少动态时保留上面的静态光边。 */
+.pal:not(.drag, .dropTarget, [data-quality="4"]) .avatar {
+  animation-name: idle, var(--aura, qualityGlow);
+  animation-duration: 2.28s, var(--cycle, 3.2s);
+}
+@keyframes qualityGlow {
+  0%, 100% { filter: var(--rim) drop-shadow(0 0 .021em var(--glow)); }
+  50% { filter: var(--rim) drop-shadow(0 0 .065em var(--glow)); }
+}
+/* 传奇用亮金内边和深橙外焰，在浅色土路上也能看清明暗变化。 */
+.pal[data-quality="3"] .avatar {
+  --aura: legendFlare;
+  --cycle: 2.2s;
+  --gold: drop-shadow(0 0 .018em #fffdda) drop-shadow(0 -.01em .025em #fff600);
+  filter: var(--gold) drop-shadow(0 -.015em .024em #ff9800) drop-shadow(0 0 .037em #ff4800);
+}
+@keyframes legendFlare {
+  0%, 100% { filter: var(--gold) drop-shadow(0 0 .018em #ff5700) drop-shadow(0 0 .031em #ff4800); }
+  50% { filter: var(--gold) drop-shadow(0 -.015em .023em #ff8400) drop-shadow(0 -.03em .03em #ff5500) drop-shadow(0 -.02em .052em #ff7700); }
+}
+/* 梦幻的流光和星点都在立绘背后。离线打开时若无法使用遮罩，保留蓝底金边。 */
+.pal[data-quality="4"] .avatar { filter: none; }
+.dreamGlow, .starfield, .starfield::before, .starfield i, .dreamGlow svg {
+  position: absolute;
+  inset: 0;
+}
+.starfield { filter: url(#campGlow); }
+.starfield::before {
+  content: "";
+  background: var(--portrait) center bottom / contain no-repeat;
+  filter: brightness(0) invert(12%) sepia(50%) saturate(5000%) hue-rotate(225deg);
+}
+.starfield i {
+  overflow: hidden;
+  mask: var(--portrait) center bottom / contain no-repeat;
+}
+@supports not (mask-image: none) {
+  .starfield i { display: none; }
+}
+.starfield i::before {
+  content: "";
+  position: absolute;
+  inset: -35%;
+  background: conic-gradient(#141045, #253890 22%, #5641c6 36%, #19195e 51%,
+    #120e43 67%, #4840a8 76%, #fff1b4 81%, #463b9b 85%, #141045);
+  animation: starSweep 6s linear infinite;
+}
+@keyframes starSweep { to { transform: rotate(1turn); } }
+.dreamGlow svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 .018em #ffc428);
+}
+.dreamGlow g:not(.campComet) use {
+  animation: campTwinkle 2s ease-in-out infinite;
+}
+.dreamGlow g:nth-of-type(even) use { animation-delay: -.65s; }
+.dreamGlow g:nth-of-type(3n) use { animation-delay: -1.3s; }
+@keyframes campTwinkle {
+  0%, 100% { transform: scale(1.1); }
+  50% { transform: scale(.65); opacity: .72; }
+}
+.campComet {
+  /* 从星幕的亮部起步，围绕 118 × 100 的立绘中心同步运行。 */
+  transform-origin: 59px 50px;
+  animation: starSweep 6s linear -3.36s infinite;
 }
 .pal:nth-child(3n) .avatar { animation-delay: -1.5s; }
 .pal::before, .pal::after {
@@ -299,41 +382,66 @@
   position: absolute;
   top: 92%;
   display: flex;
-  justify-content: center;
   align-items: center;
-  gap: .25em;
-  padding-right: .53em;
+  width: max-content;
+  max-width: calc(var(--ribbon) - 1em);
+  height: calc(1.38 * var(--label));
+  padding: 0 .25em;
   font-size: var(--label);
-  line-height: 1;
+  font-weight: 700;
+  line-height: 1.16;
+  color: #fffceb;
+  background: linear-gradient(#217358, #094334);
+  border-block: .068em solid #ffd979;
+  box-shadow: 0 0 0 .04em #674920;
+  text-shadow: 0 .055em .02em #13442e;
+  filter: drop-shadow(0 .07em .055em #4c2b188c);
 }
-.pal .name::before {
-  inset: -2% -6% -2% -3%;
-  rotate: -1deg;
+.pal .name::before, .pal .name::after {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: 9%;
+  width: .48em;
+  height: 107%;
+  background: linear-gradient(to right, #236850, #082d21);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 37% 50%);
+}
+.pal .name::after {
+  left: 100%;
+  right: auto;
+  transform: scaleX(-1);
 }
 .pal .name b {
-  color: #fffbe4;
-  font: bold 1em/1.3 var(--body-font);
-  padding: 0 .22em;
-  min-width: 1.34em;
-  background: #105b43;
-  box-shadow: 0 0 0 .08em #ffdd79, 0 .09em .13em #6e3918ab;
-  border-radius: 53% 44% 48% 40%;
+  flex: none;
+  color: #ffe499;
+  font: 800 1em/1 Georgia, serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -.035em;
 }
-.fullParty .pal .name {
-  top: 91%;
-  font-size: min(3cqw, 1.68cqh);
+.pal .name b::after {
+  content: "";
+  display: inline-block;
+  height: .78em;
+  margin: 0 .2em;
+  border-right: .06em solid #e1c975;
+  transform: skew(-10deg);
 }
-/* 同一排的长职业名和三位数等级分开排，给职业签留出整行。 */
-.region:has(.longRole) .pal .name {
-  padding-inline: .42em;
+.pal .wideName { font-size: min(var(--label), var(--ribbon) / 7.65); }
+.pal .name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.region:has(.longRole) .name b {
+.pal .promotionFlag {
   position: absolute;
-  bottom: calc(.7 * var(--size));
-  right: calc(50% - .58 * var(--size));
+  top: 0;
+  left: calc(50% + .14 * var(--size));
+  background: var(--amber);
+  color: #5d1a04;
+  font-size: calc(.78 * var(--label));
+  padding: .13em .32em;
+  filter: var(--paper-shadow);
 }
-.promotable .name::before { background: var(--amber); }
-.promotable .name { color: #5d1a04; }
 
 /* 野餐毯按页排开，不压缩成难以拖动的小图标。 */
 .benchHead {
@@ -360,6 +468,7 @@
   gap: 1cqw;
 }
 #blanket:not(.compact) { --size: min(20cqw, 9.6cqh); }
+#blanket.compact { --ribbon: 19cqw; }
 #blanket .waiting { width: 26cqw; }
 #blanket.compact .waiting { width: 18.5cqw; }
 #blanket .empty {
@@ -467,11 +576,15 @@
   scale: .82;
   filter: drop-shadow(0 0 .5cqw white) drop-shadow(0 1cqw .8cqw #a54d00ac);
 }
-.pal.drag .name, .pal.drag::before, .pal.drag::after { display: none; }
+.pal.drag .name, .pal.drag .promotionFlag, .pal.drag::before, .pal.drag::after,
+.pal:is(.drag, .dropTarget) .dreamGlow { display: none; }
 .pal.dropTarget .avatar {
   filter: drop-shadow(0 0 .4cqw white) drop-shadow(0 0 1cqw #ff9100) drop-shadow(0 0 .6cqw #ffb200);
 }
-.pal.dropTarget .name::before { background: var(--amber); }
+.pal.dropTarget .name {
+  background: linear-gradient(#b95f0d, #843408);
+  outline: .1em solid #fff6aa;
+}
 .region.dropTarget::before {
   content: "";
   position: absolute;

@@ -250,6 +250,19 @@
                                               -1 -1 -1 1 0" />
           <feComposite in="SourceGraphic" in2="matte" operator="arithmetic" k2="1" k3="-1" />
         </filter>
+        <!-- 星夜鎏金。按立绘尺寸扩散星幕，沿同一轮廓单独描金。 -->
+        <filter id="campGlow" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB"
+                x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation=".042 .05"/>
+          <feComponentTransfer result="sky"><feFuncA type="linear" slope="12"/></feComponentTransfer>
+          <feGaussianBlur in="SourceAlpha" stdDeviation=".009 .011"/>
+          <feComponentTransfer result="rim"><feFuncA type="linear" slope="8"/></feComponentTransfer>
+          <feFlood flood-color="#ffda5b"/>
+          <feComposite in2="rim" operator="in" result="gold"/>
+          <feMerge><feMergeNode in="sky"/><feMergeNode in="gold"/></feMerge>
+        </filter>
+        <path id="campStar" d="M0-7Q.9-.9 5.8 0Q.9.9 0 7Q-.9.9-5.8 0Q-.9-.9 0-7Z"
+              stroke="#ec9417" stroke-width="1.1" stroke-linejoin="round" fill="#fffdec"/>
         <!-- 共用手绘笔触，职业技能按类型着色，随机天赋按品质着色。 -->
         <linearGradient id="dreamRing" gradientUnits="userSpaceOnUse" x1="12" y1="8" x2="88" y2="92">
           <stop stop-color="#f45991"/>
@@ -308,7 +321,7 @@
         const files = [
           "style.css", "stage.css", "review.css", "journey.css", "storybook.css",
           "greetings.css", "settings.css", "inn.css", "cover.css", "story.css", "camp.css",
-          "atlas.js", "data.js?v=ab05ab9ef975", "rules.js?v=b4d5bbf07ee2", "battle.js?v=f55b49ec51d9", "lineShow.js?v=b1e2ebd16733", "app.js?v=ec0e97292f53",
+          "atlas.js", "data.js?v=ab05ab9ef975", "rules.js?v=b4d5bbf07ee2", "battle.js?v=f55b49ec51d9", "lineShow.js?v=b1e2ebd16733", "app.js?v=4f8c1c232636",
         ];
         let loaded = 0;
         window.gameBoot = {};

@@ -2654,18 +2654,41 @@ function campScout() {
   );
 }
 
+/** 星座在独立坐标系中闪烁，光边和立绘始终共用转职后的同一张图。 */
+function campStarlight(look) {
+  return `<span class="dreamGlow" aria-hidden="true">
+    <span class="starfield" style="--portrait:url(${artUrl(look)})"><i></i></span>
+    <svg viewBox="0 0 118 100">
+      <path d="M93 18 104 8 114 17 107 30" fill="none" stroke="#b77920" stroke-width=".65"/>
+      <g transform="translate(104 8)"><use href="#campStar"/></g>
+      <g transform="translate(93 18) scale(.48)"><use href="#campStar"/></g>
+      <g transform="translate(114 17) scale(.41)"><use href="#campStar"/></g>
+      <g transform="translate(107 30) scale(.62)"><use href="#campStar"/></g>
+      <g transform="translate(14 68) scale(.72)"><use href="#campStar"/></g>
+      <g transform="translate(22 33) scale(.45)"><use href="#campStar"/></g>
+      <g class="campComet"><use href="#campStar" x="106" y="50"/></g>
+    </svg>
+  </span>`;
+}
+
 /** 站位坐标仅用于草地。备战席按横坐标排成一行，翻页不改存档或出战顺序。 */
 function campToken(p) {
   const ready = canUp(p);
-  const label = ready ? "可转职" : role(p);
-  const long = label.length + String(p.lv).length > 6;
+  const name = p.name || SPEC[p.s];
+  const long = Array.from(name).length >= 4 || p.lv >= 100;
+  const look = portrait(p);
   const position = p.on
     ? `style="left:${p.x * 100}%;top:${p.y * 100}%;z-index:${3 + Math.floor(p.y * 20)}"`
     : "";
-  return `<button class="pal ${p.on ? "deployed" : "waiting"}${ready ? " promotable" : ""}"
-      aria-label="${esc(p.name)} ${role(p)} Lv.${p.lv} ${Q[p.q]}${ready ? " 可转职" : ""}" ${position} data-pal="${p.id}">
-    ${hero(p, "100%")}
-    <span class="name q${p.q}${long ? " longRole" : ""}"><b>${p.lv}</b>${label}</span>
+  return `<button class="pal ${p.on ? "deployed" : "waiting"}"
+      data-quality="${p.q}"
+      aria-label="${esc(name)} Lv.${p.lv} ${Q[p.q]}${ready ? " 可转职" : ""}" ${position} data-pal="${p.id}">
+    <span class="avatar">
+      ${p.q === 4 ? campStarlight(look) : ""}
+      ${art(look, "100%", esc(name))}
+    </span>
+    ${ready ? '<span class="promotionFlag">可转职</span>' : ""}
+    <span class="name${long ? " wideName" : ""}"><b>${p.lv}</b><span>${esc(name)}</span></span>
   </button>`;
 }
 
