@@ -34,7 +34,8 @@ const Q = ["普通", "稀有", "史诗", "传奇", "梦幻"],
   LEVEL = [1, 2, 3, 5, 10],
   IQ = ["普通", "稀有", "传奇", "梦幻"],
   PRICE = [4, 8, 15, 24],
-  BAG_LIMIT = 8;
+  BAG_LIMIT = 8,
+  BENCH_LIMIT = 4;
 const LINES = [
   [0, 1, 2],
   [3, 4, 5],
@@ -493,7 +494,6 @@ function baseGame(seed, guide = false, map = 1, lodge = 0) {
     gold: 5,
     items: [],
     team: [],
-    innGuest: null,
     formation: null,
     retired: [],
     log: [],
@@ -549,19 +549,20 @@ function win(g, units) {
     g.phase = "win";
     return true;
   }
-  const boss = isBoss(g.stage);
+  const boss = isBoss(g.stage), reserves = bench(g);
   const big = g.stage % 10 === 0, xp = boss ? 280 : 210;
   // 第 19 关后累计 5 + 16×2 + 2×5 + 9 = 56 枚，够买七件稀有道具。
   let gold = big ? 9 : boss ? 5 : 2;
-  if (flags(g, 94)) gold += boss ? (g.innGuest ? 3 : 0) : 1;
+  if (flags(g, 94)) gold += boss ? (reserves.length ? 3 : 0) : 1;
   if (boss && flags(g, 115)) {
     g.tickets++;
     if (big) gold += 3;
   }
-  if (g.innGuest) {
+  // 金币每场只发一次，备战经验按人发放，普通参战经验只给上阵伙伴。
+  if (reserves.length) {
     if (flags(g, 125)) gold++;
-    const rest = (flags(g, 99) ? 100 : 0) + (flags(g, 125) ? 40 : 0);
-    if (rest) gain(g.innGuest, rest);
+    const reserveXp = (flags(g, 99) ? 100 : 0) + (flags(g, 125) ? 40 : 0);
+    if (reserveXp) for (const p of reserves) gain(p, reserveXp);
   }
   g.clear = g.stage;
   g.gold += gold;
@@ -677,7 +678,7 @@ const talentPools = talentTiers.map((tier) =>
 );
 /** 生成伙伴及初始技能。参数：g（旅程）、s（物种）、q（品质）、lv（等级）、job（职业）、source（来源）。返回：伙伴对象。 */
 function makeHero(g, s, q = 0, lv = 1, job = "", source = "摇铃") {
-  const taken = (name) => g.innGuest?.name === name || g.team.some((a) => a.name === name);
+  const taken = (name) => g.team.some((a) => a.name === name);
   let available = NAMES[s].filter((n) => !taken(n));
   let name = pick(g, available.length ? available : NAMES[s], "friend");
   if (!available.length) {
@@ -733,25 +734,6 @@ function positionBench(g, p) {
     0.16 + ((g.no * 117) % 700) / 1000,
     0.32 + ((g.no * 37) % 390) / 1000,
   ];
-}
-/** 留座伙伴随本次旅程保存，离开同行队伍后不参与战斗、奇遇和批量回店。 */
-function reserveAtInn(g, p) {
-  const index = g.team.indexOf(p);
-  if (g.innGuest || index < 0 || p.on) return false;
-  g.team.splice(index, 1);
-  g.innGuest = p;
-  p.log.push("第" + g.stage + "关 · 在旅店留座休息");
-  return true;
-}
-/** 接回原伙伴，保留成长记录，在当前备战席重新找空位。 */
-function recallFromInn(g) {
-  const p = g.innGuest;
-  if (!p || unit(g, p.id)) return false;
-  g.innGuest = null;
-  g.team.push(p);
-  positionBench(g, p);
-  p.log.push("第" + g.stage + "关 · 从旅店回到备战席");
-  return true;
 }
 /** 分配初始站位。参数：g（旅程）、units（伙伴列表）。返回：无。 */
 function startSlots(g, units) {
@@ -1659,7 +1641,7 @@ function prepareEvent(g) {
   function useful(id) {
     if (id === 121) return g.team.some(p => p.s === 7);
     if (id === 124) return g.team.some(p => ["F0", "S0"].includes(p.base));
-    if (id === 125) return !!g.innGuest;
+    if (id === 125) return bench(g).length > 0;
     if (id >= 126 && id <= 130) return true;
     return g.team.some(p => itemApplies(id, p, g, g.team));
   }

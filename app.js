@@ -41,6 +41,18 @@ function freshSave(settings = {}) {
     if (k in settings) data[k] = settings[k];
   return data;
 }
+// 旧版把一名备战伙伴单独存放。一起迁移撤销快照和冒险足迹，沿用原编号和成长记录。
+function migrateBench(data) {
+  for (const run of [data.g, data.g?.undo?.run, ...data.journal]) {
+    if (run?.innGuest === undefined) continue;
+    const p = run.innGuest;
+    if (p && !unit(run, p.id)) {
+      p.on = false;
+      run.team.push(p);
+    }
+    delete run.innGuest;
+  }
+}
 let db = freshSave(),
   storage = true;
 try {
@@ -62,6 +74,7 @@ try {
 } catch {
   storage = false;
 }
+migrateBench(db);
 db.speed = savedBattleSpeed(db.speed);
 for (let a of Object.values(db.dex)) {
   a.paths ??= [];
@@ -250,7 +263,6 @@ function discover(p) {
 function memorize() {
   if (g && !g.singleStage) {
     g.team.forEach(discover);
-    if (g.innGuest) discover(g.innGuest);
     g.items.forEach(/* 登记道具。参数：id。返回：无。 */ (id) => found("items", id));
   }
 }
@@ -2685,9 +2697,8 @@ function campBench(wait, summon) {
     }, step < 0 ? "benchPrev" : "benchNext", step < 0 ? "上一页备战伙伴" : "下一页备战伙伴");
   };
   return `<div class="benchHead">
-      <div class="reserveTag">备战 ${wait.length}${last ? `<small>${campPage + 1}/${last + 1} 页</small>` : ""}</div>
+      <div class="reserveTag${wait.length > BENCH_LIMIT ? " overLimit" : ""}">备战 ${wait.length}/${BENCH_LIMIT}${last ? `<small>${campPage + 1}/${last + 1} 页</small>` : ""}</div>
       ${summon || g.lucky ? btn(icon(8, "10cqw") + (summon ? "摇铃" : "保底"), openBell, "bellLink") : ""}
-      ${innSeatButton()}
     </div>
     <div id="blanket" class="region${page.length === benchPageSize || last ? " compact" : ""}">
       ${arrow(-1)}
@@ -2698,6 +2709,8 @@ function campBench(wait, summon) {
 
 /** 整备手札下沿保留引导，拖动期间改为当前落点的操作。 */
 function campTip(wait, summon) {
+  if (wait.length > BENCH_LIMIT)
+    return `超出 ${wait.length - BENCH_LIMIT} 名，请上阵、合成或回店`;
   if (!summon && wait.some((p) => capable(g, p)))
     return "有空位，拖一位伙伴到草地上阵";
   if (g.guide && g.stage === 5 && summon) {
@@ -2710,7 +2723,7 @@ function campTip(wait, summon) {
   if (g.guide && g.stage === 3 && wait.length === 1 && wait[0].base === "R0")
     return "把备战弓手拖给队里的弓手，升级技能";
   if (!wait.length) return "轻点查看伙伴 · 拖动调整站位";
-  return g.innGuest ? "拖给队员预览合成 · 点头像接回伙伴" : "拖给队员预览合成 · 拖到旅店留座";
+  return "拖给队员预览合成 · 备战全员保留";
 }
 
 function camp() {
@@ -2719,7 +2732,7 @@ function camp() {
   const below = summon ? "继续召唤"
     : g.pending === "event" ? "旅途奇遇"
     : team.some(canUp) ? "选择一转"
-    : wait.length ? "安排伙伴" : "开始战斗";
+    : "开始战斗";
   const extra = g.pending === "shop"
     ? btn(art("merchant", "10cqw") + "商人", () => visit("shop"), "merchantLink", "旅行商人")
     : g.pending === "event"
@@ -2750,42 +2763,6 @@ function camp() {
       ${btn(svg("undo") + "撤销", g.undo ? undo : null, "undoTool", "撤销")}
     </div>`;
 }
-/** 显示备战席上的旅店留座入口。 */
-function innSeatButton() {
-  const p = g.innGuest;
-  const icon = p ? hero(p, "9cqw") : art("g93", "8.4cqw");
-  const title = `旅店留座 <b>${p ? 1 : 0}/1</b>`;
-  return btn(icon + title, () => openInnSeat(), "innSeat" + (p ? " occupied" : ""),
-    p ? "旅店留座 · " + p.name : "旅店留座");
-}
-/** 选择暂时休息的伙伴。已留座时打开伙伴详情，接回后可再次留座。 */
-function openInnSeat(back = close) {
-  if (g.innGuest) return detail(g.innGuest, back);
-  const wait = bench(g);
-  modal(
-    "旅店留座",
-    `<div class="seatScene"><img src="art/inn${g.lodge}.webp" alt="${INNS[g.lodge]}"></div>` +
-      "<p>留一名伙伴在旅店休息，不占上阵位置。本次旅程中随时可以接回，等级和技能都会保留。</p>" +
-      (wait.length
-        ? "<h4>点选一名备战伙伴留座</h4>" + roster(wait, reserveCompanion)
-        : "<p>备战席暂时没人。先把伙伴移到备战席，再拖到「旅店留座」就好。</p>" + btn("知道了", back)),
-    back,
-  );
-}
-function reserveCompanion(p) {
-  if (g.innGuest) return note("旅店已留座，请先接回" + g.innGuest.name);
-  if (p.on) return note("请先将伙伴移到备战席");
-  if (!g.team.includes(p)) return;
-  sound("place");
-  mutate(() => reserveAtInn(g, p), p.name + " 在旅店休息，随时可以接回");
-}
-function recallCompanion(p) {
-  if (g.innGuest !== p) return;
-  mutate(() => {
-    recallFromInn(g);
-    if (mode === "home") g.phase = "camp";
-  }, p.name + " 已回到备战席");
-}
 /** 检查召唤、事件和上阵条件后继续旅程。参数：无。返回：无。 */
 function go() {
   if (remindSummons()) return;
@@ -2794,40 +2771,18 @@ function go() {
   let p = field(g).find(canUp);
   if (p) return promote(p);
   if (!regular(g).length) return note("至少上阵一名常规伙伴");
-  if (bench(g).length) return arrange();
   beginFight();
 }
-/** 打开布阵界面。参数：无。返回：无。 */
-function arrange() {
-  modal(
-    "安排备战伙伴",
-    "<p>出发前，请将备战伙伴上阵、合成或送回旅店。" +
-      (g.innGuest ? sn(g.innGuest) + " 已留座，不会被送走。" : "还可以留一名伙伴在旅店休息。") + "</p>" +
-      roster(bench(g), /* 查看伙伴详情。参数：p。返回：无。 */ (p) => detail(p, arrange)) +
-      (!g.innGuest ? lite("旅店留座", () => openInnSeat(arrange)) : "") +
-      line(
-        lite("自行安排", close),
-        btn("全部回店", /* 准备批量送回。参数：无。返回：无。 */ () => {
-          let list = bench(g),
-            sum = list.reduce((n, v, i) => n + backPay(g, v, !i && !g.returnUsed), 0);
-          ask(
-            "送回旅店",
-            list.map(sn).join("、") +
-              " 回店，获得 " +
-              sum +
-              " 金币。此操作可以整体撤销。",
-            "确认回店",
-            /* 确认批量送回。参数：无。返回：无。 */
-            () =>
-              mutate(
-                /* 遍历送回名单。参数：无。返回：无。 */
-                () => list.forEach(/* 送回单个伙伴。参数：v。返回：无。 */ (v) => backInn(g, v)),
-                "伙伴已回店，金币 +" + sum,
-              ),
-            arrange,
-          );
-        }),
-      ),
+/** 批量回店只由队伍页发起，开战时所有备战伙伴自动随行。 */
+function sendBenchHome() {
+  const list = bench(g);
+  const sum = list.reduce((n, p, i) => n + backPay(g, p, !i && !g.returnUsed), 0);
+  ask(
+    "送回旅店",
+    `${list.map(sn).join("、")} 共 ${list.length} 名备战伙伴将离开队伍，获得 ${sum} 金币。此操作可以整体撤销。`,
+    "确认回店",
+    () => mutate(() => list.forEach(p => backInn(g, p)), "伙伴已回店，金币 +" + sum),
+    teamList,
   );
 }
 /** 生成可交互的伙伴列表。参数：arr（伙伴数组）、f（选择回调）。返回：HTML 字符串。 */
@@ -2848,10 +2803,11 @@ function roster(arr, f) {
 }
 /** 查看队伍名单。参数：无。返回：无。 */
 function teamList() {
+  const wait = bench(g);
   modal(
     "同行队伍",
-    roster([...field(g), ...bench(g)], /* 查看伙伴详情。参数：p。返回：无。 */ (p) => detail(p, teamList)) +
-      (g.innGuest ? lite("旅店留座 · " + sn(g.innGuest), () => openInnSeat(teamList)) : "") +
+    roster([...field(g), ...wait], /* 查看伙伴详情。参数：p。返回：无。 */ (p) => detail(p, teamList)) +
+      (wait.length ? lite("备战伙伴全部回店", sendBenchHome) : "") +
       lite("本局履历", /* 查看旅程记录。参数：无。返回：无。 */ () => historyView(g, teamList)),
   );
 }
@@ -2901,16 +2857,12 @@ function detail(p, back = close) {
     nameClass = Array.from(p.name).length > 7 ? "editName longName" : "editName",
     picture = portrait(p),
     refresh = () => detail(p, back);
-  const resting = p === g.innGuest;
-  const next = resting ? "旅店留座中" : canUp(p)
+  const next = canUp(p)
     ? btn("选择一转", () => promote(p, false, refresh), "paint promoteNow")
     : rank === 3 ? "已三转" : "下次转职 Lv." + [10, 30, 50][rank];
-  const controls = resting
-    ? lite("继续休息", back) + btn("接回备战", () => recallCompanion(p))
-    : lite(p.on ? "备战" : "上阵", () => toggle(p, refresh)) +
-      btn("合成", () => targetPage(p, refresh)) +
-      (p.on ? "" : lite("留座", () => reserveCompanion(p))) +
-      lite("回店", () => sendHome(p, refresh));
+  const controls = lite(p.on ? "备战" : "上阵", () => toggle(p, refresh)) +
+    btn("合成", () => targetPage(p, refresh)) +
+    lite("回店", () => sendHome(p, refresh));
   modal(
     "伙伴详情",
     detailPainting(role(p)) +
@@ -2936,7 +2888,7 @@ function detail(p, back = close) {
         "palRandom", "随机天赋 · " + TAL[p.tal].name, 'aria-haspopup="dialog"')}
       ${btn("天赋与旅程" + svg("back"), () => palJournal(p, refresh), "journalLink")}
     </div>
-    <div class="palActions${resting ? " resting" : p.on ? "" : " onBench"}">${controls}</div>`,
+    <div class="palActions">${controls}</div>`,
     back,
     "folio profileFolio",
   );
@@ -4664,7 +4616,7 @@ function finalEndless() {
 function awaitingFirstRoll() {
   return g && !g.ending && !g.team.length && nextRoll(g) === "first";
 }
-/** 新旅程只沿用出发地图和旅店，队伍、留座、道具和召唤均按开局初始化。 */
+/** 新旅程只沿用出发地图和旅店，队伍、道具和召唤均按开局初始化。 */
 function startJourney(map, lodge) {
   if (g) db.progress[g.map] = 0;
   db.progress[map] = 0;
@@ -5070,11 +5022,11 @@ function endJourneyButton() {
 function howTo() {
   modal(
     "旅人手札",
-    "<p>点路牌选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。每十关战胜大首领，可从三件稀有或以上道具中免费选一件。行囊满 8 件时可选择替换或放弃赠礼。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按技能或随机天赋即可跨排拖动。只有保留区会高亮，金框表示可升级，绿色加号表示可放入。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>普通关、小首领和大首领胜利分别获得 2、5、9 金币。伙伴回店可额外获得金币，合成不返还金币。清空备战区后出发。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
+    "<p>点路牌选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。每十关战胜大首领，可从三件稀有或以上道具中免费选一件。行囊满 8 件时可选择替换或放弃赠礼。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按技能或随机天赋即可跨排拖动。只有保留区会高亮，金框表示可升级，绿色加号表示可放入。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>普通关、小首领和大首领胜利分别获得 2、5、9 金币。伙伴回店可额外获得金币，合成不返还金币。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
       `<p>每局可看广告重新整备 ${retryLimit} 次。放弃重试，或用完机会后再次战败，队伍全部重置，赠送一次三人开局召唤，从已解锁的最后一张地图第 1 关重新出发。撤退也算战败。</p>` +
       "<p>打赢第 30 关首领后，可以带原队伍继续无尽，等结束旅程时再解锁下一张地图。</p>" +
       "<p>最后一张地图通关后自动进入无尽模式。战败或撤退后可在原关卡反复挑战。想从头开始，在「菜单 → 更多」中选择「手动重置旅程」。</p>" +
-      "<p>在整备页把备战伙伴拖到「旅店留座」就能让它休息。留座免费，不占上阵位置，也不参加战斗。本次旅程中，点备战席右上角的留座头像即可接回伙伴。接回后还能再留座。</p>" +
+      `<p>只有上阵伙伴参加战斗。备战席最多保留 ${BENCH_LIMIT} 名伙伴到下一关。召唤后可以暂时超出上限，开战前请让多出的伙伴上阵、合成或回店。想送走所有备战伙伴，可在「队伍」里点「备战伙伴全部回店」并确认。</p>` +
       "<p>整备时点「阵型」。至少上阵 5 人后，按动物和基础职业搭配，点亮色阵型即可启用。卡皮巴拉也算一人。只可选一种，扩编后仍可用低人数阵型。换人后不再满足条件会自动解除。</p>" +
       btn("知道了", close),
     moreMenu,
@@ -5648,7 +5600,6 @@ function challengeParty() {
     singleStage: true,
     left: 0,
     team: copy(g.team),
-    innGuest: copy(g.innGuest ?? null),
     no: g.no,
     gold: g.gold,
     max: g.max,
@@ -6650,8 +6601,7 @@ function abilityCard({ name, kind, source, scene, portrait, facts, text, limit, 
 }
 /** 查看历史旅程。参数：run（旅程记录）、back（返回回调）。返回：无。 */
 function historyView(run, back = close) {
-  let list = (run.team || []).filter(/* 筛选有效职业。参数：p。返回：是否匹配。 */ (p) => p && p.base && SK[idOf(p)]);
-  if (run.innGuest) list.push(run.innGuest);
+  const list = (run.team || []).filter(/* 筛选有效职业。参数：p。返回：是否匹配。 */ (p) => p && p.base && SK[idOf(p)]);
   modal(
     "冒险足迹",
     `<h3>${WORLDS[run.map || 1]?.name || "青草驿道"} · ${run.clear || 0} 关</h3>
@@ -6661,7 +6611,7 @@ function historyView(run, back = close) {
       list
         .map(/* 生成伙伴资料。参数：p。返回：展示内容。 */ (p) =>
           typeof p === "object"
-            ? `<div class="pair">${hero(p, "13cqw")}<div>${sn(p)} · ${role(p)}${p === run.innGuest ? " · 旅店留座" : ""}<small>Lv.${p.lv}　击败 ${p.kills}　伤害 ${p.dmg}</small></div></div>`
+            ? `<div class="pair">${hero(p, "13cqw")}<div>${sn(p)} · ${role(p)}${p.on === false ? " · 备战" : ""}<small>Lv.${p.lv}　击败 ${p.kills}　伤害 ${p.dmg}</small></div></div>`
             : announce(p),
         )
         .join("") +
@@ -12297,6 +12247,11 @@ function screenPainter(canvas, b, g, calm) {
 function beginFight() {
   if (remindSummons()) return;
   if (g.pending === "event") return visit("event");
+  // 召唤和整备期间可以临时超员，开战前检查整张备战名单，保留撤销和本轮奖励。
+  if (bench(g).length > BENCH_LIMIT) {
+    if (mode !== "camp") visit("camp");
+    return note(`超出备战上限，最多保留 ${BENCH_LIMIT} 名伙伴`);
+  }
   g.undo = null;
   g.pending = null;
   g.lucky = false;
@@ -13288,7 +13243,6 @@ function archiveJourney(base) {
     clear: g.clear,
     kills: g.kills,
     team: copy(g.team),
-    innGuest: copy(g.innGuest ?? null),
     log: g.log.slice(-120),
     story: g.story,
     base,
@@ -13577,7 +13531,6 @@ function openingAssets(data, lite = false) {
     if (run.pending === "shop") common.push("merchant");
     if (run.retired.length) common.push(portrait(run.retired.at(-1)));
     common.push(...run.team.map(portrait));
-    if (run.innGuest) common.push(portrait(run.innGuest));
     if (run.phase === "battle") {
       required.push("map" + map);
       common.push(...encounterArt(run), "effects/parchment");
@@ -13729,11 +13682,6 @@ async function startGame(progress) {
 function campDrop(p, x, y) {
   const target = document.elementFromPoint(x, y)?.closest("button, .region");
   if (!target) return;
-  if (target.classList.contains("innSeat")) {
-    const hint = g.innGuest ? "已有伙伴留座，请先接回"
-      : p.on ? "先放到备战席，再拖到旅店" : "松手让伙伴在旅店休息";
-    return { target, hint, apply: () => reserveCompanion(p) };
-  }
   if (target.dataset.pal) {
     const other = unit(g, target.dataset.pal);
     if (!p.on) return { target, hint: "松手预览合成 · 保留" + role(other), apply: () => fusion(other, p) };

@@ -177,7 +177,7 @@
   font-size: 4.25cqw;
   color: var(--brown);
 }
-.campTactics .fieldtag, .benchHead .innSeat.occupied, .campTactics .merchantLink {
+.campTactics .fieldtag, .campTactics .merchantLink {
   color: #fffae6;
   text-shadow: 0 .25cqw #003d29;
 }
@@ -186,7 +186,7 @@
   font-size: 4.45cqw;
   rotate: -2deg;
 }
-.campTactics .fieldtag::before, .benchHead .innSeat.occupied::before, .campTactics .merchantLink::before {
+.campTactics .fieldtag::before, .campTactics .merchantLink::before {
   background: var(--pine);
 }
 .campTactics .fieldtag .art, .campTactics button .sprite, .bellLink .art {
@@ -315,17 +315,15 @@
   top: 57.8%;
   height: 5.8%;
 }
+.benchHead .reserveTag.overLimit {
+  color: #a02c0a;
+  text-shadow: none;
+}
+.benchHead .reserveTag.overLimit::before { background: var(--cream); }
 .benchHead .reserveTag small {
   color: inherit;
   font-size: 3.25cqw;
   margin-left: 1cqw;
-}
-.innSeat b { color: #006045; }
-.innSeat.occupied b { color: #ffe791; }
-.innSeat .avatar {
-  width: 10cqw;
-  margin-left: -1.5cqw;
-  filter: var(--paper-shadow);
 }
 #blanket {
   top: 63.6%;
@@ -444,7 +442,7 @@
   filter: drop-shadow(0 0 .5cqw white) drop-shadow(0 1cqw .8cqw #a54d00ac);
 }
 .pal.drag .name, .pal.drag::before, .pal.drag::after { display: none; }
-.pal.dropTarget .avatar, .innSeat.dropTarget {
+.pal.dropTarget .avatar {
   filter: drop-shadow(0 0 .4cqw white) drop-shadow(0 0 1cqw #ff9100) drop-shadow(0 0 .6cqw #ffb200);
 }
 .pal.dropTarget .name::before { background: var(--amber); }
@@ -462,4 +460,3 @@
   color: #00593b;
   font-size: 4.5cqw;
 }
-.camp:has(.waiting.drag) .innSeat:not(.occupied)::before { background: var(--amber); }

@@ -452,12 +452,6 @@
   font-size: min(7.6cqw, 4.3cqh);
   -webkit-text-stroke: .04em;
 }
-.palActions.onBench {
-  grid-template-columns: 1fr 1.25fr 1fr 1fr;
-}
-.palActions.resting {
-  grid-template-columns: 1fr 1.25fr;
-}
 
 /* 上半幅的构图独立于正文行数，便签与整窗随内容增高。 */
 .skillWindow {
@@ -898,14 +892,6 @@
 .effectPool .signRow {
   padding: 2.2cqw 0;
   font-size: 4.1cqw;
-}
-.seatScene img {
-  display: block;
-  width: 100%;
-  height: 27cqw;
-  border-radius: 3cqw;
-  object-fit: cover;
-  object-position: 50% 13%;
 }
 
 /* 三个阶段共用 810 × 1440 原画上的职业框、便签与按钮。 */
