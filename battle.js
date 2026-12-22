@@ -1915,29 +1915,15 @@ function passiveLevel(u, k) {
 function tuning(u, k) {
   return SK[k].tuning[Math.max(0, rank(u, k) - 1)];
 }
+/** 便签与战斗使用相同的被动升级倍率。 */
+function passiveScale(k, lv) {
+  return ["S1", "F2", "W2", "S3", "M2", "H2", "H3", "P1", "P2", "K1", "K2", "M3"].includes(k)
+    ? buff(lv) : boost(lv);
+}
 /** 计算被动技能的实际强度。参数：u（单位）、k（路线编号）。返回：生效数值。 */
 function passiveValue(u, k) {
-  let lv = passiveLevel(u, k);
-  if (!lv) return 0;
-  return (
-    tuning(u, k).p *
-    ([
-      "S1",
-      "F2",
-      "W2",
-      "S3",
-      "M2",
-      "H2",
-      "H3",
-      "P1",
-      "P2",
-      "K1",
-      "K2",
-      "M3",
-    ].includes(k)
-      ? buff(lv)
-      : boost(lv))
-  );
+  const lv = passiveLevel(u, k);
+  return lv ? tuning(u, k).p * passiveScale(k, lv) : 0;
 }
 /** 汇总职业光环。参数：u（单位）、all（单位集合）、k（路线编号）。返回：光环强度。 */
 function classAura(u, all, k) {

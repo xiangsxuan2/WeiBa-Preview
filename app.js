@@ -2888,7 +2888,7 @@ function detail(p, back = close) {
         ${next}
       </div>
     </div>
-    <div class="palPanels">${profileStats(p)}${skillButtons(p, refresh)}</div>
+    <div class="palPanels">${profileStats(p)}${skillButtons(p)}</div>
     ${btn(animalTalents(p).map((s) =>
       `<span class="palTrait">${draw("front", s, "6.8cqw")}${RACIAL[s].name}</span>`).join("") +
       talentIcon(p.tal, "7cqw") + "天赋与旅程" + svg("back"),
@@ -3084,7 +3084,7 @@ function jobCards(p, id, rank, choose) {
 }
 
 /** 左栏被动，右栏主动。整栏点按可查看对应阶段的技能详情。 */
-function jobNote(p, id, rank, refresh) {
+function jobNote(p, id, rank) {
   const equipped = skillList(p);
   const columns = [id + "p", id].map(key => {
     const skill = SK[key];
@@ -3099,17 +3099,17 @@ function jobNote(p, id, rank, refresh) {
         <span><em>${type}${note}</em><b style="--letters:${skill.name.length}">${skill.name}</b></span>
        </span>
        <span class="jobBrief">${skill.briefs[rank - 1]}</span>`,
-      () => skillDetail(key, level || 1, refresh, rank),
+      () => skillDetail(key, level || 1, rank),
       "jobEffect",
       skill.name + " · 查看技能详情",
-      `aria-description="${esc(description)}"`,
+      `aria-description="${esc(description)}" aria-haspopup="dialog"`,
     );
   });
   return `<div class="pathInfo">${columns.join("")}</div>`;
 }
 
 /** 三次转职共用同一张手绘底图、纸框和确认按钮。 */
-function jobPage(p, id, rank, { confirm, refresh, back = null, choose }) {
+function jobPage(p, id, rank, { confirm, back = null, choose }) {
   const title = SK[p.base].job + ["", "一转", "二转", "三转"][rank];
   const key = p.s + id[0];
   // 初始路线有带标题的整幅原画。其他路线和进阶页把对应立绘放回同一片草地。
@@ -3123,7 +3123,7 @@ function jobPage(p, id, rank, { confirm, refresh, back = null, choose }) {
     title,
     painting + jobInk +
       (rank === 1 ? "" : `<span class="jobOwner" style="--letters:${[...p.name].length + 4}">${esc(p.name)} · Lv.${p.lv}</span>`) +
-      jobCards(p, id, rank, choose) + jobNote(p, id, rank, refresh) +
+      jobCards(p, id, rank, choose) + jobNote(p, id, rank) +
       btn("", confirm, "artConfirm", "确认转职") +
       sceneOutline("M50 738Q55 691 108 692H321L354 700Q375 679 376 710Q402 717 403 744L371 760Q359 778 319 779H102Q53 777 50 738Z"),
     back,
@@ -3137,7 +3137,7 @@ function promote(p, fromFusion = false, back = close, id) {
   id = id || initialRoute[p.s + p.base[0]] || pathOptions(p)[0];
   const choose = key => promote(p, fromFusion, back, key);
   jobPage(p, id, 1, {
-    choose, back, refresh: () => choose(id),
+    choose, back,
     confirm() {
       if (unit(g, p.id) !== p || !canUp(p)) return;
       if (!fromFusion) snapshot();
@@ -3222,7 +3222,7 @@ function showGrowth(done) {
   $("#toast").className = "";
   actions.length = keep;
   const rank = entry.rank ?? tier(p);
-  jobPage(p, p.path, rank, { confirm: next, refresh: () => showGrowth(done) });
+  jobPage(p, p.path, rank, { confirm: next });
 }
 
 
@@ -3438,7 +3438,7 @@ function fusion(a, c, back = close) {
   /** 查看格子详情。参数：cell（格子）、again（返回回调）。返回：无。 */
   function inspect(cell, again) {
     if (cell.skill)
-      return skillDetail(cell.skill.id, cell.skill.lv, again, cell.rank);
+      return skillDetail(cell.skill.id, cell.skill.lv, cell.rank);
     modal(
       cell.title,
       '<div class="center">' +
@@ -6175,6 +6175,34 @@ function statusRenderer(c, calm, layout) {
 
 
 // ui/skillEffects.js
+/** 只换算会随技能等级成长的参数，保留触发门槛、人数和固定状态强度。 */
+function currentSkillText(id, lv, rank) {
+  const skill = SK[id];
+  const route = id.slice(0, 2);
+  const amount = n => statusNumber(n * boost(lv));
+  const strength = n => statusNumber(n * buff(lv));
+  if (!skill.template) {
+    // 基础技能表只有末项百分比是技能倍率，回春和守誓前面的 85% 是触发门槛。
+    return skill.desc.replace(/(\d+)%(?!.*%)/, (_, n) => (id === "K0" ? strength(n) : amount(n)) + "%");
+  }
+  const d = SK[route].tuning[rank - 1];
+  return skill.template.replace(/\{(\w+)\}/g, (_, field) => {
+    const value = d[field];
+    switch (field) {
+      case "p": return statusNumber(value * passiveScale(route, lv));
+      case "a": return ["H2", "K1", "K2"].includes(id) ? strength(value) : amount(value);
+      case "heal": case "burn": return amount(value);
+      case "haste": case "defense": case "effect": return strength(value);
+      case "secs": return id === "W2" ? tauntSeconds(value, lv) : value;
+      case "extra": return d.rescue ? value.replace(d.rescue + "%", amount(d.rescue) + "%") : value;
+      default: return value;
+    }
+  });
+}
+
+// 战吼在战场上以每秒 20 步取整。
+const tauntSeconds = (seconds, lv) => Math.round(20 * seconds * buff(lv)) / 20;
+
 // 展示技能本身的数值。图标、状态名和指定强度的换算沿用战斗图例。
 function skillSign(key, seconds, trigger, effect) {
   const kind = negativeSigns.has(key) ? "减益" : "增益";
@@ -6220,7 +6248,7 @@ function skillEffectRows(id, lv, rank) {
     case "K0": return skillSign("lucky", "光环", "自身及2.5格内友军", `受到的伤害降低${strength(6)}%，同名只取最高值`);
     case "W1": return skillSign("giftRate", 3, "一次旋斩命中至少3人时，", 20);
     case "W2":
-      return skillSign("taunt", Math.round(20 * d.secs * buff(lv)) / 20, `${d.radius}格内的敌人`, "优先攻击施法者。小首领持续时间减半，大首领免疫") +
+      return skillSign("taunt", tauntSeconds(d.secs, lv), `${d.radius}格内的敌人`, "优先攻击施法者。小首领持续时间减半，大首领免疫") +
         skillSign("roarGuard", 4, "有敌人抵抗嘲讽时，", `自身${signDescription("roarGuard", strength(d.defense))}。多人抵抗也只生效一次`) +
         skillSign("giftMirror", 3, "施法后自身获得镜匣。", d.mirror);
     case "W2p": return skillSign("focus", "被瞄准时", "每有一名敌人瞄准自己，", `护甲和魔抗各增加${strength(d.p)}点。敌人转移目标后失去这份加成`);
@@ -6311,15 +6339,35 @@ function skillRandomEffects(id, lv, rank) {
     </div>`).join("");
 }
 
+// 两层原生弹窗只覆盖当前页面，逐层关闭时由浏览器还原焦点。
+function skillDialog(cls, title, label, content) {
+  const dialog = document.createElement("dialog");
+  dialog.className = cls;
+  dialog.setAttribute("aria-label", title);
+  dialog.innerHTML = (layer.querySelector("#jobPaint") ? "" : jobInk) +
+    `<form method="dialog"><button class="effectClose" aria-label="关闭${label}">${svg("close")}</button></form>` + content;
+  layer.append(dialog);
+  dialog.onclick = e => {
+    if (e.target === dialog) dialog.close();
+  };
+  dialog.onclose = () => {
+    dialog.remove();
+    sound("close");
+  };
+  sound("tab");
+  dialog.showModal();
+  Transition.shift(dialog);
+  return dialog;
+}
+
 function showSkillEffects(id, lv, rank, stage) {
-  const dialog = layer.querySelector(".skillEffects");
-  dialog.innerHTML = `<div class="effectPaper">
-    <div class="detailTitle"><h3 class="inkHeadline">${SK[id].name}</h3></div>
-    <div class="effectStage">${stage} · Lv.${lv}</div>
-    <form method="dialog"><button class="effectClose" aria-label="关闭效果详解">${svg("close")}</button></form>
-    <div class="effectBody">${skillEffectRows(id, lv, rank)}</div>
-    <span class="effectMore" aria-hidden="true"></span>
-  </div>`;
+  const dialog = skillDialog("skillEffects", SK[id].name + " · 效果详解", "效果详解", `
+    <div class="effectPaper">
+      <div class="detailTitle"><h3 class="inkHeadline">${SK[id].name}</h3></div>
+      <div class="effectStage">${stage} · Lv.${lv}</div>
+      <div class="effectBody">${skillEffectRows(id, lv, rank)}</div>
+      <span class="effectMore" aria-hidden="true"></span>
+    </div>`);
   const body = dialog.querySelector(".effectBody");
   const tabs = body.querySelectorAll(".effectChoices button");
   const lists = body.querySelectorAll(".effectPool");
@@ -6337,22 +6385,15 @@ function showSkillEffects(id, lv, rank, stage) {
       scrollHint();
     };
   });
-  // 点击纸面外关闭，浏览器负责焦点限制、Esc 和关闭后的焦点恢复。
-  dialog.onclick = e => {
-    if (e.target === dialog) dialog.close();
-  };
-  dialog.onclose = () => sound("close");
-  dialog.showModal();
   if (body.scrollHeight > body.clientHeight) body.tabIndex = 0;
   scrollHint();
-  Transition.shift(dialog);
 }
 
 
 // ui/album.js
 // 展示图鉴、技能详情、伙伴档案和旅程记录。
 /** 伙伴资料中的技能按本职、继承顺序排列。 */
-function skillButtons(p, back) {
+function skillButtons(p) {
   const skills = skillList(p),
     capacity = p.q + nativeCount(p),
     few = skills.length <= 2;
@@ -6363,9 +6404,10 @@ function skillButtons(p, back) {
       skillIcon(id, "100%") +
         (few ? `<em style="--letters:${skill.name.length}">${skill.name}</em>` : "") +
         `<span>${type} · ${lv}级</span>`,
-      () => skillDetail(id, lv, back, skillTier(p, id)),
+      () => skillDetail(id, lv, skillTier(p, id)),
       "skillIcon",
       `${type} · ${skill.name} Lv.${lv}`,
+      'aria-haspopup="dialog"',
     );
   });
   const hint = p.path ? "主动与被动可换" : "基础技能固定";
@@ -6375,74 +6417,33 @@ function skillButtons(p, back) {
     ${skills.length === capacity ? `<div class="skillHint">${hint}</div>` : ""}
   </section>`;
 }
-/** 预览只切换便签，不改变携带的技能、转职选择或合成草稿。 */
-function skillDetail(k, lv, back, t = 1) {
+/** 只显示入口传入的生效阶段，本职和继承技能沿用各自的等级。 */
+function skillDetail(k, lv, rank = 1) {
   const s = SK[k];
-  const jobs = [s.job, s.up, s.final];
-  const stages = ["一转", "二转", "三转"];
-  let shown = t;
-  // 切换转职预览时复用同一个按钮动作，打开时才读取当前便签。
-  const effects = cb(() => {
-    const stage = s.texts ? stages[shown - 1] + (shown === t ? "" : "预览") : "基础";
-    showSkillEffects(k, lv, shown, stage);
-  });
-  function facts(rank) {
-    const trigger = s.type.startsWith("主动") ? "射程 " + skillRange(k, rank) + " 格" : "自动触发";
-    return `<b>${jobs[rank - 1]}</b><span>${s.type}</span><span>${trigger}</span><b>Lv.${lv}</b>`;
-  }
-  function notes(rank) {
-    const heading = s.texts
-      ? stages[rank - 1] + (rank === t ? "效果" : "预览")
-      : "技能效果";
-    const pools = poolDetails(k, lv, rank);
-    return `<button class="skillNote" data-do="${effects}" aria-haspopup="dialog">
-      <span class="skillNoteHead">
-        <span class="inkHeadline">${heading}</span>
-        <span class="effectLink">效果详解${svg("back")}</span>
-      </span>
-      <span class="skillDesc">${s.texts ? s.texts[rank - 1] : s.desc}</span>
-      <span class="skillLimit">${s.note}</span>
-    </button>
-    ${pools ? `<div class="skillPools">${pools}</div>` : ""}`;
-  }
-  function preview(rank) {
-    layer.querySelectorAll(".skillRanks button").forEach((button, i) =>
-      button.setAttribute("aria-pressed", String(i + 1 === rank)));
-    layer.querySelector(".skillFacts").innerHTML = facts(rank);
-    const page = layer.querySelector(".skillNotes");
-    page.innerHTML = notes(rank);
-    if (shown !== rank) Transition.shift(page, Math.sign(rank - shown));
-    shown = rank;
-  }
-  const ranks = s.texts ? jobs.map((name, i) => {
-    const label = stages[i] + ["", " · 30 级", " · 50 级"][i];
-    return btn(
-      badge(k.slice(0, 2) + (i ? "-" + (i + 1) : ""), "12cqw") +
-        `<span style="--letters:${name.length}">${name}</span><small>${label}</small>` + jobCheck,
-      () => preview(i + 1), "pathCard", name + " · " + label,
-      `aria-pressed="${t === i + 1}"`,
-    );
-  }).join("") : "";
-  modal(
-    s.job + " · " + s.name,
-    detailPainting(s.name) +
-    `<div class="skillPortrait">${skillArt(k, "100%")}</div>
-    <div class="skillFacts">${facts(t)}</div>
-    <div class="skillRead">
-      ${ranks ? `<div class="skillRanks" role="group" aria-label="预览各转职阶段">${ranks}</div>` : ""}
-      <div class="skillNotes" aria-live="polite">${notes(t)}</div>
-      <div class="skillGrowth">
-        ${ranks ? "" : "<h3>技能升级</h3>"}
-        <p>效果以 Lv.1 为准，同名合并最高 5 级。</p>
-        <p>每级伤害、治疗和护盾量 +15%，原有增益强度 +8%。指定附加状态的强度固定。</p>
-        ${ranks ? "<p>二转、三转仅限本职，继承只取一转效果。</p>" : ""}
+  const job = [s.job, s.up, s.final][rank - 1];
+  const stage = s.texts ? ["一转", "二转", "三转"][rank - 1] : "基础";
+  const trigger = s.type.startsWith("主动") ? "射程 " + skillRange(k, rank) + " 格" : "自动触发";
+  const pools = poolDetails(k, lv, rank);
+  const dialog = skillDialog("skillWindow", job + " · " + s.name, "技能详情", `
+    <div class="skillCard ${skillTypes[k]}" style="--letters:${s.name.length}">
+      <div class="detailTitle"><h2 class="inkHeadline">${s.name}</h2></div>
+      <div class="skillPortrait">${skillArt(k, "100%")}</div>
+      <div class="skillFacts">
+        <b>${job}</b><span>${s.type}</span><span>${trigger}</span><b>Lv.${lv}</b>
       </div>
-    </div>
-    <dialog class="skillEffects" aria-label="${s.name} · 效果详解"></dialog>` +
-      btn("返回", back, "paint skillBack"),
-    back,
-    "folio skillFolio",
-  );
+      <div class="skillRead">
+        <button class="skillNote" aria-haspopup="dialog">
+          <span class="skillNoteHead">
+            <span class="inkHeadline">当前效果</span>
+            <span class="effectLink">效果详解${svg("back")}</span>
+          </span>
+          <span class="skillDesc">${currentSkillText(k, lv, rank)}</span>
+          ${s.texts ? "" : `<span class="skillLimit">${s.note}</span>`}
+        </button>
+        ${pools ? `<div class="skillPools">${pools}</div>` : ""}
+      </div>
+    </div>`);
+  dialog.querySelector(".skillNote").onclick = () => showSkillEffects(k, lv, rank, stage);
 }
 /** 查看历史旅程。参数：run（旅程记录）、back（返回回调）。返回：无。 */
 function historyView(run, back = close) {
@@ -6829,9 +6830,10 @@ function partnerPage(s, back) {
                   btn(
                     skillIcon(k, "12cqw"),
                     /* 打开技能详情。参数：无。返回：无。 */
-                    () => skillDetail(k, 1, /* 返回物种档案。参数：无。返回：无。 */ () => partnerPage(s, back)),
+                    () => skillDetail(k, 1),
                     "skillIcon",
                     SK[k].name,
+                    'aria-haspopup="dialog"',
                   ),
                 )
                 .join("") +
