@@ -369,10 +369,14 @@
 .skillGrid .skillIcon:only-child {
   width: 100%;
 }
-.skillGrid .spellArt {
-  max-height: 68%;
+/* 四个技能排成两行两列，五、六个每行最多三个。两行始终共用相同的图标尺寸。 */
+.skillGrid:has(> :nth-child(4):last-child) .skillIcon {
+  width: 48%;
 }
-.skillGrid.few .spellArt {
+.skillGrid .skillRing {
+  max-height: min(68%, 13.5cqw);
+}
+.skillGrid.few .skillRing {
   max-height: 56%;
 }
 .skillIcon em {
@@ -2127,7 +2131,7 @@
   object-fit: contain;
 }
 .fusReview {
-  grid-template-rows: 5.2cqw 11cqw 11.7cqw 10.2cqw;
+  grid-template-rows: 5.2cqw 11cqw repeat(2, 10.95cqw);
   align-content: space-evenly;
 }
 .reviewLine {
@@ -2146,6 +2150,11 @@
   width: 9.15cqw;
   height: 9.15cqw;
 }
+/* 两排技能等大，给下排最多六个技能和一个未保留天赋留足横向空间。 */
+.fusReview .reviewLine .fusSlot:has(> .skillRing) {
+  width: 9.7cqw;
+  height: 9.7cqw;
+}
 .reviewLine.notKept {
   gap: 0.65cqw;
 }
@@ -2160,6 +2169,38 @@
 }
 .dreamTrait .art {
   flex-shrink: 0;
+}
+.skillRing {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.skillRing.physical {
+  --ring-color: #e34137;
+  --ring-edge: #ad2723;
+  --ring-shine: #ffdfb5;
+}
+.skillRing.magic {
+  --ring-color: #2584e8;
+  --ring-edge: #155caa;
+  --ring-shine: #d7f7ff;
+}
+.skillRing.support {
+  --ring-color: #f9c507;
+  --ring-edge: #c38604;
+  --ring-shine: #fffbd3;
+}
+.skillRing > svg,
+.skillRing > .spellArt {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+.skillRing > svg {
+  width: 100%;
+  height: 100%;
 }
 .spellArt {
   aspect-ratio: 1;

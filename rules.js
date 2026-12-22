@@ -97,6 +97,17 @@ for (const [id, skill] of Object.entries(SK)) {
   if (skill.passive)
     Object.defineProperty(SK, id + "p", { value: skill.passive });
 }
+// 小图标与战斗飘字共用技能分类，继承时仍看技能本身。双相剑锋物法各半，沿用魔剑士的魔法色。
+const skillTypes = {
+  W0: "physical", W1: "physical", W1p: "physical", W2: "support", W2p: "support", W3: "magic", W3p: "magic",
+  P0: "support", P1: "support", P1p: "support", P2: "magic", P2p: "support", P3: "magic", P3p: "magic",
+  S0: "physical", S1: "physical", S1p: "support", S2: "physical", S2p: "magic", S3: "physical", S3p: "support",
+  F0: "physical", F1: "physical", F1p: "physical", F2: "physical", F2p: "support", F3: "magic", F3p: "support",
+  R0: "physical", R1: "physical", R1p: "physical", R2: "physical", R2p: "physical", R3: "physical", R3p: "physical",
+  M0: "magic", M1: "magic", M1p: "magic", M2: "magic", M2p: "support", M3: "magic", M3p: "support",
+  H0: "support", H1: "support", H1p: "support", H2: "support", H2p: "support", H3: "support", H3p: "support",
+  K0: "support", K1: "support", K1p: "support", K2: "support", K2p: "support",
+};
 /** 统计本职技能栏。参数：p（伙伴）。返回：未转职为1，否则为2。 */
 function nativeCount(p) {
   return p.path ? 2 : 1;

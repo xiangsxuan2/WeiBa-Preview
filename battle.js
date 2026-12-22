@@ -3254,10 +3254,10 @@ function basic(b, u, v) {
     u.ambush = 0;
   }
   if ((knows(u, "F0") || passiveId(u) === "F0") && u.hits % 3 === 0) {
-    poseCue(b, u, v, "F0", "physical");
+    poseCue(b, u, v, "F0", skillTypes.F0);
     if (skillHit(b, u, v, boost(knows(u, "F0") || u.passiveLv || 1), false, false))
       cueSound(b, "fx_F0");
-    fx(b, "cast", u, null, SK.F0.name).skillType = "physical";
+    fx(b, "cast", u, null, SK.F0.name).skillType = skillTypes.F0;
   }
   afterAttack(b, u, v, aim);
   attackItems(b, u, v);
@@ -3381,12 +3381,7 @@ function cast(b, u) {
   casts[k] = (casts[k] || 0) + 1;
   countFormationCast(b, u);
   const label = fx(b, "cast", u, null, SK[k].name, 15);
-  // 按技能本身分类，换职继承或范围技能落空时仍显示正确的类型。
-  if (["W3", "P2", "P3", "F3", "M0", "M1", "M2", "M3"].includes(k))
-    label.skillType = "magic";
-  else if (["W2", "P0", "P1", "H0", "H1", "H2", "H3", "K1", "K2"].includes(k))
-    label.skillType = "support";
-  else label.skillType = "physical";
+  label.skillType = skillTypes[k];
   const pose = poseCue(b, u, v, k, label.skillType);
   const start = b.fx.length;
   remember(b, u.name + "施放" + SK[k].name);

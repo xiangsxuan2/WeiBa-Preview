@@ -3041,10 +3041,17 @@ function skillArt(id, h) {
     id.endsWith("p") ? "spellArt passiveArt" : "spellArt",
   );
 }
+/** 小图标共用手绘圆框，技能详情的大图保留原画。 */
+function skillIcon(id, h) {
+  return `<span class="skillRing ${skillTypes[id]}" style="height:${h}">
+    ${skillArt(id, "69%")}
+    <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#skillBrush"/></svg>
+  </span>`;
+}
 /** 生成职业或技能徽章。参数：id（编号）、h（高度）。返回：HTML 字符串。 */
 function badge(id, h) {
   const branch = id.split("-")[0];
-  if (branch.endsWith("p")) return skillArt(branch, h);
+  if (branch.endsWith("p")) return skillIcon(branch, h);
   return art("jobs/" + id, h);
 }
 const initialRoute = {
@@ -3088,7 +3095,7 @@ function jobNote(p, id, rank, refresh) {
     const description = type + (level ? " Lv." + level : "") + note + " · " + skill.texts[rank - 1];
     return btn(
       `<span class="jobSkillHead">
-        ${skillArt(key, "min(11.5cqw, 6.5cqh)")}
+        ${skillIcon(key, "min(11.5cqw, 6.5cqh)")}
         <span><em>${type}${note}</em><b style="--letters:${skill.name.length}">${skill.name}</b></span>
        </span>
        <span class="jobBrief">${skill.briefs[rank - 1]}</span>`,
@@ -3503,7 +3510,7 @@ function fusion(a, c, back = close) {
                 " Lv." +
                 skill.lv
               : "",
-            img: skill ? skillArt(skill.id, "100%") : "",
+            img: skill ? skillIcon(skill.id, "100%") : "",
           };
         });
       return { left, right };
@@ -6347,7 +6354,7 @@ function skillButtons(p, back) {
     const skill = SK[id],
       type = skill.type.split(" ")[0];
     return btn(
-      skillArt(id, "100%") +
+      skillIcon(id, "100%") +
         (few ? `<em style="--letters:${skill.name.length}">${skill.name}</em>` : "") +
         `<span>${type} · ${lv}级</span>`,
       () => skillDetail(id, lv, back, skillTier(p, id)),
@@ -6814,7 +6821,7 @@ function partnerPage(s, back) {
                 .filter(/* 筛选有配置的技能。参数：k。返回：是否匹配。 */ (k) => SK[k])
                 .map(/* 生成技能按钮。参数：k。返回：HTML 字符串。 */ (k) =>
                   btn(
-                    skillArt(k, "12cqw"),
+                    skillIcon(k, "12cqw"),
                     /* 打开技能详情。参数：无。返回：无。 */
                     () => skillDetail(k, 1, /* 返回物种档案。参数：无。返回：无。 */ () => partnerPage(s, back)),
                     "skillIcon",
