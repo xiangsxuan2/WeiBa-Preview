@@ -4883,15 +4883,20 @@ function intel(back = close) {
   if (chief) return bounty(chief, back);
   waveList(back);
 }
+// 春雨阵会改变永久增益，灵光阵和天雷阵会改变技能周期。预览不能消耗开战抽签。
+function previewEnemyFormation(game = g) {
+  return drawEnemyFormation({ ...game, rng: { ...game.rng } });
+}
 /** 列出关卡波次。参数：back（返回回调）。返回：无。 */
 function waveList(back) {
   const { seed } = encounter(g);
   const waves = battleWaves(g);
-  // 春雨阵会改变围攻首领的永久增益。预览使用随机流副本，不消耗开战抽签。
-  const formation = drawEnemyFormation({ ...g, rng: { ...g.rng } });
+  const formation = previewEnemyFormation();
+  const preview = { stage: g.stage, map: g.map, balanceVersion: BALANCE_VERSION, enemyFormation: formation };
   modal(
     "沿途敌情",
     `<h3>${locationTitle()}</h3>` +
+      (formation ? `<small>面板已计入${formation.name}，永久增益另算。</small>` : "") +
       (g.stage > 30 ? "<small>无尽模式 · 每名敌人额外获得 2 项永久增益。</small>" : "") +
       (coveredWaves(g.stage) ? `<small>第二波最迟${g.stage===29 ? 2.5 : 2}秒进场。每波前排各掩护一名远程，护盾为受护者生命上限的25%，持续3.5秒。刺客与潜伏者不提供掩护。</small>` : "") +
       waves
@@ -4902,7 +4907,7 @@ function waveList(back) {
             (openingPair(g.stage,i+1,wave) ? `<small>${openingPairs[g.stage].tip}</small>` : "") +
             wave.map((k, slot) => enemyCard(g.map, k, battleTrick(g.stage, seed, i + 1, wave, slot),
               enemyOpening(g.stage, seed, i + 1, wave, slot, k, formation),
-              { stage:g.stage, defense:formation?.effect.defense || 0,
+              { ...preview,
                 region:slot === regionalSlot(g.map,g.stage,seed,i+1,wave) } ))
               .join(""),
         )
@@ -4927,12 +4932,22 @@ function enemyAbilities(map, code, trick, region, used) {
     skills.map((s) => row(trick ? "本场" : "战技", [s, TRICKS[s]])).join("") +
     "</div>";
 }
+// 配置和图鉴保留基础秒数。只替换周期与提前首轮，不缩短护盾、控制等持续时间。
+function enemyTimingText(text, b) {
+  const seconds = (n) => enemyCooldown(b, Number(n) * 20) / 20;
+  return text.replace(/每(\d+)秒/g, (_, n) => `每${seconds(n)}秒`)
+    .replace(/(\d+)秒一次/g, (_, n) => `${seconds(n)}秒一次`)
+    .replace("。第21关起首轮提前至第3秒", b.stage >= 21 ? `。首轮在第${seconds(3)}秒` : "");
+}
 function enemyCard(m, k, trick, opening, preview) {
-  let stats = "";
+  let stats = "", speed = 0;
   if (preview) {
-    const {stage, defense, region} = preview;
-    const {arm,mr} = enemyStats(stage,m,k);
-    stats = `<small>护甲 ${arm} · 魔抗 ${mr}${defense ? " · 阵型另加双防 " + defense : ""}</small>`;
+    const {stage, region} = preview;
+    const panel = enemyPanel(preview, k);
+    speed = panel.speed;
+    stats = `<small>生命 ${panel.max} · 攻击 ${panel.power} · 护甲 ${panel.arm} · 魔抗 ${panel.mr}</small>` +
+      `<small>战技冷却 ${trickCooldown(preview, panel.boss) / 20}秒` +
+      (panel.boss ? ` · 交替招式冷却 ${artCooldown(preview) / 20}秒` : "") + "</small>";
     if (stage === 25 && k.startsWith("S")) stats += "<small>首次周期技提前2秒</small>";
     if (region) {
       const [,name,desc] = regionTricks[m];
@@ -4947,7 +4962,7 @@ function enemyCard(m, k, trick, opening, preview) {
     ${gifts.map((key) => signRow(key, ENEMY_GIFT_POWER * 100, "", true, k)).join("")}</details>` : "";
   const name = opening?.variant ? e.variant : e.name;
   return `<section class="foeCard"><div class="pair">${mob(k, "17cqw", m, opening?.variant)}<div><b>${opening?.elite ? "精英 · " : ""}${name}</b>
-    <small>${role.aim} · ${role.tactic} · 基础攻速 ${attacksPerSecond(role.cd)}次/秒</small></div></div>${stats}${details}<small>${e.desc}</small>
+    <small>${role.aim} · ${role.tactic} · 基础攻速 ${attacksPerSecond(role.cd, speed)}次/秒</small></div></div>${stats}${details}<small>${preview ? enemyTimingText(e.desc, preview) : e.desc}</small>
     ${e.area === "无" ? "" : `<small>场地 · ${e.area}</small>`}${show}</section>`;
 }
 
@@ -5030,18 +5045,19 @@ function formation(kind) {
   );
 }
 /** 路线预览和整备悬赏共用同一份数值与应对建议。 */
-function bountyTips(code, stage) {
+function bountyTips(code, stage, enemyFormation = null) {
+  const preview = { stage, balanceVersion: BALANCE_VERSION, enemyFormation };
   const [normalAction, tip, kind] = battleTips[code];
   const action = code === "S5" && summonLimit(stage, code) === 1
     ? `每${PERIOD[code]}秒召斥候，限一次。`
     : `每${PERIOD[code]}秒` + (code === "S2" ? `获得${giantShieldPercent(stage)}%生命盾4秒。` : normalAction);
-  return { action, tip, kind };
+  return { action: enemyTimingText(action, preview), tip: enemyTimingText(tip, preview), kind };
 }
 /** 展示首领悬赏和战术提示。参数：code（首领编码）、back（返回回调）。返回：无。 */
 function bounty(code, back) {
   const foe = world(g).monsters[code];
-  const { action, tip, kind } = bountyTips(code, g.stage);
-  const original = g.map === 1 && code === "S1";
+  const { action, tip, kind } = bountyTips(code, g.stage, previewEnemyFormation());
+  const original = g.map === 1 && code === "S1" && g.stage === 5;
   const page = original
     ? backArt("story/rush")
     : backArt("story/bounty") +
@@ -5769,13 +5785,15 @@ function previewSeed() {
   trialPreview = null;
   return seed;
 }
-function roadChief(n) {
-  if (n % 10 === 0) return "B" + n / 10;
+function roadEncounter(n) {
   if (g?.map === trialMap && g.stage <= 30 && (g.stage === n || routeKind(n) === "locked"))
-    return bossCode({ ...g, stage: n });
+    return { ...g, stage: n };
   if (trialPreview?.map !== trialMap)
     trialPreview = baseGame(seedValue(), false, trialMap, departureLodge());
-  return bossCode({ ...trialPreview, stage: n });
+  return { ...trialPreview, stage: n };
+}
+function roadChief(n) {
+  return n % 10 === 0 ? "B" + n / 10 : bossCode(roadEncounter(n));
 }
 function inspectStage(n, fromJournal = false) {
   if (routeKind(n) !== "locked") selectStage(n, fromJournal);
@@ -5816,8 +5834,10 @@ function roadPoster(n, back) {
   actions.length = keep;
   const code = roadChief(n), big = n % 10 === 0;
   const foe = WORLDS[trialMap].monsters[code];
-  const { action, tip } = bountyTips(code, n);
   const locked = routeKind(n) === "locked";
+  // 未解锁关卡还不能确定阵型。已开放的单关和继续旅程使用下一场的实际周期。
+  const enemyFormation = locked ? null : previewEnemyFormation(roadEncounter(n));
+  const { action, tip } = bountyTips(code, n, enemyFormation);
   const tabs = (big ? [10, 20, 30] : [5, 15, 25]).map((stage) =>
     btn(mob(roadChief(stage), "9.4cqw", trialMap) + stage + " 关",
       () => roadPoster(stage, back), "chiefTab", "查看第" + stage + "关悬赏",

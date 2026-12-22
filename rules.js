@@ -552,7 +552,8 @@ function win(g, units) {
     return true;
   }
   const boss = isBoss(g.stage), reserves = bench(g);
-  const big = g.stage % 10 === 0, xp = boss ? 280 : 210;
+  // 每五关全勤共 1000 经验，合成、奇遇和道具的额外成长另算。
+  const big = g.stage % 10 === 0, xp = boss ? 240 : 190;
   // 第 19 关后累计 5 + 16×2 + 2×5 + 9 = 56 枚，够买七件稀有道具。
   let gold = big ? 9 : boss ? 5 : 2;
   if (flags(g, 94)) gold += boss ? (reserves.length ? 3 : 0) : 1;

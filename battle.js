@@ -602,6 +602,7 @@ const guard = (u) => u.sh.reduce(/* 累加。参数：n、x。返回：护盾总
   buff = (n) => 1 + 0.08 * (n - 1);
 // 旧回放没有保存概率上限。新战场连同后续波次和援军的普攻间隔一起保存。
 const legacyHitCaps = { crit: 0.75, dodge: 0.45 };
+const BALANCE_VERSION = 5;
 /** 根据阵容和遭遇配置创建战斗。参数：g（旅程）。返回：初始战场。 */
 function battle(g) {
   let stage = g.stage,
@@ -610,7 +611,7 @@ function battle(g) {
       stage,
       map: g.map,
       // 开场快照保留规则版本。旧战场没有此字段，后续出兵和施法仍沿用原规则。
-      balanceVersion: 4,
+      balanceVersion: BALANCE_VERSION,
       sources: {},
       attackRules: {
         ...HIT_CAPS,
@@ -2188,11 +2189,14 @@ function formationProgress(b, enemy) {
   return enemy ? (b.enemyFormationProgress ??= {}) : b;
 }
 
-// 只缩短主动技能周期，保留预警时长、普攻间隔和场地机关的节奏。
+// 关卡与阵型分别缩短主动技能周期，合并后只取整一次。预警、场地与阵型脉冲不变。
 function enemyCooldown(b, ticks) {
+  const growth = b.balanceVersion >= 5 ? enemyGrowth(b.stage, b.stage % 10 === 0).cooldown : 0;
   const reduction = b.enemyFormation?.effect.cooldown || 0;
-  return Math.round(ticks * (1 - reduction / 100));
+  return Math.round(ticks * (1 - growth / 100) * (1 - reduction / 100));
 }
+const trickCooldown = (b, boss) => enemyCooldown(b, boss ? 180 : 140);
+const artCooldown = (b) => enemyCooldown(b, 96);
 
 // 敌方战技和首领招式复用技能回声队列，记录原目标与施法时的数值。
 // 普攻特长、场地、持续伤害和回声本身不经过这三个入口。
@@ -2830,7 +2834,7 @@ function startRegionalTrick(b,u,v) {
       break;
   }
   u.regionUsed = true;
-  u.trickAt = b.t + enemyCooldown(b,140);
+  u.trickAt = b.t + trickCooldown(b, false);
   u.strike = b.t;
   enemyLabel(b,u,name,map===2 ? "support" : [1,3,7].includes(map) ? "physical" : "magic");
   return true;
@@ -2951,8 +2955,25 @@ const FIELD_NAMES = [
   "暗幕",
   "星雨",
 ];
-/** 按关卡和种类计算敌方属性。参数：stage（关卡号）、map（地图编号）、k（敌人编码）。返回：属性对象。 */
-function enemyStats(stage, map, k, version = 2) {
+// 第11关起叠加到原有曲线。双防按点数，其余为百分数。无尽保留封顶值，由原指数继续增长。
+function enemyGrowth(stage, big) {
+  if (stage <= 10) return { hp: 0, power: 0, defense: 0, rate: 0, cooldown: 0 };
+  // 大首领战已有高倍率、场地和永久增益，投石援军跟随本场首领。
+  if (big) return stage <= 20
+    ? { hp: 4, power: 4, defense: 1, rate: 5, cooldown: 5 }
+    : { hp: 1, power: 5, defense: 1, rate: 7, cooldown: 7 };
+  const defense = Math.min(10, Math.ceil((stage - 10) / 2));
+  if (stage <= 15) {
+    const n = stage - 10;
+    return { hp: 8 + 2 * n, power: 4 + 2 * n, defense, rate: 4 + n, cooldown: 5 + n };
+  }
+  // 第16关扩编且主力陆续二转。第22关起固定协作陆续加入，血攻加成和出手节奏封顶。
+  const n = Math.min(6, stage - 16);
+  return { hp: 34 + n, power: 19 + n, defense, rate: 12 + n, cooldown: 14 + n };
+}
+
+/** 按关卡和种类计算敌方属性。旧战场的后续波次和召唤物沿用开场版本。 */
+function enemyStats(stage, map, k, version = BALANCE_VERSION, reinforcement = false) {
   const m = WORLDS[map].monsters[k],
     s = Math.min(30, stage) - 1,
     extra = Math.max(0, stage - 30),
@@ -2994,28 +3015,46 @@ function enemyStats(stage, map, k, version = 2) {
     stats.max = Math.floor(stats.max * 0.9);
     stats.power = Math.floor(stats.power * 0.95);
   }
+  if (version >= 5 && stage > 10) {
+    const growth = enemyGrowth(stage, big || (reinforcement && k === "E03"));
+    // 后段小首领用攻击追赶扩编。巨盾和自疗按生命上限计算，限制二者的复合收益。
+    const hp = k === "S2" || k === "S4" ? Math.min(25, growth.hp) : growth.hp;
+    const powerBonus = growth.power + (stage >= 25 && k.startsWith("S") ? 35 : 0);
+    stats.max = Math.floor(stats.max * (100 + hp) / 100);
+    stats.power = Math.floor(stats.power * (100 + powerBonus) / 100);
+    stats.arm += growth.defense;
+    stats.mr += growth.defense;
+    stats.speed = growth.rate / 100;
+  }
+  return stats;
+}
+// 备战敌情和实际入场共用计入阵型、尚未结算永久增益的面板。
+function enemyPanel(b, k, reinforcement = false) {
+  const effect = b.enemyFormation?.effect || {};
+  const stats = enemyStats(b.stage, b.map, k, b.balanceVersion || 0, reinforcement);
+  // 投石援兵同样携带战技，降低基础属性以控制多轮召唤的总压力。
+  if (reinforcement && k === "E03") {
+    stats.power = Math.floor(stats.power * 0.72);
+    stats.max = Math.floor(stats.max * 0.8);
+  }
+  stats.max = Math.floor(stats.max * (1 + (effect.hp || 0) / 100));
+  stats.power = Math.floor(stats.power * (1 + (effect.power || 0) / 100));
+  stats.arm += effect.defense || 0;
+  stats.mr += effect.defense || 0;
+  stats.speed = (stats.speed || 0) + (effect.rate || 0) / 100;
   return stats;
 }
 /** 将敌人放入战场。参数：b（战场）、k（敌人编码）、x（横坐标）、y（纵坐标）。返回：无。 */
 function addEnemy(b, k, x, y, slot = b.no, reinforcement = false) {
   const role = TROOPS[k];
   const effect = b.enemyFormation?.effect || {};
-  const stats = enemyStats(b.stage, b.map, k, b.balanceVersion || 0);
-  // 投石援兵同样携带战技，降低基础属性以控制多轮召唤的总压力。
-  if (reinforcement && k === "E03") {
-    stats.power = Math.floor(stats.power * 0.72);
-    stats.max = Math.floor(stats.max * 0.8);
-  }
+  const stats = enemyPanel(b, k, reinforcement);
   const opening = enemyOpening(b.stage, b.trickSeed ?? b.stage, b.wave, b.waves[b.wave - 1] || [],
     slot, k, b.balanceVersion ? b.enemyFormation : null, b.balanceVersion || 0);
   let a = initFighter({
     ...stats,
     variant: opening.variant,
     name: opening.variant ? WORLDS[b.map].monsters[k].variant : stats.name,
-    max: Math.floor(stats.max * (1 + (effect.hp || 0) / 100)),
-    power: Math.floor(stats.power * (1 + (effect.power || 0) / 100)),
-    arm: stats.arm + (effect.defense || 0),
-    mr: stats.mr + (effect.defense || 0),
     enemy: true,
     elite: opening.elite,
     code: k,
@@ -3027,7 +3066,6 @@ function addEnemy(b, k, x, y, slot = b.no, reinforcement = false) {
     wave: b.wave,
     reinforcement,
     crit: 0.05 + (effect.crit || 0) / 100,
-    speed: (effect.rate || 0) / 100,
     walk: role.walk * (1 + (effect.walk || 0) / 100),
     dist: role.dist + (role.dist >= 3 ? effect.reach || 0 : 0),
     trick: battleTrick(b.stage, b.trickSeed ?? b.stage, b.wave, b.waves[b.wave - 1], slot, k, b.balanceVersion || 0),
@@ -3676,7 +3714,7 @@ function tryTrick(b, u, v) {
   if ((k === "回春" || k === "净泉") && friends[0].hp === friends[0].max &&
       (k === "回春" || !debuffs(b, friends[0]).length)) return false;
   const magic = magicTricks.includes(k) || (k === "缓击" && TROOPS[u.code].magic);
-  u.trickAt = t + enemyCooldown(b, u.boss ? 180 : 140);
+  u.trickAt = t + trickCooldown(b, u.boss);
   u.recover = t + 5;
   u.strike = t;
   countFormationCast(b, u, k);
@@ -3910,7 +3948,7 @@ function scheduleArts(b, u, targets) {
     }
   }
   u.nextRoleArt = region;
-  u.artAt = t + enemyCooldown(b, 96);
+  u.artAt = t + artCooldown(b);
   remember(b, u.name + " · " + name);
 }
 
