@@ -2487,6 +2487,35 @@ function rewardBtn(kind, title, cls = "light bonus") {
     cls,
   );
 }
+// 卡皮巴拉的约定。两种领取状态共用同一张便笺，确认时由 reward 再次校验资格。
+const luckyPortrait = "summon/lucky-capybara";
+function showLuckyOffer(direct, skip, confirm) {
+  const message = direct ? "保护期内免广告，直接领取" : "看完广告，就能再摇一次";
+  const label = direct ? "直接领取" : "观看广告";
+  const mark = direct ? svg("check")
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4a1 1 0 0 1 1.6-.8l12 8a1 1 0 0 1 0 1.6l-12 8A1 1 0 0 1 7 20Z"/></svg>';
+  const flower = `<svg viewBox="0 0 24 24" aria-hidden="true">
+    ${seq(5).map(i => `<ellipse cx="12" cy="6.2" rx="4.15" ry="5.95" fill="#7e95d3" transform="rotate(${i * 72} 12 12)"/>`).join("")}
+    <circle cx="12" cy="12" r="3" fill="#ffce54"/></svg>`;
+  sound("tab");
+  view.inert = true;
+  actions.length = keep;
+  Transition.panel(`<div class="veil luckyVeil">
+    <section class="luckyOffer" role="dialog" aria-modal="true" aria-label="保底召唤">
+      <header>${btn(svg("close"), skip, "luckyClose", "返回上一级")}</header>
+      <div class="luckyNote">
+        <h2>${flower}保底召唤${flower}</h2>
+        <p>“放心，这次<b>一定能连线</b>！”<small>${message}</small></p>
+        <div class="luckyActions">
+          ${btn("去整备", skip, "luckySkip")}
+          ${btn(`<span>${mark}</span>${label}`, confirm, "luckyClaim", label)}
+        </div>
+      </div>
+      ${art(luckyPortrait, "auto", "摇铃的卡皮巴拉", "luckyMascot")}
+    </section>
+  </div>`);
+}
+
 /** 启动激励流程。参数：kind（奖励类型）。返回：无。 */
 function reward(kind) {
   if (!eligible(kind)) return;
@@ -2506,15 +2535,7 @@ function reward(kind) {
     function skip() {
       if (g.board === board && eligible("lucky")) afterSummons();
     }
-    const question = direct
-      ? "保护期内免广告，再摇一次保证连线。"
-      : "是否观看广告？<br>此次为保底召唤必召唤成功。";
-    return modal(
-      "保底召唤",
-      `<div class="center">${icon(7, "23cqw")}</div><p>${question}</p>` +
-        line(lite("去整备", skip), btn(direct ? "直接领取" : "观看广告", confirm)),
-      skip,
-    );
+    return showLuckyOffer(direct, skip, confirm);
   }
   const text = {
     retry: `保留队伍，重新布阵，再战同一批敌人。本局还可重试 ${retriesLeft()} 次，机会用完后再战败将自动结束旅程。`,
@@ -9047,6 +9068,8 @@ function drawSummon(bonus) {
   // 连续揭窗不会切换页面，趁本次演出准备下一座房屋及可能的赠礼入场画。
   const upcoming = nextRoll(g);
   if (!liteLoading && upcoming) warmArtwork(SummonScenes.upcoming(upcoming));
+  // 已确定最后一盘会弹出保底提示时，趁揭窗预载卡皮巴拉。
+  if (!upcoming && g.lucky) picture(luckyPortrait);
   const run = g;
   const current = () => g === run && anim && g.board === r;
   /** 摇铃画布在最上层，遮罩下只显示已结算的九扇窗。 */
