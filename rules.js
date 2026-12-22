@@ -422,12 +422,13 @@ const tier = (p) => (!p.path ? 0 : p.lv >= 50 ? 3 : p.lv >= 30 ? 2 : 1);
 const role = (p) => skillOf(p)[["job", "job", "up", "final"][tier(p)]];
 /** 查找当前地图配置。参数：g（旅程）。返回：章节数据。 */
 const world = (g) => WORLDS[g.map];
+// 编队规则独立于战斗快照。旧章节沿用原种子和首领，已开战的波次保持不变。
+const ENCOUNTER_VERSION = 2;
 /** 定位当前关卡。参数：g（旅程）。返回：遭遇配置。 */
 function encounter(g) {
   const n = index30(g.stage), saved = g.encounters[n - 1];
   const stage = g.stage > 30 ? n + 30 : n;
-  if (saved.stage === stage) return saved;
-  // 旧章节只有名单和种子。保留原首领，不修改存档、已开战的快照和随机流。
+  if (saved.stage === stage && saved.version === ENCOUNTER_VERSION) return saved;
   const chief = saved.waves[0].find(k => /^[SB]/.test(k));
   return buildEncounter(g.map, stage, saved.seed, chief);
 }
@@ -473,11 +474,12 @@ function fixedLineups(stage, chief) {
 
 // 第 3 关引入增援，随后每隔 6～7 关加一波。第 28 关的两组协作各占四人。
 const WAVE_MILESTONES = [3, 10, 16, 23, 29];
-// 无尽沿用终关的规模。除固定编队外，剩余名额按波均分，余数先上。
+// 首关 2 名，每逢偶数关增加 1 名。第 30 关和无尽均为 17 名。
+// 除固定编队外，剩余名额按波均分，余数先上。
 function buildEncounter(map, stage, seed, chief) {
   const n = Math.min(stage, 30), waveCount = 1 + WAVE_MILESTONES.filter(start => n >= start).length;
   const waves = fixedLineups(stage, chief);
-  let remaining = 2 + Math.floor(n / 3) - waves.flat().length;
+  let remaining = 2 + Math.floor(n / 2) - waves.flat().length;
   while (waves.length < waveCount) {
     const count = Math.ceil(remaining / (waveCount - waves.length));
     waves.push(Array(count).fill(null));
@@ -504,7 +506,7 @@ function buildEncounter(map, stage, seed, chief) {
       line[j] = pick(draw, valid, "enemy");
     }
   }
-  return { stage, waves, seed };
+  return { version: ENCOUNTER_VERSION, stage, waves, seed };
 }
 
 function buildChapter(g, endless = false) {

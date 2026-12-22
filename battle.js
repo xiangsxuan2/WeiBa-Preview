@@ -2919,7 +2919,7 @@ function battleWaves(g) {
 // 从本波入场起计时。提前清场仍由战斗时钟负责衔接。
 function waveDelay(stage, wave, version = BALANCE_VERSION) {
   if (version >= 7) {
-    // 中段两人开场的普通关缩短波间隔，避免拆波后敌人逐个被击破。
+    // 中段部分普通关缩短波间隔，避免拆波后敌人逐个被击破。
     if ((stage >= 11 && stage <= 14) || [17, 19, 23].includes(stage)) return 60;
     if (wave === 1 && [16, 18, 21].includes(stage)) return 80;
     if (stage === 25 && wave === 1) return 120;
