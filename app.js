@@ -7254,23 +7254,155 @@ function decorate() {
 // 伙伴使用同一套关节坐标。每一行是时间（秒）、握柄 x/y、铃身角、头部角（度）、
 // 下蹲高度、表情、向前伸出的倍率。末尾有音高的三帧同时驱动铃舌、声波和开窗。
 const BellPartners = (() => {
-  const rest = [0, 375, 213, -10, 0, 0, 0, 1];
   const orders = [
     [4, 3, 5, 0, 2, 6, 8, 1, 7], [6, 3, 0, 1, 4, 7, 8, 5, 2],
     [8, 7, 6, 3, 4, 5, 2, 1, 0], [1, 8, 3, 5, 6, 2, 7, 0, 4],
     [0, 2, 6, 8, 4, 1, 3, 5, 7],
   ];
-  function motion(title, index, frames) {
+  function motion(title, index, frames, rest = [375, 213, -10, 0, 0, 0, 1]) {
     const strikes = frames.filter(f => f[8]);
     const hits = strikes.map(f => f[0]);
     const end = hits[2];
     return {
       title, index, hits, order: orders[index], freq: strikes.map(f => f[8]),
       go: end + .19, span: .64,
-      frames: [rest, ...frames, [end + .55, ...rest.slice(1)]],
+      frames: [[0, ...rest], ...frames, [end + .55, ...rest]],
     };
   }
+  // 待机时让开斗笠和长耳。猴子的头靠近铃柄，手腕再往外收一点。
+  const raised = (title, index, frames) => motion(title, index, frames, [388, 232, -10, 0, 0, 0, 1]);
+  const monkeyMotion = (title, index, frames) => motion(title, index, frames, [410, 232, -6, 0, 0, 0, 1]);
   const cast = {
+    panda: [
+      // 前两响在肩旁轻叩，第三响随身体作揖，压低铃口。
+      raised("青竹三叩", 0, [
+        [.20, 402, 168, -4, -6, 0, 0, .95],
+        [.46, 380, 269, -16, 8, 30, 1, 1, 988],
+        [.72, 410, 188, 4, -4, 0, 0, .97],
+        [.97, 416, 302, 12, 12, 53, 1, 1.03, 1175],
+        [1.27, 383, 156, -8, -9, 0, 0, .94],
+        [1.62, 352, 393, -13, 18, 112, 1, 1.08, 784],
+      ]),
+      raised("左右摇摆", 1, [
+        [.20, 416, 235, 8, 7, 12, 0, 1],
+        [.50, 305, 185, -38, -16, 0, 2, .98, 1047],
+        [.77, 383, 333, -4, 0, 53, 1, 1.04],
+        [1.04, 457, 188, 23, 16, 0, 0, 1, 880],
+        [1.30, 412, 310, 8, 4, 40, 1, 1.02],
+        [1.62, 347, 166, -27, -13, 0, 2, 1.12, 1319],
+      ]),
+      raised("午睡惊醒", 2, [
+        [.33, 410, 324, 9, 14, 64, 1, .96, 880],
+        [.59, 391, 293, -3, 7, 36, 1, .94],
+        [.96, 360, 446, -17, 22, 171, 1, .83, 659],
+        [1.27, 364, 463, -14, 24, 188, 1, .82],
+        [1.50, 375, 115, -18, -16, 0, 0, 1.17, 1760],
+        [1.68, 400, 228, 6, 3, 23, 2, 1],
+      ]),
+      raised("竹海听风", 3, [
+        [.21, 434, 320, 15, 13, 52, 0, .98],
+        [.48, 375, 366, -17, 5, 70, 1, 1, 784],
+        [.76, 302, 226, -36, -12, 0, 1, .95],
+        [1.02, 372, 112, -9, -19, 0, 0, .94, 1175],
+        [1.26, 453, 174, 23, 2, 6, 0, 1],
+        [1.56, 411, 326, 29, 13, 53, 2, 1.12, 1568],
+      ]),
+      raised("春笋破土", 4, [
+        [.22, 361, 293, -19, 7, 41, 0, .95],
+        [.60, 344, 490, -17, 8, 314, 1, .76, 659],
+        [.84, 368, 399, 0, 0, 202, 0, .88],
+        [1.04, 417, 465, 18, 14, 267, 1, .83, 988],
+        [1.24, 405, 383, 6, 7, 136, 0, .94],
+        [1.47, 327, 138, -22, -12, 0, 2, 1.30, 1319],
+      ]),
+    ],
+    rabbit: [
+      raised("长耳听风", 0, [
+        [.15, 419, 187, 5, 5, 5, 0, .97],
+        [.36, 319, 198, -23, -15, 22, 2, .95, 1760],
+        [.65, 334, 215, -17, -12, 24, 0, .96],
+        [.91, 460, 229, 22, 15, 32, 1, 1, 1976],
+        [1.12, 418, 264, 11, 7, 48, 0, .98],
+        [1.35, 362, 143, -16, -6, 0, 2, 1.12, 2349],
+      ]),
+      // 落地压低手腕，起跳时铃铛逐次升高。
+      raised("三跳登高", 1, [
+        [.18, 367, 378, -6, 10, 129, 1, .87],
+        [.37, 396, 248, 10, -4, 37, 0, .98, 1568],
+        [.57, 399, 343, 2, 9, 103, 1, .95],
+        [.79, 338, 174, -24, -9, 6, 0, 1.02, 1976],
+        [1.02, 354, 354, -8, 12, 126, 1, .91],
+        [1.30, 400, 103, 6, -13, 0, 2, 1.14, 2637],
+      ]),
+      raised("满弓飞星", 2, [
+        [.19, 372, 296, -17, 5, 42, 0, 1],
+        [.42, 439, 217, 14, 8, 31, 2, .92, 1661],
+        [.71, 387, 163, -2, -6, 0, 0, .84, 2093],
+        [1.02, 437, 160, 18, -12, 12, 2, .74],
+        [1.20, 441, 174, 16, -9, 19, 2, .76],
+        [1.36, 312, 201, -9, -5, 0, 0, 1.49, 2489],
+      ]),
+      raised("月牙跳步", 3, [
+        [.19, 352, 300, -12, 11, 65, 1, .85],
+        [.40, 316, 139, -29, -12, 0, 0, .94, 1480],
+        [.65, 380, 303, -13, 4, 51, 0, .98],
+        [.87, 437, 361, 16, 16, 98, 1, 1.05, 1976],
+        [1.08, 454, 210, 29, 5, 30, 0, 1],
+        [1.32, 412, 114, 12, -13, 0, 2, 1.05, 2217],
+      ]),
+      raised("探头送喜", 4, [
+        [.17, 383, 256, 0, 6, 31, 1, .97],
+        [.33, 349, 173, -19, -4, 0, 2, 1.05, 2217],
+        [.52, 431, 265, 17, 16, 59, 0, .92, 1760],
+        [.83, 373, 510, -6, 8, 360, 1, .76],
+        [1.03, 340, 472, -17, -6, 284, 0, .8],
+        [1.26, 373, 160, -12, -10, 0, 0, 1.22, 2637],
+        [1.42, 399, 237, 8, 4, 26, 1, 1],
+      ]),
+    ],
+    monkey: [
+      monkeyMotion("卷尾抢拍", 0, [
+        [.13, 446, 233, 9, 10, 17, 1, 1],
+        [.28, 327, 193, -27, -10, 0, 0, .98, 1976],
+        [.49, 459, 239, 20, 11, 26, 2, .99, 1568],
+        [.72, 400, 286, -3, 5, 55, 1, .9],
+        [.96, 452, 263, 19, 17, 62, 0, .88],
+        [1.17, 352, 160, -20, -13, 0, 2, 1.18, 2349],
+      ]),
+      monkeyMotion("藤桥荡铃", 1, [
+        [.16, 378, 151, -6, -3, 0, 1, .97],
+        [.39, 302, 204, -33, -16, 11, 0, .95, 1319],
+        [.63, 366, 397, -9, 6, 101, 2, 1],
+        [.91, 460, 290, 29, 12, 35, 1, 1, 1760],
+        [1.15, 406, 384, 8, 12, 87, 2, .99],
+        [1.44, 293, 162, -33, -17, 0, 0, 1.06, 2093],
+      ]),
+      monkeyMotion("虚晃一招", 2, [
+        [.19, 329, 232, -25, -8, 0, 0, 1.12],
+        [.42, 432, 160, 15, 6, 16, 1, .82, 1480],
+        [.60, 347, 275, -17, -4, 39, 1, 1.16],
+        [.83, 439, 327, 23, 14, 114, 2, .84, 1175],
+        [1.09, 416, 359, 19, 16, 135, 0, .78],
+        [1.29, 337, 208, -6, -12, 0, 1, 1.49, 2349],
+      ]),
+      monkeyMotion("螺旋追星", 3, [
+        [.20, 440, 218, 15, 9, 16, 1, 1],
+        [.43, 415, 336, 23, 13, 82, 2, .98, 1175],
+        [.66, 317, 287, -22, -7, 52, 1, 1],
+        [.91, 354, 118, -22, -15, 0, 0, 1.08, 1760],
+        [1.09, 444, 194, 15, 6, 5, 1, .87],
+        [1.26, 400, 278, 16, 12, 38, 2, .96],
+        [1.48, 352, 201, -13, -9, 0, 0, 1.20, 2217],
+      ]),
+      monkeyMotion("树梢接桃", 4, [
+        [.22, 387, 305, 4, 12, 80, 2, .97],
+        [.43, 427, 121, 12, -13, 0, 1, .93, 1760],
+        [.68, 394, 246, -6, 7, 35, 2, 1],
+        [.92, 344, 110, -28, -17, 0, 1, .95, 2217],
+        [1.13, 402, 203, 4, 7, 22, 0, 1.02],
+        [1.42, 377, 401, -12, 20, 124, 2, 1.03, 1319],
+      ]),
+    ],
     wolf: [
       // 收拳时缩短前景，直拳向镜头伸出。第三拳在换气后加重。
       motion("疾风连拳", 1, [
@@ -7467,7 +7599,8 @@ const BellPartners = (() => {
     // 握柄右摆时手腕稍向左收，给钟口留出屏幕边距。
     const turn = (f.angle - 21 * drag + 6 * recoil) * rad;
     const scale = f.scale;
-    const right = (77 * Math.cos(turn) - 217 * Math.sin(turn)) * scale;
+    const radius = rigs[style.actor]?.radius ?? 77;
+    const right = (radius * Math.cos(turn) - 217 * Math.sin(turn)) * scale;
     return {
       bx: Math.min(f.x - 39 * drag, 536 - right), by: f.y,
       turn, scale, tilt: (f.tilt + 5 * drag - 3 * recoil) * rad,
@@ -7479,6 +7612,31 @@ const BellPartners = (() => {
   // 每张透明图集上排是三帧表情。下排按肩关节、手腕和铃口定位。
   // body 和 head 为源矩形及在 540×960 场景中的目标矩形。
   const rigs = {
+    panda: {
+      body: [14, 481, 610, 506, -5, 351, 376, 312],
+      head: [5, 6, 502, 424, -8, 132, 352, 297], stride: 512,
+      neck: [176, 385], nodLimit: 15,
+      arm: [629, 488, 235, 479], joints: [762, 893, 735, 573],
+      shoulder: [270, 447], width: .5,
+      bell: [1163, 437, 340, 557], grip: [1322, 564], rim: 944, radius: 96,
+    },
+    rabbit: {
+      body: [30, 408, 666, 600, 0, 327, 377, 338],
+      head: [40, 14, 478, 388, 85, 227, 258, 210], stride: 493,
+      neck: [196, 411], nodLimit: 12,
+      arm: [702, 471, 192, 504], joints: [798, 906, 774, 544],
+      shoulder: [277, 455], width: .49,
+      bell: [1167, 406, 338, 576], grip: [1327, 544], rim: 927, radius: 97,
+    },
+    monkey: {
+      body: [21, 497, 584, 507, 34, 371, 353, 297], bodyAngle: .045,
+      // 红领巾上沿是三张表情共用的转轴，位置在躯干的局部坐标系内。
+      head: [17, 4, 497, 455, 33, 122, 334, 306], stride: 501,
+      neck: [228, 411], nodLimit: 5,
+      arm: [640, 507, 167, 490], joints: [719, 927, 730, 581],
+      shoulder: [281, 453], width: .56,
+      bell: [1150, 457, 333, 552], grip: [1308, 587], rim: 958, radius: 98,
+    },
     wolf: {
       body: [24, 438, 594, 532, 32, 343, 364, 325],
       neck: [220, 343], nodLimit: 8, leanFactor: .07,
@@ -7508,9 +7666,9 @@ const BellPartners = (() => {
 
   // 颈部支点随躯干转动。头和发扣都绕同一个支点旋转。
   const defaultNeck = [172, 369];
-  function headPosition(p, { neck = defaultNeck, nodLimit = 24, leanFactor = .18 } = {}) {
+  function headPosition(p, { neck = defaultNeck, nodLimit = 24, leanFactor = .18, bodyAngle = 0 } = {}) {
     const [neckX, neckY] = neck;
-    const lean = p.tilt * leanFactor;
+    const lean = bodyAngle + p.tilt * leanFactor;
     const pivotY = neckY + Math.min(nodLimit, p.dip * .7);
     const drop = Math.max(0, p.dip - 38);
     const x = neckX - 105, y = pivotY - 653;
@@ -7608,14 +7766,75 @@ const BellPartners = (() => {
     ctx.clip();
   }
 
+  // 用上一瞬的头部姿势和余振带动叶尖、耳朵和尾巴。直接按演出时间取样，
+  // 帧率变化、拖动回位和后台恢复都不需要保存上一帧。
+  function follow(style, t, p) {
+    const past = sample(style.frames, Math.max(0, t - .085));
+    let spring = 0;
+    for (const hit of style.hits) {
+      const age = t - hit;
+      if (age > 0) spring += Math.sin(age * 22) * Math.exp(-age * 6);
+    }
+    return { lag: past.tilt * rad - p.tilt, fall: (p.dip - past.dip) / 100, spring };
+  }
+
+  function ears(ctx, image, { lag, fall, spring }, tilt) {
+    // 两只耳根随头转，耳尖略错拍，落下时向外打开。
+    for (const far of [true, false]) {
+      const spread = .20 * spring + .07 * Math.tanh(fall);
+      ctx.save();
+      ctx.translate(far ? 216 : 167, far ? 263 : 282);
+      ctx.rotate((far ? -.66 : -1.07) - tilt * .78 + lag * .55 + .17 * fall + (far ? spread : -spread));
+      ctx.drawImage(image, 896, 434, 262, 541, -53, far ? -199 : -185, 98, far ? 214 : 200);
+      ctx.restore();
+    }
+  }
+
+  function bamboo(ctx, image, { lag, fall, spring }, expression) {
+    ctx.save();
+    ctx.translate(239, expression === 2 ? 332 : 326);
+    ctx.rotate(.14 + lag + .34 * spring - .18 * fall);
+    ctx.drawImage(image, 876, 636, 262, 194, -3, -14, 87, 64);
+    ctx.restore();
+  }
+
+  function tail(ctx, image, { lag, fall, spring }, tilt) {
+    ctx.save();
+    ctx.translate(101, 588);
+    ctx.rotate(-.37 - .66 * tilt + .42 * spring + .35 * lag + .15 * fall);
+    ctx.drawImage(image, 849, 520, 280, 460, -48, -175, 112, 184);
+    ctx.restore();
+  }
+
+  // 肩和握铃点确定两段手臂的中线。收手时肘部向外弯，伸直时两段重合衔接。
+  function bentArm(ctx, image, rig, p, sx, sy) {
+    const dx = p.bx - sx, dy = p.by - sy;
+    const length = Math.hypot(dx, dy);
+    const bend = Math.sqrt(Math.max(0, 143 ** 2 - length ** 2 / 4)) * .63 / Math.max(1, length);
+    const ex = sx + dx / 2 - dy * bend;
+    const ey = sy + dy / 2 + dx * bend;
+    const [ax, ay, wx, wy] = rig.joints;
+    const [x, y, w, h] = rig.arm;
+    // 两段共用圆头。上臂开口藏入肩下，前臂开口藏在上臂内侧。
+    function segment(x0, y0, x1, y1, width) {
+      ctx.save();
+      ctx.translate(x0, y0);
+      ctx.rotate(Math.atan2(x0 - x1, y1 - y0));
+      ctx.scale(width, Math.hypot(x1 - x0, y1 - y0) / Math.hypot(wx - ax, ay - wy));
+      ctx.rotate(Math.atan2(ax - wx, ay - wy));
+      ctx.drawImage(image, x, y, w, h, x - wx, y - wy, w, h);
+      ctx.restore();
+    }
+    segment(p.bx, p.by, ex, ey, rig.width * (.93 + .32 * (p.scale - 1)));
+    segment(ex, ey, sx, sy, rig.width);
+  }
+
   function draw(ctx, image, style, t, p) {
     const rig = rigs[style.actor];
     const neck = rig.neck ?? defaultNeck;
     const head = headPosition(p, rig);
     const { lean, drop } = head;
-    const sx = 288 + 160 * lean, sy = 478 + drop;
-    const arm = Math.atan2(p.bx - sx, sy - p.by);
-    const length = Math.hypot(p.bx - sx, p.by - sy);
+    const extra = rig.shoulder && follow(style, t, p);
     ctx.save();
     clipCounter(ctx, drop);
     // 投影固定在柜台上。袖子的上端藏在握铃爪下，另一端在披风后。
@@ -7628,19 +7847,28 @@ const BellPartners = (() => {
     ctx.fillStyle = shadow;
     ctx.fillRect(-212, -212, 424, 424);
     ctx.restore();
-    ctx.save();
-    ctx.translate(sx, sy);
-    ctx.rotate(arm);
-    const [ax, ay, wx, wy] = rig.joints;
-    ctx.scale(.54 + .09 * (p.scale - 1), length / Math.hypot(wx - ax, ay - wy));
-    ctx.rotate(-Math.atan2(wx - ax, ay - wy));
-    ctx.drawImage(image, ...rig.arm, rig.arm[0] - ax, rig.arm[1] - ay, rig.arm[2], rig.arm[3]);
-    ctx.restore();
+    if (rig.shoulder) {
+      const [x, y] = rig.shoulder;
+      bentArm(ctx, image, rig, p, x + (653 - y) * lean, y + drop + (x - 105) * lean);
+    } else {
+      const sx = 288 + 160 * lean, sy = 478 + drop;
+      const arm = Math.atan2(p.bx - sx, sy - p.by);
+      const length = Math.hypot(p.bx - sx, sy - p.by);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(arm);
+      const [ax, ay, wx, wy] = rig.joints;
+      ctx.scale(.54 + .09 * (p.scale - 1), length / Math.hypot(wx - ax, ay - wy));
+      ctx.rotate(-Math.atan2(wx - ax, ay - wy));
+      ctx.drawImage(image, ...rig.arm, rig.arm[0] - ax, rig.arm[1] - ay, rig.arm[2], rig.arm[3]);
+      ctx.restore();
+    }
     if (style.actor === "wolf") ponytail(ctx, image, style, t, head);
     ctx.save();
     ctx.translate(105, 653 + drop);
     ctx.rotate(lean);
     ctx.translate(-105, -653);
+    if (style.actor === "monkey") tail(ctx, image, extra, p.tilt);
     if (style.actor === "wolf") ctx.drawImage(image, 30, 198, 261, 186, 79, 263, 166, 120);
     ctx.drawImage(image, ...rig.body);
     if (style.actor === "wolf") wolfNeck(ctx, image, head);
@@ -7657,7 +7885,9 @@ const BellPartners = (() => {
     ctx.rotate(head.angle);
     ctx.translate(-neck[0], -neck[1]);
     const [x, ...rect] = rig.head;
+    if (style.actor === "rabbit") ears(ctx, image, extra, p.tilt);
     ctx.drawImage(image, x + p.expression * rig.stride, ...rect);
+    if (style.actor === "panda") bamboo(ctx, image, extra, p.expression);
     ctx.restore();
     if (style.actor === "capybara") orange(ctx, image, style, t, head);
     ctx.restore();
@@ -8096,6 +8326,30 @@ const BellStage = (() => {
         const a = j * PI / 5, r = j % 2 ? .48 : 1;
         c.lineTo(r * sin(a), -r * cos(a));
       }
+    } else if (actor === "panda") {
+      c.fillStyle = "#a6e454";
+      c.moveTo(-1, .65);
+      c.quadraticCurveTo(-.66, -.42, 1.14, -.79);
+      c.quadraticCurveTo(.80, .47, -1, .65);
+      c.moveTo(-1, .65);
+      c.lineTo(.6, -.43);
+    } else if (actor === "rabbit") {
+      c.fillStyle = "#ffda52";
+      for (let j = 0; j < 4; j++) {
+        c.moveTo(0, 0);
+        c.bezierCurveTo(-1.18, -1.35, 1.18, -1.35, 0, 0);
+        c.rotate(PI / 2);
+      }
+    } else if (actor === "monkey") {
+      c.fillStyle = "#ff866e";
+      c.moveTo(0, .91);
+      c.bezierCurveTo(-1.21, .62, -1.04, -.92, 0, -.5);
+      c.bezierCurveTo(1.03, -.92, 1.24, .55, 0, .91);
+      c.fill();
+      c.stroke();
+      c.fillStyle = "#b3de4b";
+      c.beginPath();
+      c.ellipse(-.25, -.77, .51, .23, .47, 0, TAU);
     } else if (actor === "wolf") {
       c.fillStyle = "#ff982e";
       for (let j = -1; j <= 1; j++) {
@@ -8116,6 +8370,7 @@ const BellStage = (() => {
     c.fill();
     c.stroke();
     if (actor === "capybara") disk(0, 0, .28, "#ffdc50");
+    if (actor === "rabbit") disk(0, 0, .23, "#fffbe4");
     c.restore();
   }
 
@@ -8151,6 +8406,47 @@ const BellStage = (() => {
       }
     }
     c.restore();
+  }
+
+  const charmLight = {
+    panda: "#a5ff78", rabbit: "#ffbf77", monkey: "#ff9168", fox: "#ce81ff", wolf: "#ff7226",
+  };
+  // 风里飘过竹叶，飞星随满弓放出，桃子落在最后一响的铃口。
+  function partnerFlourish({ actor, index, hits }, t) {
+    if (actor === "panda" && index === 3) {
+      for (let j = 0; j < 15; j++) {
+        const u = (t - j * .077) / 1.15;
+        if (u <= 0 || u >= 1) continue;
+        const x = 590 - 655 * u;
+        const y = 108 + 493 * rand(j + 18) + 64 * sin(5 * u + j);
+        c.globalAlpha = sin(PI * u) * (y > 200 && y < 420 && x < 310 ? .24 : .91);
+        charm(actor, x, y, 10 + 9 * rand(j), u * 5 + j);
+      }
+    }
+    if (actor === "rabbit" && index === 2) {
+      const u = (t - hits[2] + .075) / .46;
+      if (u <= 0 || u >= 1) return;
+      c.globalAlpha = sin(PI * u);
+      for (let j = -2; j <= 2; j++) {
+        const x = 370 + j * (35 + u * 145), y = 560 + 374 * u - 36 * j * j;
+        c.strokeStyle = "#fff8b7";
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(x - j * 28, y - 74);
+        c.lineTo(x, y);
+        c.stroke();
+        glow(x, y, 40, "#ffae48");
+        star(x, y, 19, u * PI, "#fffde1");
+      }
+    }
+    if (actor === "monkey" && index === 4) {
+      const u = (t - hits[1]) / (hits[2] - hits[1]);
+      if (u < 0 || u >= 1) return;
+      const x = 495 - 68 * u, y = 110 + 497 * u * u;
+      c.globalAlpha = Math.min(1, u * 6, (1 - u) * 8);
+      glow(x, y, 58, "#ffb447");
+      charm(actor, x, y, 27, u * TAU);
+    }
   }
 
   function bellSparkles(style, t, p) {
@@ -8214,7 +8510,7 @@ const BellStage = (() => {
         let xx = x + cos(a) * d,
           yy = y + sin(a) * d * .82;
         if (actor !== "husky" && j % 4 === 0) {
-          glow(xx, yy, 34, actor === "fox" ? "#ce81ff" : actor === "wolf" ? "#ff7226" : "#76fff0", .86);
+          glow(xx, yy, 34, charmLight[actor] || "#76fff0", .86);
           charm(actor, xx, yy, 12 + 9 * u, .5 * sin(a + t * 3));
         } else {
           glow(xx, yy, 17, '#ffe53a', .8);
@@ -8222,6 +8518,10 @@ const BellStage = (() => {
         }
       }
       c.restore();
+    }
+    if (actor === "panda" || actor === "rabbit" || actor === "monkey") {
+      partnerFlourish(style, t);
+      c.globalAlpha = 1;
     }
     if (actor === "capybara" && i === 4) {
       for (let j = 0; j < 18; j++) {
@@ -8266,7 +8566,7 @@ const BellStage = (() => {
       c.stroke();
       c.restore();
     }
-    if (i === 1 && (actor === "husky" || actor === "cat")) {
+    if (i === 1 && (actor === "husky" || actor === "cat" || actor === "rabbit")) {
       for (let j = 0; j < 4; j++) {
         const age = t - .4 - j * .25;
         if (age < 0 || age > 1.5) continue;
@@ -8534,6 +8834,33 @@ const bellGreetings = {
     free: "再免费摇一次？喵，我来！",
     lucky: "这次一定连线，拉爪为定！",
     done: "喵，我去背包里打个盹。",
+  },
+  panda: {
+    name: "熊猫",
+    first: "三位新客，三杯竹叶茶。",
+    normal: "不着急，喝口热茶再摇铃。",
+    boss: "狐灯亮了，该上好茶了。",
+    free: "茶能续，铃也能再摇一回。",
+    lucky: "留的这张椅子，准有人坐。",
+    done: "笋包趁热吃，一路平安。",
+  },
+  rabbit: {
+    name: "兔子",
+    first: "叮咚！三封入队信到啦！",
+    normal: "耳朵竖好，听听哪扇窗先响！",
+    boss: "首领的急件，跟着狐灯来啦！",
+    free: "等等，信里说还能免费摇！",
+    lucky: "挂号信一封，保证送到！",
+    done: "我先蹦回营地报个信！",
+  },
+  monkey: {
+    name: "猴子",
+    first: "树梢挤一挤，还能坐三位！",
+    normal: "你摇铃，我用尾巴打拍子！",
+    boss: "嘿，首领的礼物我可没偷看！",
+    free: "再来一回！这把算我请！",
+    lucky: "拿桃子担保，这回准能连上！",
+    done: "收工啦！我先荡回营地！",
   },
   fox: {
     name: "魔法狐",
