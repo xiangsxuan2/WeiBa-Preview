@@ -10,9 +10,34 @@
   --pine: url(assets/brush.webp) 3.3% 93.4% / 333.33% 600% no-repeat;
   --amber: url(assets/brush.webp) 50% 93.4% / 333.33% 600% no-repeat;
   --paper-shadow: drop-shadow(0 .4cqw .35cqw #76481d55);
-  background: #f8ecc2 url(assets/camp.webp) center top / 100% 94% no-repeat;
+  --bench-top: 62.7%;
+  --bench-head: 5.8%;
+  --foot-height: 18.2%;
+  background: #f8ecc2;
   touch-action: none;
   white-space: nowrap;
+}
+:is(#view, #pastView).camp::before,
+:is(#view, #pastView).camp::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-inline: 0;
+}
+/* 原画在 32% 和 52% 处切分，只拉伸中间的草地，毯沿随备战栏移动。 */
+:is(#view, #pastView).camp::before {
+  z-index: -2;
+  top: 0;
+  height: calc(var(--bench-top) + 30%);
+  border-image: url(assets/camp.webp) 32% 0 48% fill / 30cqh 0 37.5cqh;
+}
+/* 驿道固定在战术栏与毯沿之间，上阵人数变化时不跟随站位缩放。 */
+:is(#view, #pastView).camp::after {
+  z-index: -1;
+  top: 24.6%;
+  bottom: calc(100% - var(--bench-top));
+  background: url(assets/camp-road.webp) center / 100% 100% no-repeat;
+  mask-image: linear-gradient(transparent, #000 5%, #000 93%, transparent);
 }
 .campHead {
   height: 12.5%;
@@ -216,10 +241,10 @@
   --size: min(24cqw, 11.9cqh);
   --label: 3.85cqw;
 }
-#grass { top: 25%; height: 31.2%; }
+#grass { top: 24%; bottom: calc(100% - var(--bench-top) + 1%); }
 /* 多排队伍把纵深拉开，给每排的职业签留出空间。 */
-#grass.compact { top: 22.5%; height: 36%; }
-#grass.fullParty { top: 21.6%; height: 39%; }
+#grass.compact { top: 21.7%; bottom: calc(100% - var(--bench-top) - 1.4%); }
+#grass.fullParty { top: 20.5%; bottom: calc(100% - var(--bench-top) - 3.4%); }
 .region.compact {
   --size: min(17cqw, 9.2cqh);
   --label: 3.12cqw;
@@ -312,8 +337,8 @@
 
 /* 野餐毯按页排开，不压缩成难以拖动的小图标。 */
 .benchHead {
-  top: 57.8%;
-  height: 5.8%;
+  top: var(--bench-top);
+  height: var(--bench-head);
 }
 .benchHead .reserveTag.overLimit {
   color: #a02c0a;
@@ -326,15 +351,15 @@
   margin-left: 1cqw;
 }
 #blanket {
-  top: 63.6%;
-  height: 16.7%;
+  top: calc(var(--bench-top) + var(--bench-head));
+  bottom: var(--foot-height);
   padding-bottom: 3cqw;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 1cqw;
 }
-#blanket:not(.compact) { --size: min(22cqw, 11.5cqh); }
+#blanket:not(.compact) { --size: min(20cqw, 9.6cqh); }
 #blanket .waiting { width: 26cqw; }
 #blanket.compact .waiting { width: 18.5cqw; }
 #blanket .empty {
@@ -373,9 +398,9 @@
 .campFoot {
   position: absolute;
   bottom: 0;
-  height: 20%;
+  height: var(--foot-height);
   width: 100%;
-  background: url(art/trail-foot.webp) center / 100% 100% no-repeat;
+  border-image: url(art/trail-foot.webp) 0 18% fill / 0 20.5%;
   mask-image: linear-gradient(transparent, #000 11%);
   z-index: 29;
 }
@@ -397,29 +422,30 @@
   line-height: 1.16;
 }
 .campFoot .campAction {
-  width: 59%;
+  width: 55%;
   height: 43%;
-  font: min(10.2cqw, 5.4cqh)/1 var(--brush-font);
+  font: min(9.4cqw, 5cqh)/1 var(--brush-font);
   color: #fffbe5;
   text-shadow: 0 .4cqw #063924;
   rotate: -1deg;
 }
 .teamTool, .undoTool {
-  width: 18%;
+  width: 16.5%;
   height: 48%;
   flex-direction: column;
   gap: 0;
-  font-size: 4.3cqw;
+  font-size: 3.95cqw;
   color: #542a10;
   background: var(--cream);
   filter: var(--paper-shadow);
   text-shadow: 0 .22cqw white;
 }
-.teamTool { left: 10%; }
-.undoTool { left: 90%; }
+.teamTool { left: 11%; }
+.teamTool .art { max-height: 9.6cqw; }
+.undoTool { left: 89%; }
 .undoTool .svg {
-  width: 9.5cqw;
-  height: 10.5cqw;
+  width: 8.7cqw;
+  height: 9.6cqw;
   color: #005335;
   stroke-width: 3;
 }

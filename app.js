@@ -13526,6 +13526,7 @@ function reviewPanel(tab = 0, enemy = false, scroll, selected = -1) {
 // ui/loading.js
 // 封面和当前旅店的按钮直接叠在原画上。先确保能看见它们，再准备常用入口。
 const summonArt = ["husky/back", "windows", ...seq(8).map(s => "p" + s)];
+const campBackgrounds = ["assets/camp.webp", "assets/camp-road.webp"];
 const nextSummonArt = () => [...BellStage.artKeys(nextBellMotion.actor), ...summonArt];
 function openingAssets(data, lite = false) {
   const run = data.g;
@@ -13561,8 +13562,8 @@ function openingAssets(data, lite = false) {
   const files = new Set([
     ...essential, "assets/brush.webp", "assets/icons.webp",
     ...common.map(artUrl),
+    ...(run?.team.length ? campBackgrounds : []),
   ]);
-  if (run?.team.length) files.add("assets/camp.webp");
   return { essential, files: [...files] };
 }
 
@@ -13618,7 +13619,7 @@ function warmJourney() {
   next.push("road" + map);
   next.push(...nextSummonArt(), "story/profile");
   if (!(g?.lodge ?? db.lodge)) next.push(innArtKey(0, !db.night));
-  warmArtwork(next, ["assets/camp.webp", "assets/boss.webp", "assets/settingBell.svg",
+  warmArtwork(next, [...campBackgrounds, "assets/boss.webp", "assets/settingBell.svg",
     "assets/settingStick.svg", "assets/settingRays.svg", "art/pointer.svg"]);
 }
 
