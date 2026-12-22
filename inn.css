@@ -666,19 +666,21 @@
 .lodgeStamp:has(:nth-child(3)) img { width: 56%; margin-left: -24%; }
 .lodgeStamp:has(:nth-child(3)) img:first-child { margin-left: 0; }
 .lodgeStrip {
-  position: relative;
-  display: flex;
-  gap: 2.7cqw;
   margin-inline: -5cqw;
-  padding: 1.8cqw 5cqw;
-  overflow-x: auto;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
+  padding-block: 1.8cqw;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+  cursor: grab;
 }
-.lodgeStrip::-webkit-scrollbar { display: none; }
+.lodgeTrack {
+  display: flex;
+  justify-content: center;
+  gap: 2%;
+}
+.lodgeStrip:active, .lodgeStrip:active .lodgeThumb { cursor: grabbing; }
 .lodgeThumb {
   position: relative;
-  width: 18cqw;
+  width: 18%;
   height: 16.5cqw;
   background: #fff9e2;
   padding: .6cqw;

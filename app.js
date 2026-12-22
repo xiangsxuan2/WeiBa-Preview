@@ -2157,7 +2157,7 @@ const Transition = (() => {
     const from = current;
     current = to;
     const lodge = from === to && to === "vHub" ? view.querySelector(".innPainting")?.dataset?.lodge : null;
-    const movingInn = lodge != null && +lodge !== (g?.lodge ?? db.lodge);
+    const movingInn = lodge != null && +lodge !== departureLodge();
     const f = movingInn ? { type: "breeze", ms: 335 } : Flow.route(from, to);
     if (f.sound) sound(f.sound);
     if (!f.ms) return panel("");
@@ -4556,7 +4556,10 @@ function coverTouches() {
 
 // ui/hub.js
 // 组织封面、地图选择、旅程启动、菜单和关卡情报界面。
-let chosenLodge = 0;
+// 门口与选关页显示下一次出发的旅店。已有队伍时，本局仍用 g.lodge 计算召唤。
+function departureLodge(run = g, data = db) {
+  return data.nextLodge ?? run?.lodge ?? data.lodge;
+}
 /** 生成记录标识。参数：无。返回：标识字符串。 */
 const uid = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -4576,7 +4579,8 @@ function awaitingFirstRoll() {
 function startJourney(map, lodge, seed = seedValue()) {
   if (g) db.progress[g.map] = 0;
   db.progress[map] = 0;
-  db.lodge = chosenLodge = lodge;
+  db.lodge = lodge;
+  delete db.nextLodge;
   trialPreview = null;
   trialMap = map;
   trialStage = 1;
@@ -4655,9 +4659,8 @@ function remindSummons() {
   ask("摇铃召唤", "还有召唤次数没有使用哦", "确认", /* 打开摇铃。参数：无。返回：无。 */ () => openBell());
   return true;
 }
-/** 从旅店直接进入本局所在的长卷。换旅店时只预选下一局的起点。 */
-function openMaps(lodge = g?.lodge ?? db.lodge) {
-  chosenLodge = lodge;
+/** 从旅店直接进入本局所在的长卷。 */
+function openMaps() {
   enterRoad(g?.map ?? 1);
 }
 // 同一张透明图集里的像素边界。按钮的形状和文字独立于旅店昼夜原画。
@@ -4709,25 +4712,9 @@ function innPendants(chief, task) {
 
 /** 普通关、首领关和集市共用一套旅店入口。 */
 function home() {
-  const lodge = g?.lodge ?? db.lodge, chief = g && bossCode(g);
+  const lodge = departureLodge(), chief = g && bossCode(g);
   const ready = g && (nextRoll(g) || g.lucky);
   const { bell, door, bench } = PLACES[lodge];
-  /** 打开旅店选择。参数：无。返回：无。 */
-  let place = () =>
-    lodgePicker(lodge, /* 选定旅店。参数：i。返回：无。 */ (i) => {
-      if (awaitingFirstRoll()) {
-        db.lodge = g.lodge = i;
-        return paint("home");
-      }
-      if (g && remindSummons()) return;
-      if (g) {
-        openMaps(i);
-        note("新旅程将从" + INNS[i] + "出发");
-      } else {
-        db.lodge = i;
-        paint("home");
-      }
-    });
   /** 处理场景空白处操作。参数：无。返回：无。 */
   let blank = () => {
     if (awaitingFirstRoll() || !remindSummons()) openMaps();
@@ -4743,7 +4730,7 @@ function home() {
       : "") +
     innBar() +
     btn(innTile("maple") + "<span>" + name + '</span><span class="changeInn">' +
-      svg("exchange") + "更换旅店</span>", place, "innName", name + "，更换旅店") +
+      svg("exchange") + "更换旅店</span>", lodgePicker, "innName", name + "，更换旅店") +
     positioned(
       '<svg class="ringLines" viewBox="0 0 164 40" aria-hidden="true"><path d="M23 4q4 15 19 20M19 16q5 13 18 16M134 4q-4 15-19 20M138 16q-5 13-18 16"/></svg>' +
       innTile("ribbon") + "<span>摇铃召唤</span>", g ? openBell : blank,
@@ -4778,6 +4765,7 @@ function openBell() {
 }
 /** 启动新旅程，覆盖当前存档前需确认。 */
 function launch(confirmed = false) {
+  const chosenLodge = departureLodge();
   if (routeKind(trialStage) === "locked") return note("请先通过上一关");
   if (!unlockedInn(db, chosenLodge))
     return note("该旅店尚未解锁");
@@ -4798,7 +4786,6 @@ function launch(confirmed = false) {
 function restoreJourney() {
   trialPreview = null;
   g = db.g;
-  chosenLodge = g?.lodge ?? db.lodge;
   trialMap = g?.map ?? 1;
   trialStage = journeyStage();
   replaying = false;
@@ -5071,32 +5058,103 @@ function lodgeCondition(i) {
   return "发现" + ["战士", "法师", "弓手"][i - 8] + "全部三条路线";
 }
 
-// 预览只改变弹窗，沿用旅店门口、选关长卷与切境明信片各自的确认逻辑。
-function lodgePicker(chosen, done, back = close) {
-  const count = INNS.length;
-  function show(i, direction = 0) {
+// 三个入口共用确认操作。保留已有队伍的出发记录和召唤分布。
+function chooseLodge(i) {
+  if (!unlockedInn(db, i)) return;
+  const changed = i !== departureLodge();
+  if (changed) {
+    sound(i % 2 ? "moon" : "meadow");
+    delete db.nextLodge;
+    if (!g || awaitingFirstRoll()) {
+      db.lodge = i;
+      if (g) g.lodge = i;
+    } else if (i !== g.lodge) db.nextLodge = i;
+  }
+  paint("home");
+  if (changed && db.nextLodge != null)
+    note("新旅程从" + INNS[i] + "出发，本局召唤仍在" + INNS[g.lodge]);
+}
+
+// 缩略图栏一屏五格。拖动时跟手，放开后吸附到最近一格，轻点仍能单独预览。
+function bindLodgeStrip(rail, flip, step, moved) {
+  const track = rail.querySelector(".lodgeTrack");
+  const visible = 5, buffer = (INNS.length - visible) / 2;
+  const stride = () => rail.clientWidth / visible;
+  const limit = dx => Math.sign(dx) * Math.min(buffer * stride(), Math.abs(dx));
+  function snap(dx) {
+    track.style.translate = "";
+    if (dx && !reduce()) track.animate({ translate: [dx + "px", "0px"] }, { duration: 165, easing: "ease-out" });
+  }
+  function settleStrip(dx) {
+    const steps = Math.round(Math.abs(dx) / stride());
+    if (steps) flip(Math.sign(dx) * steps, dx);
+    else snap(-dx);
+  }
+  snap(step * stride() - moved);
+  let drag, wheel, delta = 0;
+  rail.addEventListener("pointerdown", e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    clearTimeout(wheel);
+    track.style.translate = "";
+    delta = 0;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0 };
+    e.target.setPointerCapture(e.pointerId);
+  });
+  rail.addEventListener("pointermove", e => {
+    if (drag?.id !== e.pointerId) return;
+    const dx = drag.x - e.clientX;
+    if (!drag.active && Math.abs(dx) < Math.max(6, Math.abs(drag.y - e.clientY))) return;
+    drag.active = true;
+    drag.dx = limit(dx);
+    track.style.translate = -drag.dx + "px";
+  });
+  function end(e) {
+    if (drag?.id !== e.pointerId) return;
+    const { active, dx } = drag;
+    drag = null;
+    if (!active) return;
+    gateClick = performance.now() + 100;
+    if (e.type === "pointerup") settleStrip(dx);
+    else snap(-dx);
+  }
+  rail.addEventListener("pointerup", end);
+  rail.addEventListener("pointercancel", end);
+  rail.addEventListener("lostpointercapture", end);
+  rail.addEventListener("wheel", e => {
+    if (drag || !e.deltaX || Math.abs(e.deltaX) < Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    delta = limit(delta + e.deltaX);
+    track.style.translate = -delta + "px";
+    clearTimeout(wheel);
+    wheel = setTimeout(() => {
+      // 关闭时旧弹层还会短暂留在转场里，不能再触发翻页。
+      if (layer.contains(rail)) settleStrip(delta);
+      delta = 0;
+    }, 110);
+  }, { passive: false });
+}
+
+function lodgePicker() {
+  const chosen = departureLodge(), count = INNS.length, middle = Math.floor(count / 2);
+  function show(i, step = 0, moved = 0) {
     actions.length = keep;
     const current = i === chosen;
-    const flip = step => show((i + count + step) % count, step);
-    const strip = INNS.map((name, j) => {
+    const flip = (n, dx = 0) => show((i + count + n) % count, n, dx);
+    // 预览项始终在中央，首尾也能连续向两个方向滑动。
+    const strip = INNS.map((_, k) => {
+      const j = (i + count + k - middle) % count;
       const locked = !unlockedInn(db, j);
       const state = locked ? "，未解锁" : j === chosen ? "，当前旅店" : "";
       const mark = locked ? svg("lock") : j === chosen ? svg("check") : "";
       return btn(
         `<i style="background-position:${100 * j / (count - 1)}% center"></i>` + mark,
-        () => { if (i !== j) show(j, Math.sign(j - i)); },
-        "lodgeThumb" + (locked ? " locked" : ""), "预览" + name + state,
-        `aria-pressed="${i === j}"`,
+        () => { if (i !== j) flip(k - middle); },
+        "lodgeThumb" + (locked ? " locked" : ""), "预览" + INNS[j] + state,
+        `aria-pressed="${i === j}" tabindex="${i === j ? 0 : -1}"`,
       );
     }).join("");
-    const confirm = () => {
-      if (current) return back();
-      if (!unlockedInn(db, i)) return;
-      sound(i % 2 ? "moon" : "meadow");
-      done(i);
-    };
     const action = unlockedInn(db, i)
-      ? btn(innTile("green") + (current ? "保留当前旅店" : "选用" + INNS[i]), confirm, "lodgeChoose")
+      ? btn(innTile("green") + (current ? "保留当前旅店" : "选用" + INNS[i]), () => chooseLodge(i), "lodgeChoose")
       : '<div class="lodgeLocked">' + svg("lock") + lodgeCondition(i) + '后解锁</div>';
     modal("选择出发旅店", `
       <div class="lodgeLandscape">
@@ -5107,14 +5165,14 @@ function lodgePicker(chosen, done, back = close) {
       <span class="lodgeIndex">${i + 1} / ${count}</span>
       <div class="lodgePaper">
         ${lodgeSummary(i, current)}
-        <div class="lodgeStrip" style="--thumb-width:${count * 100}%">${strip}</div>
+        <div class="lodgeStrip" style="--thumb-width:${count * 100}%"><div class="lodgeTrack">${strip}</div></div>
         ${action}
-      </div>`, back, "lodgeSheet");
+      </div>`, close, "lodgeSheet");
 
     const sheet = layer.querySelector(".lodgeSheet");
     const rail = sheet.querySelector(".lodgeStrip");
     const selected = rail.querySelector('[aria-pressed="true"]');
-    rail.scrollLeft = selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2;
+    bindLodgeStrip(rail, flip, step, moved);
     selected.focus?.({ preventScroll: true });
     bindPostcardSwipe(sheet.querySelector(".lodgeLandscape"), flip);
     sheet.addEventListener("keydown", e => {
@@ -5122,7 +5180,7 @@ function lodgePicker(chosen, done, back = close) {
       e.preventDefault();
       flip(e.key === "ArrowLeft" ? -1 : 1);
     });
-    if (direction) Transition.shift(sheet.querySelector(".innScene"), direction);
+    if (step) Transition.shift(sheet.querySelector(".innScene"), Math.sign(step));
   }
   show(chosen);
 }
@@ -5177,7 +5235,7 @@ function settingSwitch(key, title) {
 /** 打开绘本设置页。所有操作都只更新偏好，关闭时回到原来的页面。 */
 function menu() {
   actions.length = keep;
-  const lodge = g?.lodge ?? db.lodge;
+  const lodge = departureLodge();
   const volume = (music, title) => {
     const level = audioLevel(music);
     return `<label class="settingRow ${music ? "musicRow" : "effectsRow"}">
@@ -5495,6 +5553,7 @@ function resumeJourney() {
 }
 /** 保留伙伴、站位、阵型和加成，不带入原旅程的待办事件、战报或随机进度。 */
 function challengeParty() {
+  const chosenLodge = departureLodge();
   // 旅程已结束、只有历史记录时，仍能用适级队伍重打已解锁的关卡。
   if (!g) {
     const party = stageParty(trialMap, trialStage, chosenLodge, previewSeed());
@@ -5536,13 +5595,9 @@ const regionTitle = (m) => "第" + "〇一二三四五六七八九十"[m] + "境
 const routeMeter = (m) =>
   `<span class="routeMeter"><i style="width:${stageProgress(m) / 30 * 100}%"></i></span>`;
 function routeLodge() {
-  return btn(art("g5", "1.7em") + INNS[chosenLodge] + svg("chevron"), () =>
-    lodgePicker(chosenLodge, (id) => {
-      chosenLodge = id;
-      if (awaitingFirstRoll()) db.lodge = g.lodge = id;
-      paint(mode);
-      if (g && !awaitingFirstRoll()) note("新旅程将从" + INNS[id] + "出发");
-    }), "routeLodge", "选择出发旅店，当前为" + INNS[chosenLodge]);
+  const name = INNS[departureLodge()];
+  return btn(art("g5", "1.7em") + name + svg("chevron"), lodgePicker,
+    "routeLodge", "选择出发旅店，当前为" + name);
 }
 function showPostcard(m) {
   postcardMap = m;
@@ -5642,7 +5697,7 @@ function roadChief(n) {
   if (g?.map === trialMap && g.stage <= 30 && (g.stage === n || routeKind(n) === "locked"))
     return bossCode({ ...g, stage: n });
   if (trialPreview?.map !== trialMap)
-    trialPreview = baseGame(seedValue(), false, trialMap, chosenLodge);
+    trialPreview = baseGame(seedValue(), false, trialMap, departureLodge());
   return bossCode({ ...trialPreview, stage: n });
 }
 function inspectStage(n, fromJournal = false) {
@@ -13473,7 +13528,7 @@ function restartMap(run) {
   return Math.max(map, WORLDS.findLastIndex((_, i) => mapUnlocked(i)));
 }
 /** 最后一境的无尽存档在确认重置之前不发放结算奖励，也不替换队伍。 */
-function settle(ok, { map = restartMap(g), lodge = g.lodge, back = close } = {}) {
+function settle(ok, { map = restartMap(g), lodge = departureLodge(), back = close } = {}) {
   if (g.ending) return paint("end");
   if (g.singleStage || g.reportOnly || awaitingFirstRoll()) return;
   if (finalEndless()) {
@@ -13741,7 +13796,7 @@ const campBackgrounds = ["assets/camp.webp", "assets/camp-road.webp"];
 const nextSummonArt = () => [...BellStage.artKeys(nextBellMotion.actor), ...summonArt];
 function openingAssets(data, lite = false) {
   const run = data.g;
-  const lodge = run?.lodge ?? data.lodge;
+  const lodge = departureLodge(run ?? null, data);
   const map = run?.map || 1;
   const required = ["title", innArtKey(lodge, data.night)];
   const common = ["leaves", "map" + map];
@@ -13827,7 +13882,7 @@ function warmJourney() {
   if (map === 1) next.push("meadow");
   next.push("road" + map);
   next.push(...nextSummonArt(), "story/profile");
-  if (!(g?.lodge ?? db.lodge)) next.push(innArtKey(0, !db.night));
+  if (!departureLodge()) next.push(innArtKey(0, !db.night));
   warmArtwork(next, [...campBackgrounds, "assets/boss.webp", "assets/settingBell.svg",
     "assets/settingStick.svg", "assets/settingRays.svg", "art/pointer.svg"]);
 }
