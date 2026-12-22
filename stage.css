@@ -736,6 +736,49 @@ button:disabled {
 .bar i {
   height: 100%;
 }
+.reportSources {
+  margin: 2cqw 0 3cqw;
+  font-size: clamp(14px, 3.9cqw, 22px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.reportSources h3 { margin: 0; font-size: 1.1em }
+.reportSources small { display: block; color: #72533e; line-height: 1.5 }
+.sourceSection {
+  margin: 1.4cqw 0;
+  background: #fff6df;
+  border: 1px solid #dec496;
+  border-radius: 2.6cqw;
+}
+.reportSources summary, .sourceLine {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 2cqw;
+  padding: 2cqw 3cqw;
+}
+.reportSources summary {
+  cursor: pointer;
+  grid-template-columns: auto 1fr auto;
+  min-height: 10cqw;
+  color: #305c46;
+}
+.reportSources summary::-webkit-details-marker { display: none }
+.reportSources summary::before {
+  content: "";
+  width: 1.6cqw;
+  height: 1.6cqw;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.reportSources details[open] > summary::before { transform: rotate(45deg) }
+.sourceSection > summary { background: #e5efd6; border-radius: 2.6cqw; font-weight: bold }
+.sourceGroup > summary { color: #78421e }
+.sourceGroup + .sourceGroup { border-top: 1px dashed #dfc49b }
+.sourceLine { margin: 0 2cqw 1cqw; border-radius: 1.6cqw; background: #fffdf5 }
+.sourceLine small { grid-column: 1 / -1 }
 .battleStats {
   margin: 0 0 2cqw;
 }

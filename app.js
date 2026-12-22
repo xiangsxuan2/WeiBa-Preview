@@ -6347,7 +6347,7 @@ function baseSkillEffects(id, lv, rank) {
     case "F0": return skillMechanic("追加物伤", `普攻每命中3次，对第3次的目标追加攻击${amount(100)}%的物伤。一次普攻只计一次`);
     case "R0": return skillMechanic("连射物伤", `每箭造成攻击${amount(95)}%的物伤，两箭合计${amount(190)}%。首箭击败目标后取消第二箭`);
     case "M0": return skillMechanic("范围法伤", `落点周围1.5格内最多命中4人，每人受到攻击${amount(160)}%的法伤。各自按魔抗减伤`);
-    case "H0": return skillMechanic("单体治疗", `为范围内生命比例最低且低于85%的友军回复施法者攻击${amount(180)}%的生命。回复量不超过已损失的生命`);
+    case "H0": return skillMechanic("单体治疗", `为范围内生命比例最低且低于85%的友军回复施法者攻击${amount(162)}%的生命。回复量不超过已损失的生命`);
     case "W1p": return skillMechanic("剑气物伤", `每次普攻命中累计到3次时，沿攻击方向放出剑气。${d.reach}格内沿途每名敌人受到攻击${amount(d.p)}%的物伤`);
     case "W3p": return skillMechanic("双相伤害", `普攻分为攻击${amount(d.p / 2)}%的物伤和${amount(d.p / 2)}%的法伤。物伤受护甲影响，法伤受魔抗影响`);
     case "P3p": return skillMechanic("追加法伤", `普攻命中后，额外造成攻击${amount(d.p)}%的法伤。追加伤害按目标魔抗减伤`);
@@ -13016,6 +13016,122 @@ async function illustrateStory(canvas, book) {
 }
 
 
+// ui/reportSources.js
+// 双方共用同一份战场结算。先按来源汇总，再展开对应的施予者或对象。
+function reportSourceName(source) {
+  return source.split("/").map(key => {
+    if (/^I\d+$/.test(key)) return "道具·" + (ITEM[+key.slice(1)]?.name || key);
+    if (/^T\d+$/.test(key)) return "天赋·" + (TAL[+key.slice(1)]?.name || key);
+    if (SK[key]?.name) return SK[key].name;
+    if (key === "oath") return "守誓光环反击";
+    return statusSigns[key]?.[0] || key;
+  }).join(" · ");
+}
+
+function reportSum(rows, key) {
+  return rows.reduce((sum, r) => sum + (r[key] || 0), 0);
+}
+
+function sourceFacts(row, kind) {
+  const facts = [];
+  const add = (label, value) => { if (value) facts.push(label + " " + value); };
+  if (kind === "damage") {
+    for (const key of ["physical","magic","dot","status"]) add(damageNames[key], row[key]);
+    add("命中", row.hits);
+    add("暴击", row.crits);
+    add("被闪避", row.misses);
+    add("其中踏雪阵", row.snow);
+    add("击败", row.kills);
+    for (const [key, delta] of Object.entries(row.damageMods || {}))
+      if (delta) facts.push(reportSourceName(key) + " " + (delta > 0 && key !== "基础伤害" ? "+" : "") + delta);
+  } else if (kind === "taken") {
+    add("闪避", row.misses);
+    add("其中踏雪阵", row.snow);
+    add("扣血", row.loss);
+    add("盾挡", row.absorbed);
+    add("倒下", row.kills);
+  } else if (kind === "healed") {
+    add("结算次数", row.heals);
+    facts.push("基础 " + (row.base || 0));
+    for (const [key, delta] of Object.entries(row.mods || {}))
+      if (delta) facts.push(reportSourceName(key) + " " + (delta > 0 ? "+" : "") + delta);
+    facts.push("应治 " + (row.adjusted || 0), "实疗 " + (row.healed || 0), "溢出 " + (row.overflow || 0));
+  } else if (kind === "blocked") {
+    add("施盾次数", row.shields);
+    add("未生效次数", row.denied);
+    add("同名弱盾未生效", row.discarded);
+    add("施加盾值", row.granted);
+    add("枯萎削减", row.weakened);
+    add("超出盾值上限", row.capped);
+    add("覆盖旧盾", row.replaced);
+    add("转入盾值", row.transferred);
+    facts.push("实际抵挡 " + (row.blocked || 0));
+  } else if (kind === "saved") {
+    add("免死次数", row.saves);
+    add("免死回填", row.rescued);
+    add("复活次数", row.revives);
+    add("复活回填", row.revived);
+  } else if (kind === "paid") add("献血消耗", row.paid);
+  else if (kind === "shared") add("分担伤害", row.shared);
+  return facts.join("　");
+}
+
+function sourceSection(state, u, title, rows, kind, incoming = false) {
+  const groups = new Map();
+  const amount = r => kind === "saved" ? (r.rescued || 0) + (r.revived || 0) : r[kind] || 0;
+  const related = {damage:"misses", taken:"misses", healed:"heals", blocked:"shields", saved:"saves"};
+  let total = 0;
+  for (const r of rows) {
+    if (!amount(r) && !r[related[kind]] && !(kind === "damage" && r.kills) &&
+        !(kind === "blocked" && (r.transferred || r.denied))) continue;
+    if (!groups.has(r.source)) groups.set(r.source, {source:r.source, value:0, entries:[]});
+    const group = groups.get(r.source);
+    group.entries.push(r);
+    group.value += amount(r);
+    total += amount(r);
+  }
+  if (!groups.size) return "";
+  const body = [...groups.values()].sort((a,c) => c.value - a.value).map(group => {
+    const lines = group.entries.sort((a,c) => amount(c) - amount(a)).map(r => {
+      const z = fetchU(state, incoming ? r.from : r.to);
+      const who = !z ? "未知单位" : z.id === u.id ? "自身" : z.enemy ? enemyIdentity(z) : z.name + " · " + role(z);
+      return `<div class="sourceLine"><span>${esc(who)}</span><b>${amount(r)}</b>
+        <small>${esc(sourceFacts(r,kind))}</small></div>`;
+    }).join("");
+    return `<details class="sourceGroup"><summary><span>${esc(reportSourceName(group.source))}</span>
+      <strong>${group.value}</strong></summary>${lines}</details>`;
+  }).join("");
+  return `<details class="sourceSection"><summary><span>${title}</span><strong>${total}</strong></summary>${body}</details>`;
+}
+
+function reportSources(state, u) {
+  if (!state?.sources) return "<small>旧战报未记录逐项来源。</small>";
+  const all = Object.values(state.sources);
+  const out = all.filter(r => r.from === u.id), received = all.filter(r => r.to === u.id);
+  const castList = Object.entries(u.casts || {});
+  const casts = castList.length ? `<details class="sourceSection"><summary><span>主动施法</span>
+    <strong>${castList.reduce((sum, [,n]) => sum+n,0)} 次</strong></summary>` +
+    castList.map(([id,n]) => `<div class="sourceLine"><span>${esc(reportSourceName(id))}</span><b>${n} 次</b></div>`).join("") +
+    "</details>" : "";
+  const blocks = [
+    sourceSection(state,u,"输出来源",out,"damage"),
+    sourceSection(state,u,"承伤来源",received,"taken",true),
+    sourceSection(state,u,"治疗来源",out,"healed"),
+    sourceSection(state,u,"护盾抵挡来源",out,"blocked"),
+    sourceSection(state,u,"收到治疗",received,"healed",true),
+    sourceSection(state,u,"受到护盾保护",received,"blocked",true),
+    sourceSection(state,u,"免死与复活回填",received,"saved",true),
+    sourceSection(state,u,"献血消耗",out,"paid"),
+    sourceSection(state,u,"替队友分担",out,"shared"),
+    casts,
+  ].join("");
+  if (!blocks) return "<small>本场尚无已结算的来源。</small>";
+  return `<section class="reportSources"><h3>数值来源</h3>
+    <small>点开分类，再点来源查看对象与数值。收到的治疗和护盾仅供核对，不重复计入贡献。</small>
+    ${blocks}</section>`;
+}
+
+
 // ui/summary.js
 // 展示战报和成长结果，衔接下一关或结算整段旅程。
 const reportInks = [
@@ -13038,6 +13154,8 @@ function battleDetails(u, back = close) {
     "Lv." + u.lv + (u.lv === p.lv ? "" : " → Lv." + p.lv);
   const title = u.enemy ? esc(enemyIdentity(u)) : sn(p) + " · " + fighterLabel(u);
   const d = u.damageByType;
+  const state = mode === "battle" ? b : g.battle;
+  const entries = state?.sources && Object.values(state.sources).filter(r => r.from === u.id);
   const row = (label, value, total = false) =>
     `<div${total ? ' class="statTotal"' : ""}><dt>${label}</dt><dd>${value ?? "—"}</dd></div>`;
   modal(
@@ -13054,9 +13172,13 @@ function battleDetails(u, back = close) {
       row("治疗与护盾", supportTotal(u), true) +
       row("有效治疗", u.healing || 0) +
       row("有效护盾", u.shielding) +
+      (entries ? row("溢出治疗", reportSum(entries, "overflow")) +
+        row("免死回填", reportSum(entries, "rescued")) +
+        row("复活回填", reportSum(entries, "revived")) : "") +
       "</dl>" +
+      (d ? reportSources(state, u) : "") +
       (d
-        ? "<small>中毒、灼烧和蚀心计入持续伤害。守誓反击、镜匣、焰种等状态触发的伤害，以及易伤、" + itemLabel(106) + "和" + itemLabel(133) + "带来的额外伤害，计入异常伤害。承伤包含自身护盾抵挡量，有效护盾按实际抵挡量计给施盾者。</small>"
+        ? "<small>中毒、灼烧和蚀心计入持续伤害。守誓反击、镜匣、焰种等状态触发的伤害，以及易伤、" + itemLabel(106) + "和" + itemLabel(133) + "带来的额外伤害，计入异常伤害。承伤包含自身护盾抵挡量，有效护盾按实际抵挡量计给施盾者。溢出和免死、复活回填不计入治疗与护盾合计。</small>"
         : "<small>旧战报未记录伤害分类和有效护盾，合计仅含有效治疗。</small>"),
     back,
   );
@@ -13555,9 +13677,13 @@ function comparison(state, tab, enemy) {
     "承伤包含实际损失的生命和护盾抵挡的伤害。",
     "治疗按实际回复量计算，护盾只计实际抵挡量。",
   ][tab];
-  const split = tab === 3 ? sides.map((side, i) =>
-    `<div>${i ? "敌方" : "我方"}　治疗 ${total(side, (u) => u.healing || 0)}　护盾 ${side.some((u) => u.shielding == null) ? "—" : total(side, (u) => u.shielding)}</div>`).join("") : "";
-  return `<div class="reviewHint">选择条形图查看排名，点击成员查看明细</div>${pairs}
+  const split = tab === 3 ? sides.map((side, i) => {
+    const ids = new Set(side.map(u => u.id));
+    const rows = state.sources && Object.values(state.sources).filter(r => ids.has(r.from));
+    const extra = rows ? `<div>溢出 ${reportSum(rows,"overflow")}　免死回填 ${reportSum(rows,"rescued")}　复活回填 ${reportSum(rows,"revived")}</div>` : "";
+    return `<div>${i ? "敌方" : "我方"}　治疗 ${total(side, (u) => u.healing || 0)}　护盾 ${side.some((u) => u.shielding == null) ? "—" : total(side, (u) => u.shielding)}</div>` + extra;
+  }).join("") : "";
+  return `<div class="reviewHint">选择条形图查看排名，点击成员查看数值来源</div>${pairs}
     <div class="reviewHint">${split}${note}</div>
     <div class="rankHeading"><strong>${name}排名</strong>${sideButtons}</div>
     <div class="rankList ${enemy ? "foes" : ""}">${list}</div>`;
