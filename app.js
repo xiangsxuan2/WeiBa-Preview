@@ -3402,20 +3402,29 @@ function fusion(a, c, back = close) {
     .join("");
   let finished = false,
     revision = 0;
-  /** 尝试交换技能或天赋。参数：from（来源格）、to（目标格）。返回：无。 */
-  function choose(from, to) {
+  /** 在副本上试放，保证高亮与实际交换、升级和拆分遵守同一套规则。 */
+  function previewDrop(from, to) {
     if (!from || !to || from.row === to.row) return;
+    if (from.group !== to.group) return { err: "天赋和技能不能互换" };
+    if (from.group === "trait") return { kind: "talent" };
     const [up, down] = from.row ? [to, from] : [from, to];
-    if (up.group !== down.group) return note("天赋和技能不能互换");
-    if (up.group === "trait") {
-      draft.talent = !draft.talent;
-    } else {
-      const error = swapFusionSkill(a, c, draft.rows, up.i, down.i);
-      if (error) return note(error);
-      if (draft.rows[0][up.i].length === 2) {
-        sound("level");
-        return edit(up.i);
-      }
+    const rows = copy(draft.rows);
+    const err = swapFusionSkill(a, c, rows, up.i, down.i);
+    if (err) return { err };
+    const kind = rows[0][up.i].length === 2 ? "upgrade"
+      : draft.rows[0][up.i].length === 2 ? "split"
+      : to.skill ? "swap" : "place";
+    return { kind, rows, upper: up.i };
+  }
+  /** 松手时才把所选落点的结果写入草稿。 */
+  function choose(move) {
+    if (!move) return;
+    if (move.err) return note(move.err);
+    if (move.kind === "talent") draft.talent = !draft.talent;
+    else draft.rows = move.rows;
+    if (move.kind === "upgrade") {
+      sound("level");
+      return edit(move.upper);
     }
     sound("swap");
     edit();
@@ -3555,7 +3564,7 @@ function fusion(a, c, back = close) {
     const upgraded = rows[0].right[upgradedSlot]?.skill;
     const hint = upgraded
       ? SK[upgraded.id].name + " 已合并至 Lv." + upgraded.lv + " · 拖回下排可拆分"
-      : "点按看详情 · 长按拖动 · 只保留上排";
+      : "点按看详情 · 长按0.5秒拖动 · 只保留上排";
     const grid = rows
       .map(
         /* 生成合成行标记。参数：{ left, right }、i。返回：HTML 字符串。 */
@@ -3603,6 +3612,7 @@ function fusion(a, c, back = close) {
     );
     bindFusionDrag(
       rows.flatMap(/* 展开条目。参数：r。返回：两侧槽位。 */ (r) => [...r.left, ...r.right]),
+      previewDrop,
       choose,
     );
   }
@@ -3696,36 +3706,83 @@ function dreamNotice(a, c, p) {
 
 // Mouse, touch and pen share one hold timer. Cancelling an early swipe
 // suppresses the synthetic click, without turning that swipe into a drag.
-/** 绑定跨排拖动操作。参数：cells（槽位集合）、drop（放下回调）。返回：无。 */
-function bindFusionDrag(cells, drop) {
+/** 鼠标、触屏和键盘共用落点提示。每次拿起时只试放一次，移动时只更新指向的格子。 */
+function bindFusionDrag(cells, previewDrop, drop) {
   const board = layer.querySelector(".fuseBoard");
+  const hint = layer.querySelector(".fusHint");
+  const idleHint = hint.textContent;
+  const moves = new Map();
+  const instructions = {
+    upgrade: "金框升级",
+    place: "绿框放入",
+    talent: "绿框交换天赋",
+    swap: "可交换技能",
+  };
+  const landingHint = {
+    upgrade: "松手合并升级",
+    place: "松手放入空栏",
+    split: "松手拆分技能",
+    talent: "松手交换天赋",
+    swap: "松手交换技能",
+  };
+  let drag, keyboard, landing, pickupHint;
   /** 按按钮标识查找槽位。参数：button（按钮）。返回：槽位或undefined。 */
   const data = (button) => cells.find(
     /* 查找对应按钮的格子。参数：v。返回：是否匹配。 */
     (v) => v.key === button?.dataset.fuse);
-  // 满格时仍可把技能放到已有图标上替换或升级。空白间距和锁定空格共用提示。
-  function place(from, target) {
-    const to = data(target);
+  function pickup(el) {
+    const from = data(el);
+    const kinds = new Set();
+    for (const button of board.querySelectorAll("[data-fuse]")) {
+      const to = data(button);
+      const move = previewDrop(from, to);
+      if (!move) continue;
+      // 两排都能接收拖放，只有保留区显示落点标记。
+      moves.set(button, move);
+      if (!move.err) {
+        if (to.row === 0) button.dataset.drop = move.kind;
+        kinds.add(move.kind);
+      }
+    }
+    el.classList.add("held");
+    sound("pickup");
+    if (!kinds.size) pickupHint = "另一排没有可用栏位";
+    else if (from.row) pickupHint = [...kinds].map(kind => instructions[kind]).join(" · ");
+    else if (kinds.has("split")) pickupHint = "拖到下排空栏拆分技能";
+    else if (kinds.has("talent")) pickupHint = "拖到下排天赋上交换";
+    else pickupHint = "拖到素材区调整技能";
+    hint.textContent = pickupHint;
+  }
+  function release(el, target) {
+    const move = moves.get(target);
+    for (const button of moves.keys()) delete button.dataset.drop;
+    moves.clear();
+    landing?.classList.remove("landing");
+    landing = null;
+    el.classList.remove("moving", "held");
+    el.style.translate = "";
+    hint.textContent = idleHint;
+    if (!target || target === el) return sound("cancel");
+    // 满格时仍可把技能放到已有图标上替换或升级。空白间距和锁定空格共用提示。
+    const from = data(el);
     $("#toast").className = "";
-    if (from.row === 1 && from.group === "skill" && !to?.skill &&
+    if (from.row === 1 && from.group === "skill" && !data(target)?.skill &&
         target.closest("[data-full-skills]"))
       return note("技能数量已达上限，可替换现有技能");
-    drop(from, to);
+    drop(move);
   }
-  let drag, keyboard;
   board.addEventListener("contextmenu", /* 阻止默认行为。参数：e。返回：无。 */ (e) => e.preventDefault());
   board.addEventListener("keydown", /* 定位交互格子。参数：e。返回：无。 */ (e) => {
     const el = e.target.closest("[data-fuse]");
-    if (!el || e.key !== " " || e.repeat) return;
+    if (!el || e.key !== " ") return;
     e.preventDefault();
+    if (drag || e.repeat) return;
     if (!keyboard) {
       if (!data(el)?.img) return;
       keyboard = el;
-      el.classList.add("held");
-      sound("pickup");
+      pickup(el);
     } else {
-      keyboard.classList.remove("held");
-      place(data(keyboard), el);
+      release(keyboard, el);
       keyboard = null;
     }
   });
@@ -3733,6 +3790,10 @@ function bindFusionDrag(cells, drop) {
     const el = event.target.closest("[data-fuse]");
     if (drag || !event.isPrimary || event.button > 0 || !el || !data(el)?.img)
       return;
+    if (keyboard) {
+      release(keyboard);
+      keyboard = null;
+    }
     const state = (drag = {
       el,
       id: event.pointerId,
@@ -3743,11 +3804,8 @@ function bindFusionDrag(cells, drop) {
     state.timer = setTimeout(/* 检查长按状态。参数：无。返回：无。 */ () => {
       if (drag !== state || !el.isConnected || state.cancelled) return;
       state.held = true;
-      el.classList.add("held");
-      sound("pickup");
-      board.parentElement.querySelector(".fusHint").textContent =
-        "拖到另一排的同类格子松开";
-    }, 160);
+      pickup(el);
+    }, 500);
   });
   /** 查找指针下的目标。参数：e（指针事件）。返回：目标元素或空值。 */
   const target = (e) =>
@@ -3761,9 +3819,16 @@ function bindFusionDrag(cells, drop) {
       return;
     }
     drag.el.classList.add("moving");
+    const dest = target(e);
+    const kind = moves.get(dest)?.kind;
+    const next = kind ? dest : null;
+    if (next !== landing) {
+      landing?.classList.remove("landing");
+      landing = next;
+      if (landing?.dataset.drop) landing.classList.add("landing");
+      hint.textContent = kind ? landingHint[kind] : pickupHint;
+    }
     drag.el.style.translate = dx + "px " + dy + "px";
-    board.querySelector(".landing")?.classList.remove("landing");
-    target(e)?.classList.add("landing");
   });
   /** 结束拖动并处理放置。参数：e（指针事件）。返回：无。 */
   function finish(e) {
@@ -3773,14 +3838,7 @@ function bindFusionDrag(cells, drop) {
     drag = null;
     if (!held && !cancelled) return;
     gateClick = performance.now() + 180;
-    const dest = held && e.type === "pointerup" ? target(e) : null;
-    el.classList.remove("moving", "held");
-    el.style.translate = "";
-    board.querySelector(".landing")?.classList.remove("landing");
-    board.parentElement.querySelector(".fusHint").textContent =
-      "点按看详情 · 长按拖动 · 只保留上排";
-    if (dest && dest !== el) place(data(el), dest);
-    else if (held) sound("cancel");
+    if (held) release(el, e.type === "pointerup" ? target(e) : null);
   }
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
     board.addEventListener(type, finish);
@@ -4905,7 +4963,7 @@ function endJourneyButton() {
 function howTo() {
   modal(
     "旅人手札",
-    "<p>点路牌选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按拖动随机天赋和主动或被动技能到上排。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>主动送回旅店才有金币，备战区清空后出发。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
+    "<p>点路牌选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按技能或随机天赋 0.5 秒后跨排拖动。只有保留区会高亮，金框表示可升级，绿色加号表示可放入。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>主动送回旅店才有金币，备战区清空后出发。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
       `<p>每局可看广告重新整备 ${retryLimit} 次。放弃重试，或用完机会后再次战败，队伍全部重置，赠送一次三人开局召唤，从已解锁的最后一张地图第 1 关重新出发。撤退也算战败。</p>` +
       "<p>打赢第 30 关首领后，可以带原队伍继续无尽，等结束旅程时再解锁下一张地图。</p>" +
       "<p>最后一张地图通关后自动进入无尽模式。战败或撤退后可在原关卡反复挑战。想从头开始，在「菜单 → 更多」中选择「手动重置旅程」。</p>" +

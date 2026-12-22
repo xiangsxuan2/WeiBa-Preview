@@ -1683,20 +1683,81 @@
   bottom: 32%;
   opacity: 0.48;
 }
-.selectedSkill {
+/* 拿起时保留「新」「升」角标，边框只指示本次拖动。 */
+.fusReview .selectedSkill,
+.fuseBoard:not(:has(.held)) .selectedSkill {
   outline: 0.48cqw solid #388649;
 }
-.fusSlot.moving,
-.fusSlot.held,
-.fusSlot.landing {
-  outline: 0.65cqw solid #e7931c;
-  box-shadow: 0 0.3cqw 1.1cqw #a0511f7d;
+.fusSlot.held {
+  transform: scale(1.1);
   z-index: 6;
+}
+.chosen .fusSlot.held {
+  outline: 0.58cqw solid #a85417;
+  outline-offset: 0;
+  box-shadow: 0 0.3cqw 1.1cqw #a0511f7d;
 }
 .fusSlot.moving {
   pointer-events: none;
-  transform: scale(1.21);
+  opacity: 0.74;
   z-index: 7;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #game:not(.still) .fusSlot.held {
+    transition: transform 0.1s ease-out, opacity 0.1s ease-out;
+  }
+}
+/* 保留区在拿起时提示升级、空栏和天赋，普通技能互换只在指向时提示。 */
+.fusSlot[data-drop="upgrade"],
+.fusSlot[data-drop="talent"],
+.fusSlot.vacant[data-drop],
+.fusSlot.landing {
+  --edge: #08704e;
+  --glow: #85ffac;
+  outline: 0.55cqw solid var(--edge);
+  outline-offset: -0.18cqw;
+  box-shadow: inset 0 0 0 0.55cqw var(--glow), 0 0 1.6cqw var(--glow);
+}
+.fusSlot[data-drop="upgrade"] {
+  --edge: #c47400;
+  --glow: #ffcb21;
+  background: #fff5af;
+  outline-width: 0.7cqw;
+}
+.fusSlot[data-drop="upgrade"]::after {
+  content: "升";
+  position: absolute;
+  top: -0.8cqw;
+  left: -0.5cqw;
+  padding: 0.35cqw 0.5cqw;
+  border-radius: 0.9cqw;
+  background: #ffd344;
+  color: #713006;
+  box-shadow: 0 0 0 0.3cqw var(--edge);
+  font-size: 3.4cqw;
+  line-height: 1;
+}
+.fusSlot.vacant[data-drop] {
+  background: #dcffcf;
+  border-color: transparent;
+}
+.fusSlot.vacant[data-drop]::after {
+  content: "";
+  width: 46%;
+  aspect-ratio: 1;
+  background:
+    linear-gradient(var(--edge) 0 0) center / 100% 18% no-repeat,
+    linear-gradient(var(--edge) 0 0) center / 18% 100% no-repeat;
+}
+.fusSlot.landing {
+  z-index: 6;
+  outline-width: 0.8cqw;
+  outline-offset: 0.35cqw;
+  box-shadow: 0 0 0 0.5cqw #fffbe6, 0 0 2.4cqw 0.8cqw var(--glow);
+}
+.fuseBoard:has(.landing) .moving {
+  transform: scale(0.86);
+  opacity: 0.42;
 }
 .fusHint {
   position: absolute;
