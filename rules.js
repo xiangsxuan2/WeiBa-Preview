@@ -409,7 +409,14 @@ const role = (p) => skillOf(p)[["job", "job", "up", "final"][tier(p)]];
 /** 查找当前地图配置。参数：g（旅程）。返回：章节数据。 */
 const world = (g) => WORLDS[g.map];
 /** 定位当前关卡。参数：g（旅程）。返回：遭遇配置。 */
-const encounter = (g) => g.encounters[index30(g.stage) - 1];
+function encounter(g) {
+  const n = index30(g.stage), saved = g.encounters[n - 1];
+  const stage = g.stage > 30 ? n + 30 : n;
+  if (saved.stage === stage) return saved;
+  // 旧章节只有名单和种子。保留原首领，不修改存档、已开战的快照和随机流。
+  const chief = saved.waves[0].find(k => /^[SB]/.test(k));
+  return buildEncounter(g.map, stage, saved.seed, chief);
+}
 /** 在首波查找首领。参数：g（旅程）。返回：首领编码或undefined。 */
 const bossCode = (g) => encounter(g).waves[0].find(/* 查找首领编码。参数：k。返回：是否匹配。 */ (k) => /^[SB]/.test(k));
 /** 识别远程敌人。参数：k（敌人编码）。返回：是否远程。 */
@@ -429,48 +436,69 @@ function unlockedInn(db, i) {
   let job = ["W", "M", "R"][i - 8];
   return [1, 2, 3].every(/* 逐项检查已发现职业。参数：n。返回：是否匹配。 */ (n) => db.found.jobs.includes(job + n));
 }
-// Generate a full chapter in advance. The enemy stream is isolated from all other draws.
-/** 生成整章战斗安排。参数：g（旅程）、endless（是否无尽模式）。返回：30关遭遇列表。 */
+// 固定编队预留指定波次，空位按该关兵种池抽取。首领计入兵力，技能召唤另算。
+function fixedLineups(stage, chief) {
+  if (chief) {
+    if (chief.startsWith("B")) return [[chief]];
+    if (stage === 5) return [[null, chief]];
+    const guard = stage === 15 && chief !== "S2" && chief !== "S5";
+    const first = guard ? [null, null, null, chief] : [null, null, chief];
+    return stage === 25 ? [first, ["E27"]] : [first];
+  }
+  switch (stage) {
+    case 16: return [[null, null, null], ["E10", "E19"]];
+    case 18: return [[null, null, null]]; // 保留地域首招的三个候选槽位。
+    case 21: return [[null, null, null, null], ["E23", "E27"]];
+    case 22: return [[null, "E18", "E22", "E08"]];
+    case 24: return [[null, "E02", "E25", "E07"]];
+    case 26: case 27: case 29: return [[null, null, null, null]];
+    case 28: return [[null, "E23", "E27", "E09"], [null, "E16", "E21", "E27"]];
+    default: return [];
+  }
+}
+
+// 第 3 关引入增援，随后每隔 6～7 关加一波。第 28 关的两组协作各占四人。
+const WAVE_MILESTONES = [3, 10, 16, 23, 29];
+// 无尽沿用终关的规模。除固定编队外，剩余名额按波均分，余数先上。
+function buildEncounter(map, stage, seed, chief) {
+  const n = Math.min(stage, 30), waveCount = 1 + WAVE_MILESTONES.filter(start => n >= start).length;
+  const waves = fixedLineups(stage, chief);
+  let remaining = 2 + Math.floor(n / 3) - waves.flat().length;
+  while (waves.length < waveCount) {
+    const count = Math.ceil(remaining / (waveCount - waves.length));
+    waves.push(Array(count).fill(null));
+    remaining -= count;
+  }
+
+  // 每关独立抽取，调整某一波不会重抽其他关或影响召唤、商店和奇遇。
+  const draw = { rng: { enemy: seed } };
+  const choices = Object.keys(TROOPS).filter(k =>
+    k.startsWith("E") && WORLDS[map].monsters[k] && TROOPS[k].stage <= stage);
+  for (const [i, line] of waves.entries()) {
+    const count = i === 0 && chief ? line.length - 1 : line.length;
+    // 轻装援兵避开治疗和强控兵种，避免叠加首领机制。
+    const pool = chief && i > 0 ? ["E01","E03","E04","E16","E17","E19"] : choices;
+    for (let j = 0; j < line.length; j++) {
+      if (line[j]) continue;
+      if (stage === 15 && i === 0 && j === 2) {
+        line[j] = ["E10","E23","E11"].find(k => !line.includes(k));
+        continue;
+      }
+      const allowRanged = j > 0 && line.filter(x => x && rangedEnemy(x)).length < Math.floor(count / 2);
+      const valid = pool.filter(k =>
+        (allowRanged || !rangedEnemy(k)) && line.filter(x => x === k).length < 2);
+      line[j] = pick(draw, valid, "enemy");
+    }
+  }
+  return { stage, waves, seed };
+}
+
 function buildChapter(g, endless = false) {
   const mini = shuffle(g, ["S1", "S2", "S3", "S4", "S5"], "enemy");
-  /** 抽取一组敌人。参数：stage（关卡号）、count（数量）。返回：敌人编码列表。 */
-  function group(stage, count) {
-    const choices = Object.keys(TROOPS).filter(
-      (k) => k.startsWith("E") && world(g).monsters[k] && (endless || TROOPS[k].stage <= stage),
-    );
-    const list = [];
-    for (let i = 0; i < count; i++) {
-      let valid = choices.filter(
-        /* 筛选未达重复上限的敌人。参数：k。返回：是否匹配。 */
-        (k) =>
-          list.filter(/* 筛选同编码敌人。参数：x。返回：是否匹配。 */ (x) => x === k).length < 2 &&
-          (!rangedEnemy(k) ||
-            (i > 0 && list.filter(rangedEnemy).length < Math.floor(count / 2))),
-      );
-      list.push(pick(g, valid, "enemy"));
-    }
-    return list;
-  }
-  return seq(30).map(/* 生成单关遭遇。参数：i。返回：关卡配置。 */ (i) => {
+  return seq(30).map(i => {
     const n = i + 1;
-    let waves;
-    if (n % 10 === 0) waves = [["B" + n / 10]];
-    else if (n % 5 === 0) waves = [[...group(n, 2), mini.pop()]];
-    else
-      waves = seq([1, 2, 2, 3][i % 5]).map(/* 生成单波敌人。参数：无。返回：敌人编码数组。 */ () =>
-        group(n, endless ? 4 : 2 + Math.floor(i / 10)),
-      );
-    // 每章后段各安排一次协作。沿用原抽取次数、近战首位和每波远程上限。
-    if (!endless && [22, 24, 28].includes(n)) {
-      const front = waves[0][0];
-      if (n === 22) waves[0] = [front, "E18", "E22", "E08"];
-      if (n === 24) waves[0] = [front, "E02", "E25", "E07"];
-      if (n === 28) {
-        waves[0] = [front, "E23", "E27", "E09"];
-        waves[1] = [waves[1][0], "E16", "E21", "E27"];
-      }
-    }
-    return { waves, seed: randomInt(g, 0x7fffffff, "enemy") };
+    const chief = n % 10 === 0 ? "B" + n / 10 : isBoss(n) ? mini.pop() : null;
+    return buildEncounter(g.map, endless ? n + 30 : n, randomInt(g, 0x7fffffff, "enemy"), chief);
   });
 }
 /** 初始化随机流、队伍和关卡。参数：seed（种子）、guide（是否引导）、map（地图编号）、lodge（旅店编号）。返回：新旅程状态。 */

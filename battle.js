@@ -605,7 +605,7 @@ const guard = (u) => u.sh.reduce(/* 累加。参数：n、x。返回：护盾总
   buff = (n) => 1 + 0.08 * (n - 1);
 // 旧回放没有保存概率上限。新战场连同后续波次和援军的普攻间隔一起保存。
 const legacyHitCaps = { crit: 0.75, dodge: 0.45 };
-const BALANCE_VERSION = 6;
+const BALANCE_VERSION = 7;
 /** 根据阵容和遭遇配置创建战斗。参数：g（旅程）。返回：初始战场。 */
 function battle(g) {
   let stage = g.stage,
@@ -2201,7 +2201,8 @@ function formationProgress(b, enemy) {
 function enemyCooldown(b, ticks) {
   const growth = b.balanceVersion >= 5 ? enemyGrowth(b.stage, b.stage % 10 === 0).cooldown : 0;
   const reduction = b.enemyFormation?.effect.cooldown || 0;
-  return Math.round(ticks * (1 - growth / 100) * (1 - reduction / 100));
+  const pace = b.balanceVersion >= 7 ? stagePace[b.stage] : null;
+  return Math.round(ticks * (1 - growth / 100) * (1 - reduction / 100) * (pace ? pace.cooldown / 100 : 1));
 }
 const trickCooldown = (b, boss) => enemyCooldown(b, boss ? 180 : 140);
 const artCooldown = (b) => enemyCooldown(b, 96);
@@ -2883,21 +2884,24 @@ const canSummonEnemy = (b, u) =>
 function battleWaves(g) {
   const {stage,map} = g, {waves,seed} = encounter(g);
   const wave = waves[0];
-  if (stage === 15 && wave.length === 3 && wave[2].startsWith("S")) {
-    if (wave[2] === "S2" || wave[2] === "S5") return waves;
-    const guard = ["E10","E23","E11"].find(k => !wave.includes(k));
-    return [[wave[0], wave[1], guard, wave[2]], ...waves.slice(1)];
-  }
-  // 第24关的第三波移至第26关，固定的机修、游医、铁盾协作仍在第24关首波。
-  if (stage === 24 && waves.length === 3) return waves.slice(0,2);
   if (stage === 18 || stage === 27)
     return [regionalOpening(map,stage,seed,wave), ...waves.slice(1)];
   const plan = openingPairs[stage];
   if (!plan || wave.length !== 4) return waves;
-  const result = [[wave[0],...plan.line], ...waves.slice(1)];
-  if (stage === 26 && waves.length === 1 && g.encounters[23]?.waves[2])
-    result.push(g.encounters[23].waves[2]);
-  return result;
+  return [[wave[0], ...plan.line], ...waves.slice(1)];
+}
+
+// 从本波入场起计时。提前清场仍由战斗时钟负责衔接。
+function waveDelay(stage, wave, version = BALANCE_VERSION) {
+  if (version >= 7) {
+    // 中段两人开场的普通关缩短波间隔，避免拆波后敌人逐个被击破。
+    if ((stage >= 11 && stage <= 14) || [17, 19, 23].includes(stage)) return 60;
+    if (wave === 1 && [16, 18, 21].includes(stage)) return 80;
+    if (stage === 25 && wave === 1) return 120;
+    if (stage > 5 && isBoss(stage)) return stage % 10 === 0 ? 240 : 180;
+  }
+  if (version >= 3 && wave === 1 && coveredWaves(stage)) return stage === 29 ? 50 : 40;
+  return 100;
 }
 
 // 固定协作只占首波指定槽位。首招照常受距离、沉默、嘲讽和隐身约束。
@@ -2980,6 +2984,14 @@ function enemyGrowth(stage, big) {
   return { hp: 34 + n, power: 19 + n, defense, rate: 12 + n, cooldown: 14 + n };
 }
 
+// 生命、攻击、周期相对现有曲线乘算，攻速为加成百分点。未列出的关卡沿用原值。
+const midgamePace = { hp: 108, power: 110, rate: 6, cooldown: 92 };
+const latePace = { hp: 100, power: 106, rate: 4, cooldown: 95 };
+const stagePace = {
+  15: { hp: 100, power: 108, rate: 4, cooldown: 95 },
+  17: midgamePace, 18: midgamePace, 19: latePace, 24: latePace, 28: latePace,
+};
+
 /** 按关卡和种类计算敌方属性。旧战场的后续波次和召唤物沿用开场版本。 */
 function enemyStats(stage, map, k, version = BALANCE_VERSION, reinforcement = false) {
   const m = WORLDS[map].monsters[k],
@@ -3034,12 +3046,31 @@ function enemyStats(stage, map, k, version = BALANCE_VERSION, reinforcement = fa
     stats.mr += growth.defense;
     stats.speed = growth.rate / 100;
   }
+  if (version >= 7) {
+    const pace = stagePace[stage];
+    if (pace) {
+      stats.max = Math.floor(stats.max * pace.hp / 100);
+      stats.power = Math.floor(stats.power * pace.power / 100);
+      stats.speed += pace.rate / 100;
+    }
+    if (stage === 20 && big) stats.power = Math.floor(stats.power * 105 / 100);
+  }
   return stats;
+}
+// 第5关随从分两波到齐，保留完整属性。第25关的提灯使和首领技能召唤物单独处理。
+const ESCORT_PERCENT = 35;
+function lightEscort(b) {
+  return b.balanceVersion >= 7 && b.stage > 5 && isBoss(b.stage) && b.wave > 1 &&
+    !(b.stage === 25 && b.wave === 2);
 }
 // 备战敌情和实际入场共用计入阵型、尚未结算永久增益的面板。
 function enemyPanel(b, k, reinforcement = false) {
   const effect = b.enemyFormation?.effect || {};
   const stats = enemyStats(b.stage, b.map, k, b.balanceVersion || 0, reinforcement);
+  if (!reinforcement && lightEscort(b)) {
+    stats.power = Math.floor(stats.power * ESCORT_PERCENT / 100);
+    stats.max = Math.floor(stats.max * ESCORT_PERCENT / 100);
+  }
   // 投石援兵同样携带战技，降低基础属性以控制多轮召唤的总压力。
   if (reinforcement && k === "E03") {
     stats.power = Math.floor(stats.power * 0.72);
@@ -3166,8 +3197,7 @@ function spawn(b) {
   }
   const covered = b.balanceVersion >= 3 && coveredWaves(b.stage);
   if (covered) arrangeEscort(b,b.units.slice(-wave.length));
-  // 只让首波与第二波配合，第29关第三波仍留足整备时间。
-  b.next = b.t + (covered && b.wave===1 ? (b.stage===29 ? 50 : 40) : 100);
+  b.next = b.t + waveDelay(b.stage, b.wave, b.balanceVersion || 0);
   b.empty = 0;
   shieldFormation(b, false);
   shieldFormation(b, true);

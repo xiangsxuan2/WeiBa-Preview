@@ -4998,18 +4998,22 @@ function waveList(back) {
   modal(
     "沿途敌情",
     `<h3>${locationTitle()}</h3>` +
+      `<p>${waves.length} 波 · 共 ${waves.flat().length} 名敌人${isBoss(g.stage) ? "（含首领，不含技能召唤）" : ""}</p>` +
+      (waves.length > 1 ? "<small>首波立即进场。提前清场后，下一波最迟 0.6 秒后进场。</small>" : "") +
       (formation ? `<small>面板已计入${formation.name}，永久增益另算。</small>` : "") +
       (g.stage > 30 ? "<small>无尽模式 · 每名敌人额外获得 2 项永久增益。</small>" : "") +
-      (coveredWaves(g.stage) ? `<small>第二波最迟${g.stage===29 ? 2.5 : 2}秒进场。每波前排各掩护一名远程，护盾为受护者生命上限的25%，持续3.5秒。刺客与潜伏者不提供掩护。</small>` : "") +
+      (coveredWaves(g.stage) ? "<small>每波前排各掩护一名远程，护盾为受护者生命上限的25%，持续3.5秒。刺客与潜伏者不提供掩护。</small>" : "") +
       waves
         .map(
           /* 生成波次标题和敌人列表。参数：wave、i。返回：HTML字符串。 */
           (wave, i) =>
-            `<h4>第 ${i + 1} 波</h4>` +
+            `<h4>第 ${i + 1} 波 · ${wave.length} 名</h4>` +
+            (i ? `<small>距上一波进场最多 ${waveDelay(g.stage, i) / 20} 秒</small>` : "") +
+            (lightEscort({ ...preview, wave: i + 1 }) ? `<small>轻装援兵 · 生命和攻击按常规数值的 ${ESCORT_PERCENT}% 计算，再计入阵型。</small>` : "") +
             (openingPair(g.stage,i+1,wave) ? `<small>${openingPairs[g.stage].tip}</small>` : "") +
             wave.map((k, slot) => enemyCard(g.map, k, battleTrick(g.stage, seed, i + 1, wave, slot),
               enemyOpening(g.stage, seed, i + 1, wave, slot, k, formation),
-              { ...preview,
+              { ...preview, wave: i + 1,
                 region:slot === regionalSlot(g.map,g.stage,seed,i+1,wave) } ))
               .join(""),
         )
