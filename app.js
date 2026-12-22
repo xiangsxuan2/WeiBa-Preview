@@ -4690,7 +4690,7 @@ function cover() {
     ) +
     sceneOutline("M394 26L407 14L418 14V45L405 39H394ZM423 18Q432 28 423 40M431 14Q442 28 431 44") +
     coverTouches() +
-    '<span class="coverVersion">v0.35</span>'
+    '<span class="coverVersion">v0.4</span>'
   );
 }
 /** 提示未用召唤机会。参数：无。返回：是否拦截操作。 */
