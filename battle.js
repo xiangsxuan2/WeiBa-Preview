@@ -35,7 +35,7 @@ const signatureGift = {
 };
 
 /** 敌情与实战共用本场的抽签。独立随机流让预览、波次间隔和重放不改变抽签。 */
-function enemyOpening(stage, seed, wave, lineup, slot, code = lineup[slot]) {
+function enemyOpening(stage, seed, wave, lineup, slot, code = lineup[slot], formation = null, version = 2) {
   const waveSeed = seed ^ Math.imul(wave, 0x9e3779b1);
   const elite = stage >= 4 && !isBoss(stage) && slot < lineup.length &&
     !lineup.some((k) => PERIOD[k]) &&
@@ -48,6 +48,13 @@ function enemyOpening(stage, seed, wave, lineup, slot, code = lineup[slot]) {
   const gifts = fixed
     ? [fixed, ...randomTargets(draw, giftPool.filter(k => k !== fixed), count - 1)]
     : randomTargets(draw, giftPool, count);
+  // 春雨阵已有周期回复。只替换冲突位，保留合奏、另一项随机增益与战斗随机流。
+  const excludeRegen = stage === 20 && code === "B2" && formation?.id === "rain" ||
+    version >= 2 && stage === 30 && code === "B3";
+  if (excludeRegen && gifts.includes("giftRegen")) {
+    const pool = giftPool.filter(k => !gifts.includes(k) && k !== "giftRewind");
+    gifts[gifts.indexOf("giftRegen")] = battlePick(draw, pool);
+  }
   return { elite, variant, gifts };
 }
 const impairments = [
@@ -58,6 +65,9 @@ const impairments = [
   "dark",
   "slow",
   "frail",
+  "iceShard",
+  "spores",
+  "frostGuard",
   "mist",
   "rot",
   "weak",
@@ -87,8 +97,9 @@ function conditionalGift(b, u, key, power, active) {
 }
 
 // 仅驱散临时祝福或号角。永久增益、光环和盾本体不受影响。
-function dispelGift(b, u) {
-  const key = [...giftPool, "horn"].find(k => u[k] > b.t && u[k] !== PERMANENT);
+function dispelGift(b, u, offense = false) {
+  const pool = offense ? ["giftPower","giftRate","horn","giftCrit","giftPierce","giftEcho", ...giftPool] : [...giftPool, "horn"];
+  const key = pool.find(k => u[k] > b.t && u[k] !== PERMANENT);
   if (!key) return false;
   u[key] = 0;
   fx(b, "mist", u, null, "驱散", 10);
@@ -253,6 +264,7 @@ function advancedAuras(b, u, friends) {
 /** 处理单位倒地后的触发效果。参数：b（战场）、v（倒地单位）。返回：无。 */
 function onDefeated(b, v) {
   delete v.netSource;
+  if (b.balanceVersion >= 2) transferOnDefeat(b, v);
   deathSigns(b, v);
   if (v.code === "E15") warn(b, v, "E15", spot(v), 1.5);
   fx(b, "down", v, null, "", 9);
@@ -307,7 +319,8 @@ const giftDue = (u, key, t) => u[key] === t ||
 
 function tickSpecialSigns(b, u) {
   const t = b.t;
-  if (giftDue(u, "giftRewind", t)) {
+  const delay = u.giftRewind === PERMANENT ? u.rewindDelay || 0 : 0;
+  if (giftDue(u, "giftRewind", t - delay)) {
     if (u.hp < u.rewindHp) {
       signTrail(b, "giftRewind", u);
       heal(b, u, u, (u.rewindHp - u.hp) * 2 * u.giftRewindBy);
@@ -500,6 +513,8 @@ function battle(g) {
     b = {
       stage,
       map: g.map,
+      // 开场快照保留规则版本。旧战场没有此字段，后续出兵和施法仍沿用原规则。
+      balanceVersion: 2,
       attackRules: {
         ...HIT_CAPS,
         enemyCd: Object.fromEntries(Object.entries(TROOPS).map(([id, role]) => [id, role.cd])),
@@ -511,7 +526,7 @@ function battle(g) {
       r: e.seed,
       trickSeed: e.seed,
       no: 1000,
-      waves: e.waves,
+      waves: battleWaves(stage, e.waves),
       wave: 0,
       next: 0,
       limit: isBoss(stage) ? 1500 : 900,
@@ -718,16 +733,14 @@ function shield(b, u, v, n, d, name) {
   }
 }
 /** 恢复生命并记录治疗量。参数：b（战场）、u（治疗者）、v（目标）、n（基础治疗量）。返回：生效为true，否则为undefined。 */
-function heal(b, u, v, n, canRelay = true, skill = "") {
+function heal(b, u, v, n, canRelay = true, skill = "", overflowCap = 0) {
   if (!alive(v)) return;
   if (u.tal === 99 && n > 0 && ratio(v) < 0.4 && !(u["em" + v.id] > b.t)) {
     n *= 1.5;
     clean(b, v, 1);
     u["em" + v.id] = b.t + 80;
   }
-  n = Math.min(
-    v.max - v.hp,
-    recoveryAmount(
+  const adjusted = recoveryAmount(
       n *
         (1 - Math.min(0.8, 2 * intensity(v, "hexWither", b.t))) *
         Math.max(
@@ -735,10 +748,11 @@ function heal(b, u, v, n, canRelay = true, skill = "") {
           1 +
             (v.recv || 0) + itemHealingBonus(b, v) -
             (v.rot > b.t ? 0.35 : 0) -
-            (v.dark > b.t ? 0.25 : 0),
+            (v.dark > b.t ? 0.25 : v.spores > b.t && !(v.rot > b.t) ? 0.15 : 0),
         ),
-    ),
-  );
+    );
+  n = Math.min(v.max-v.hp,adjusted);
+  if (overflowCap && adjusted>n) shield(b,u,v,Math.min(overflowCap,adjusted-n),40,"P3");
   if (n <= 0) return;
   if (skill && !u.enemy && u !== v && ratio(v) <= 0.25 && v.hp + n > v.max * 0.25) {
     const aids = (u.urgentHeals ??= {});
@@ -785,6 +799,11 @@ function absorb(b, u, v, n, amp = 1, impact, direct = false) {
   const shattered = had > 0 && !v.sh.length;
   if (shattered) {
     v.broken = true;
+    if (b.balanceVersion >= 2 && b.stage >= 21 && v.code === "E30" && !v.mirrorCleanSpent) {
+      v.mirrorCleanSpent = true;
+      v.skipMirrorClean = true;
+      clean(b, v, 1);
+    }
     if (v.code === "E02") conditionalGift(b, v, "giftGuard", 0.1, false);
     if (direct && u.code === "E10") grantSign(b, u, v, "hexFlaw", 0.1, 3);
     fx(b, "shatter", v, u, "", 10);
@@ -1060,6 +1079,7 @@ function update(b, u) {
     u.res += u.chorusDef;
   }
   if (u.frail > t) u.rate -= 0.2;
+  else if (u.iceShard > t) u.rate -= 0.1;
   if (u.mist > t) u.rate -= 0.15;
   if (u.enemy) {
     if (u.big) updateBossPassive(b, u);
@@ -2016,6 +2036,12 @@ function echoEnemySkill(b, u, v, amount, event) {
 }
 
 function enemySkillHit(b, u, v, factor, magic, pierce = 0) {
+  // 同一步的范围招式统一减伤，不改变预告、冷却或普攻钝刃。
+  if (u.big && (u.frostGuard>b.t || u.frostStrike===b.t)) {
+    u.frostStrike = b.t;
+    u.frostGuard = 0;
+    factor *= 0.92;
+  }
   echoEnemySkill(b, u, v, u.atk * factor, { magic, pierce });
   return skillHit(b, u, v, factor, magic, true, u.atk, pierce);
 }
@@ -2300,18 +2326,10 @@ function afterAttack(b, u, v, aim) {
       p = passiveValue(u, k) / 100;
     switch (k) {
       case "W1":
-        if (third) {
-          sweepRay(
-            b,
-            u,
-            lineTo(u, aim, d.reach),
-            1.25,
-            /* 结算剑气伤害。参数：z。返回：是否命中。 */
-            (z) => skillHit(b, u, z, p, false, false),
-            "blade",
-          );
-          cueSound(b, "fx_W1");
-        }
+        if (careerStage(b,u,k)===3) {
+          u.swordCharge = ((u.swordCharge ?? (u.hits-1))+1)%3;
+          if (!u.swordCharge) swordWave(b,u,aim);
+        } else if (third) swordWave(b,u,aim);
         break;
       case "P3":
         if (skillHit(b, u, v, p, true, false)) fx(b, "curse", v);
@@ -2328,15 +2346,22 @@ function afterAttack(b, u, v, aim) {
       case "F3":
         if (third) shield(b, u, u, u.atk * p, 80, k);
         break;
-      case "R1":
-        for (let enemy of near(u, within(u, Math.max(3, u.dist), live(b, true)))
-          .filter(/* 筛选其他目标。参数：z。返回：是否匹配。 */ (z) => z !== aim)
-          .slice(0, d.n - 1)) {
+      case "R1": {
+        const stage = careerStage(b,u,k);
+        const targets = near(u,within(u,Math.max(3,u.dist),live(b,true))).filter(z=>z!==aim);
+        if (stage>=2) {
+          const end = lineTo(u,aim,Math.max(3,u.dist));
+          const covered = z => inline(u,end,z,0.8) || firstBlock(b,u,z)===v;
+          targets.sort((a,c)=>Number(covered(a))-Number(covered(c)));
+        }
+        if (stage===3) u.sideHits = [];
+        for (let enemy of targets.slice(0,d.n-1)) {
           const z = firstBlock(b, u, enemy);
           fx(b, "arrow", u, z, "", 7);
-          hit(b, u, z, p);
+          if (hit(b,u,z,p) && stage===3) u.sideHits.push(z.id);
         }
         break;
+      }
       case "R2": {
         for (const z of pierceTargets(u, v, live(b, true))) {
           hit(b, u, z, p);
@@ -2347,11 +2372,9 @@ function afterAttack(b, u, v, aim) {
       case "R3": {
         const visited = [v];
         while (visited.length <= d.n) {
-          let from = visited.at(-1),
-            z = near(from, within(from, 4, live(b, true))).find(
-              /* 查找未访问目标。参数：a。返回：是否匹配。 */
-              (a) => !visited.includes(a),
-            );
+          const from = visited.at(-1), rest = live(b,true).filter(a=>!visited.includes(a));
+          const options = near(from,within(from,4,rest));
+          const z = (careerStage(b,u,k)>=2 && options.find(x=>within(x,4,rest).length>1)) || options[0];
           if (!z) break;
           fx(b, "arrow", from, z, "", 9);
           hit(b, u, z, p);
@@ -2378,11 +2401,269 @@ function afterAttack(b, u, v, aim) {
         if (injured.length) heal(b, u, battlePick(b, injured), p * u.atk);
         break;
       }
-      case "H2":
-        enchant(b, battlePick(b, live(b, false)), p, 3, false, u);
+      case "H2": {
+        const group = live(b,false);
+        if (careerStage(b,u,k)>=2) {
+          const key = battlePick(b,giftPool), eligible = group.filter(z=>!(z[key]>t));
+          grantSign(b,u,battlePick(b,eligible.length ? eligible : group),key,p,3);
+        } else enchant(b,battlePick(b,group),p,3,false,u);
         break;
+      }
     }
     styleEffects(b, first, k, Math.max(1, rank(u, k)));
+  }
+}
+
+
+// combat/advancement.js
+// 旧快照保留当时的数值与选敌方式。只有本职的技能能获得二、三转机制。
+const careerStage = (b,u,k) => b.balanceVersion >= 2 ? rank(u,k) : 0;
+
+function targetsBackline(b,enemy) {
+  const target = fetchU(b, enemy.target);
+  return alive(target) && !target.enemy && target.dist >= 3;
+}
+
+function cleaveAim(u, targets, range, width) {
+  return by(targets, v => {
+    const end = lineTo(u,v,range);
+    return gap(u,v) - 100 * targets.filter(z => inline(u,end,z,width)).length;
+  })[0];
+}
+
+function swordWave(b,u,aim) {
+  const d = tuning(u,"W1");
+  const group = within(u,d.reach,live(b,true));
+  const target = careerStage(b,u,"W1") >= 2 && group.length
+    ? cleaveAim(u,group,d.reach,1.25) : aim;
+  const power = passiveValue(u,"W1")/100;
+  sweepRay(b,u,lineTo(u,target,d.reach),1.25,z=>skillHit(b,u,z,power,false,false),"blade");
+  cueSound(b,"fx_W1");
+}
+
+const swordElements = ["火焰剑","冰冻剑","闪电剑"];
+function drawElement(b,u,stage) {
+  if (stage < 2) return battlePick(b,swordElements);
+  if (stage === 2) {
+    u.lastElement = battlePick(b,swordElements.filter(k=>k!==u.lastElement));
+    return u.lastElement;
+  }
+  // 先决定下一剑，存入快照。新一组三剑不能以刚用过的元素开头。
+  u.elements ??= randomTargets(b,swordElements,3);
+  const current = u.elements.shift();
+  if (!u.elements.length) {
+    const next = battlePick(b,swordElements.filter(k=>k!==current));
+    u.elements = [next,...randomTargets(b,swordElements.filter(k=>k!==next),2)];
+  }
+  fx(b,"cast",u,null,"下次·"+u.elements[0],14).skillType = "magic";
+  return current;
+}
+
+function protectAgainstTaunt(b,u,protectedAlly,defense) {
+  function give(v,n) {
+    v.roarGuardBy = v.roarGuard > b.t ? Math.max(n,v.roarGuardBy) : n;
+    v.roarGuard = b.t + 80;
+  }
+  const share = protectedAlly ? defense/4 : 0;
+  give(u,defense-share);
+  if (share) give(protectedAlly,share);
+}
+
+// 转移仅沿用剩余时间与数值，不再施法，也不触发新一轮护佑或毒伤传递。
+function transferOnDefeat(b,v) {
+  const t = b.t;
+  if (v.enemy) {
+    if (!(v.poison >= t)) return;
+    const target = near(v,within(v,3,live(b,true)))[0];
+    if (!target) return;
+    const dot = [...b.jobs,...(b.processing || [])].find(j =>
+      j.kind==="dot" && j.element==="poison" && j.v===v.id && j.left>0 &&
+      j.at>=t && !j.moved && careerStage(b,fetchU(b,j.u),"S2")===3);
+    if (dot) {
+      b.jobs.push({...dot, v:target.id, at:Math.max(t+1,dot.at), left:1, moved:true, source:"spread"});
+      target.poison = Math.max(target.poison||0,t+1,dot.at);
+      fx(b,"venom",v,target,"",8);
+    }
+    return;
+  }
+  const allies = live(b,false);
+  // 队友倒下时自身盾通常已耗尽，由施盾者转出同一次同心誓留下的盾。
+  for (const pal of allies) {
+    if (!pal.oathWards?.includes(v.id)) continue;
+    pal.oathWards = [];
+    const ward = pal.sh.find(s=>s.name==="P1" && s.source===pal.id && s.end>t);
+    if (!ward) continue;
+    const target = by(allies.filter(z=>z!==pal && z.hp<z.max && !z.sh.some(s=>s.name==="P1") &&
+      guard(z)<Math.floor(z.max*0.65)),ratio)[0];
+    if (!target) continue;
+    const n = Math.min(ward.n,Math.floor(target.max*0.65)-guard(target));
+    target.sh.push({...ward,n});
+    target.sh.sort((a,c)=>a.end-c.end);
+    ward.n -= n;
+    if (!ward.n) pal.sh = pal.sh.filter(s=>s!==ward);
+    fx(b,"shield",target,null,"+"+n);
+  }
+  if (v.relaySong && v.giftRelay>t && v.time.giftRelay===v.relaySong.start) {
+    const singer = fetchU(b,v.relaySong.id);
+    const target = by(allies.filter(z=>z!==singer && !(z.giftRelay>t)),z=>-z.atk)[0];
+    if (target) {
+      applyEnchantment(b,target,"giftRelay",v.giftRelayBy,v.giftRelay,singer);
+      v.giftRelay = 0;
+    }
+  }
+}
+
+// 摔投只在远离施法者的半圆内选方向。优先避开友方，等分沿原方向。
+function tossEnemy(b,u,v,reach,stage) {
+  const from = spot(v);
+  if (stage < 2) move(v,u,-reach);
+  else {
+    const allies = live(b,false);
+    const angle = Math.atan2(v.y-u.y,v.x-u.x);
+    const options = [0,-1,1,-2,2].map(i=>{
+      const a = angle + i*Math.PI/6;
+      const p = spot(v);
+      move(p,{x:p.x+Math.cos(a),y:p.y+Math.sin(a)},reach);
+      return p;
+    });
+    const distance = p => Math.round(100*gap(p,near(p,allies)[0] || u));
+    const best = options.reduce((a,c)=>distance(c)>distance(a) ? c : a);
+    Object.assign(v,best);
+  }
+  fx(b,"toss",from,v,"",10);
+  v.airborne = b.t+10;
+  const applied = grantSign(b,u,v,"hexLonely",0.15,3);
+  if (stage===3 && applied && gap(from,v)+0.01<reach &&
+      !live(b,true).some(z=>z!==v && gap(v,z)<=2)) {
+    // 将首跳提前，保留第二、三跳。
+    v.hexLonelyFirst += 20;
+    curseHit(b,v,"hexLonely",2);
+  }
+}
+
+function randomBlessings(b,u,group,stage,power,secs) {
+  const choices = group.filter(z=>!giftPool.some(k=>z[k]>b.t));
+  const first = stage>=2 && choices.length ? by(choices,z=>-z.atk)[0] : null;
+  const list = first ? [first,...randomTargets(b,group.filter(z=>z!==first),2)] : randomTargets(b,group,3);
+  list.forEach((z,i)=>{
+    const pool = i ? giftPool : blessingPool(z);
+    const free = i && stage===3 ? pool.filter(k=>!(z[k]>b.t)) : [];
+    enchant(b,z,power,secs,false,u,free.length ? free : pool);
+  });
+}
+
+function randomCurses(b,u,enemies,stage,power,secs) {
+  const threats = stage>=2 ? enemies.filter(z=>targetsBackline(b,z)) : [];
+  const list = threats.length ? randomTargets(b,threats,3) : [];
+  list.push(...randomTargets(b,enemies.filter(z=>!list.includes(z)),3-list.length));
+  for (const z of list) {
+    const pool = cursePool(b,z,enemies);
+    if (enemies.length===1 && stage===3) {
+      for (const group of [["hexPower","hexRate","hexBlind","hexBlunt","hexReverse"],
+                           ["hexGuard","hexFlaw","hexVulnerable","hexWither"]])
+        enchant(b,z,power,secs,true,u,pool.filter(k=>group.includes(k)));
+      continue;
+    }
+    const first = battlePick(b,pool);
+    grantSign(b,u,z,first,power,secs);
+    if (enemies.length===1) enchant(b,z,power,secs,true,u,pool.filter(k=>k!==first));
+  }
+}
+
+
+// combat/regions.js
+// 仅替换一名普通兵的首个战技。预览和实战从原波次中选同一个槽位。
+const regionTricks = [
+  null,
+  ["E16", "叶锋横扫", "前排横带65%物伤，错列站位"],
+  ["E07", "雾铃泉", "水圈内生命比例最低的一名友军回复攻击力80%的生命，可打断"],
+  ["E03", "双沙坑", "近远两处先后各35%物伤，避开两端"],
+  ["E21", "冰棱", "直线55%法伤，攻速降低10%持续1.5秒，后排错列"],
+  ["E22", "磁轨", "相距最远两人之间放电，沿线60%法伤，避开连线"],
+  ["E20", "腐孢", "残血者脚下小圈压疗15%持续2秒，可以净化"],
+  ["E29", "十字裂纹", "先横后竖各35%物伤，斜角安全"],
+  ["E18", "风环", "外圈向心拉近0.8格，内圈安全"],
+  ["E27", "孤灯", "落单者附近均摊100%法伤，靠近分担"],
+  ["E12", "双星轨", "直线40%法伤，0.6秒后终点再受30%法伤"],
+];
+
+function regionalSlot(map, stage, seed, wave, lineup) {
+  const carrier = regionTricks[map]?.[0];
+  if (!carrier || stage < 11 || stage > 29 || isBoss(stage) || !lineup?.includes(carrier) ||
+      lineup.some(k => PERIOD[k])) return -1;
+  // 保留固定雷印与灯咒协作。
+  if (carrier === "E22" && lineup.includes("E18") && lineup.includes("E08")) return -1;
+  if (carrier === "E27" && (lineup.includes("E09") || lineup.includes("E21"))) return -1;
+  return lineup.findIndex((k, slot) => k === carrier && !enemyOpening(stage,seed,wave,lineup,slot).elite);
+}
+
+function startRegionalTrick(b,u,v) {
+  const map = u.region, name = regionTricks[map][1];
+  const group = visibleParty(b);
+  if (!group.length) return false;
+  const ally = map === 2 && by(live(b,true),ratio)[0];
+  if (ally && ally.hp >= ally.max) return false;
+  if (!ally && gap(u,v) > Math.max(4,u.dist+0.15)) return false;
+  const add = (z, power, r, width = 0, a = spot(u), delay = 16, inner = 0) =>
+    warn(b,u,name,z,r,width,delay,a,{ art:true, regional:map, power, inner });
+  const ranked = near(u,group);
+  const far = ranked.at(-1);
+  switch (map) {
+    case 1: {
+      const y = by(group,z=>z.y)[0].y;
+      add({x:9,y},0.65,0,1.2,{x:0,y});
+      break;
+    }
+    case 2: add(ally,0.8,1.6); break;
+    case 3:
+      add(ranked[0],0.35,1.25);
+      if (far !== ranked[0]) add(far,0.35,1.25,0,spot(u),26);
+      break;
+    case 4: add(lineTo(u,far,14),0.55,0,1.1); break;
+    case 5: {
+      const first = by(group,z=>-gap(z,near(z,group).at(-1)))[0];
+      if (group.length === 1) add(first,0.6,0.65);
+      else add(near(first,group).at(-1),0.6,0,0.9,spot(first));
+      break;
+    }
+    case 6: add(by(group,ratio)[0],0,1.4); break;
+    case 7:
+      add({x:9,y:v.y},0.35,0,1,{x:0,y:v.y});
+      add({x:v.x,y:12},0.35,0,1,{x:v.x,y:0},26);
+      break;
+    case 8: add(v,0,2.6,0,spot(u),16,1); break;
+    case 9: add(by(group,z=>within(z,2,group).length)[0],1,1.8); break;
+    case 10:
+      add(v,0.4,0,1);
+      add(v,0.3,1.2,0,spot(u),28);
+      break;
+  }
+  u.regionUsed = true;
+  u.trickAt = b.t + enemyCooldown(b,140);
+  u.strike = b.t;
+  enemyLabel(b,u,name,map===2 ? "support" : [1,3,7].includes(map) ? "physical" : "magic");
+  return true;
+}
+
+function resolveRegionalTrick(b,w,u,victims) {
+  const {regional:map,z,r,width,a,power} = w;
+  if (map === 2) {
+    fx(b,"hymn",z,null,r,12);
+    const ally = by(within(z,r,live(b,true)),ratio)[0];
+    if (ally) enemySkillHeal(b,u,ally,power*u.atk);
+    return;
+  }
+  const magic = ![1,3,7].includes(map);
+  if (width) fx(b,magic?"bolt":"blade",a,z);
+  else if (w.inner) fx(b,"annulus",z,null,r,12).inner = w.inner;
+  else fx(b,map===6?"poison":"meteor",z,null,r,12);
+  for (const v of victims) {
+    if (power && !enemySkillHit(b,u,v,map===9?power/victims.length:power,magic)) continue;
+    if (!alive(v) || v.immune>b.t) continue;
+    const end = ticks => b.t + Math.ceil(ticks*(v.resist||1));
+    if (map===4) v.iceShard = end(30);
+    if (map===6) v.spores = end(40);
+    if (map===8) dragEnemyTarget(b,v,z,0.8);
   }
 }
 
@@ -2390,6 +2671,26 @@ function afterAttack(b, u, v, aim) {
 // combat/enemies.js
 // 生成敌方单位，调度首领技能预警和场地危险。
 const PERIOD = { S1: 6, S2: 7, S3: 6, S4: 7, S5: 8, B1: 6, B2: 8, B3: 7 };
+// 使用实际关号，无尽章节的同名首领保留完整机制。
+const giantShieldPercent = (stage) => stage === 5 ? 13 : 15;
+const summonLimit = (stage, code) => stage === 5 && code === "S5" ? 1 : 3;
+const canSummonEnemy = (b, u) =>
+  ["S5", "B2"].includes(u.code) && u.adds < summonLimit(b.balanceVersion ? b.stage : 0, u.code);
+// 不改已经抽好的章节，也不消耗后续关卡的随机流。预览和开战共用这份阵容。
+function battleWaves(stage, waves) {
+  const wave = waves[0];
+  if (stage !== 15 || wave.length !== 3 || !wave[2].startsWith("S")) return waves;
+  const guard = ["E10","E23","E11"].find(k => !wave.includes(k));
+  return [[wave[0], wave[1], guard, wave[2]], ...waves.slice(1)];
+}
+const defenseBias = Object.fromEntries([
+  [6, "E02 E10 E13 E16 E23 E29 S2 B2"],
+  [3, "E01 E04 E06 E11 E15 E17 E18 E26 S1 S3 B1"],
+  [-3, "E03 E05 E07 E08 E09 E14 E19 E24 E25 E28 S5"],
+  [-6, "E12 E20 E21 E22 E27 E30 S4"],
+  [0, "B3"],
+].flatMap(([points, ids]) => ids.split(" ").map(id => [id, points])));
+const earlyAttackTricks = new Set(["急袭","碎石","侧闪","追刃","火油","破甲","凿击","雷弧","汲能","贯穿","旋斩","连射","毒雾","雷印","灯咒","回旋"]);
 const BIG_STATS = {
   B1: { hp: 1.16, atk: 0.9 },
   B2: { hp: 1.04, atk: 0.83 },
@@ -2424,7 +2725,7 @@ const FIELD_NAMES = [
   "星雨",
 ];
 /** 按关卡和种类计算敌方属性。参数：stage（关卡号）、map（地图编号）、k（敌人编码）。返回：属性对象。 */
-function enemyStats(stage, map, k) {
+function enemyStats(stage, map, k, version = 2) {
   const m = WORLDS[map].monsters[k],
     s = Math.min(30, stage) - 1,
     extra = Math.max(0, stage - 30),
@@ -2432,6 +2733,8 @@ function enemyStats(stage, map, k) {
   const big = k.startsWith("B"),
     boss = big || k.startsWith("S");
   const armor = 8 + Math.floor((s + 1) / 2) + (big ? 12 : 0);
+  const bias = version >= 2 && stage > 10 && stage <= 30
+    ? Math.trunc(defenseBias[k] / (stage <= 20 ? 2 : 1)) : 0;
   const health = [1.36, 1.55, 1.7, 1.75, 1.8][s] || 1.8 + 0.023 * (s - 4);
   const power = [1.1, 1.3, 1.5, 1.68, 1.83][s] || 1.83 + 0.015 * (s - 4);
   const factor = health * (big ? BIG_STATS[k].hp : boss ? 1.34 : 1);
@@ -2453,8 +2756,8 @@ function enemyStats(stage, map, k) {
         (big ? BIG_STATS[k].atk : 1) *
         1.025 ** extra,
     ),
-    arm: armor,
-    mr: armor,
+    arm: armor + bias,
+    mr: armor - bias,
     boss,
     big,
     name: m.name,
@@ -2470,13 +2773,14 @@ function enemyStats(stage, map, k) {
 function addEnemy(b, k, x, y, slot = b.no, reinforcement = false) {
   const role = TROOPS[k];
   const effect = b.enemyFormation?.effect || {};
-  const stats = enemyStats(b.stage, b.map, k);
+  const stats = enemyStats(b.stage, b.map, k, b.balanceVersion || 0);
   // 投石援兵同样携带战技，降低基础属性以控制多轮召唤的总压力。
   if (reinforcement && k === "E03") {
     stats.power = Math.floor(stats.power * 0.72);
     stats.max = Math.floor(stats.max * 0.8);
   }
-  const opening = enemyOpening(b.stage, b.trickSeed ?? b.stage, b.wave, b.waves[b.wave - 1] || [], slot, k);
+  const opening = enemyOpening(b.stage, b.trickSeed ?? b.stage, b.wave, b.waves[b.wave - 1] || [],
+    slot, k, b.balanceVersion ? b.enemyFormation : null, b.balanceVersion || 0);
   let a = initFighter({
     ...stats,
     variant: opening.variant,
@@ -2506,8 +2810,17 @@ function addEnemy(b, k, x, y, slot = b.no, reinforcement = false) {
     cast: PERIOD[k] ? b.t + enemyCooldown(b, PERIOD[k] * 20) - 20 : b.t,
     adds: 0,
   });
+  if (b.balanceVersion >= 2) {
+    if (b.stage === 25 && k.startsWith("S")) a.cast -= 40;
+    if (b.stage === 10 && k === "B1") a.rewindDelay = 40;
+    if (!reinforcement && regionalSlot(b.map, b.stage, b.trickSeed, b.wave, b.waves[b.wave-1]) === slot)
+      a.region = b.map;
+    if (b.stage >= 26 && b.stage <= 29 && k !== "E06" && earlyAttackTricks.has(a.trick))
+      a.trickAt = b.t + 22 + (a.id % 5) * 6;
+  }
   if (k === "E02") shield(b, a, a, a.max * 0.2, 1800, "铁盾");
   if (k === "E06") {
+    if (b.balanceVersion && b.stage >= 21) a.trickAt = b.t + 20;
     let m = by(
       live(b, false).filter(/* 筛选未隐身伙伴。参数：p。返回：是否匹配。 */ (p) => !(p.stealth > b.t)),
       /* 计算距离降序。参数：v。返回：排序分值。 */
@@ -2537,6 +2850,13 @@ function spawn(b) {
       i,
     ),
   );
+  // 第24关只对调两名支援兵的位置，保留行动顺序、外观、精英与战技抽签。
+  if (b.balanceVersion && b.stage === 24 && b.wave === 1 &&
+      wave[2] === "E25" && wave[3] === "E07") {
+    const start = b.units.length - wave.length;
+    const repair = b.units[start + 2], medic = b.units[start + 3];
+    [repair.x, medic.x] = [medic.x, repair.x];
+  }
   b.next = b.t + 100;
   b.empty = 0;
   shieldFormation(b, false);
@@ -2620,7 +2940,7 @@ function scheduleBoss(b, u, targets) {
       break;
     case "S5":
     case "B2":
-      if (u.adds < 3) warn(b, u, k, u, 0.8);
+      if (canSummonEnemy(b, u)) warn(b, u, k, u, 0.8);
       break;
     case "B1":
       warn(b, u, k, lineTo(u, crowd(u, targets, 2), 12), 0, 2);
@@ -2642,6 +2962,7 @@ function resolveWarning(b, w, u) {
     width ? inline(a, z, p, width) : gap(p, z) <= r && (!w.inner || gap(p, z) >= w.inner),
   );
   if (w.cycleCast) countFormationCast(b, u);
+  if (w.regional) return resolveRegionalTrick(b,w,u,victims);
   if (k !== "path" && k !== "E15") {
     const style = ["S2", "S4", "S5", "B2"].includes(k) ? "support"
       : ["S1", "S3", "B1", "sweep", "quake"].includes(k) ? "physical" : "magic";
@@ -2710,7 +3031,10 @@ function resolveWarning(b, w, u) {
     const name = bossPassives.B1[0];
     if (shield(b, u, u, u.max * 0.015, 60, name)) enemyLabel(b, u, name, "support");
   }
-  if (k === "S2") enemySkillShield(b, u, u, u.max * 0.15, 80, "巨盾");
+  if (k === "S2") {
+    const fraction = giantShieldPercent(b.balanceVersion ? b.stage : 0) / 100;
+    enemySkillShield(b, u, u, u.max * fraction, 80, "巨盾");
+  }
   if (k === "S4") enemySkillHeal(b, u, u, u.max * 0.06);
   if (k === "S5" || k === "B2") {
     let big = k === "B2";
@@ -2808,6 +3132,7 @@ function hazards(b) {
   for (const w of old) {
     let u = fetchU(b, w.id);
     if (!alive(u) && w.code !== "E15") continue;
+    if (w.regional && (u.mute > t || u.stun > t)) continue;
     if (w.due > t) b.warnings.push(w);
     else {
       resolveWarning(b, w, u);
@@ -2909,9 +3234,14 @@ function steerEnemy(b, u, v, closest, reach) {
   }
 }
 
+// 后段首次触发提前，之后仍需命中三次。只影响固有特长，不改变普攻或阵型计数。
+function troopSpecialDue(b, u) {
+  const first = b.balanceVersion && b.stage >= 21 ? (u.code === "E26" ? 1 : 2) : 3;
+  return u.hits >= first && (u.hits - first) % 3 === 0;
+}
 // 兵种固有特长只在普攻实际命中后触发。追加段不再次触发普攻。
 function troopStrike(b, u, v) {
-  const third = u.hits % 3 === 0;
+  const trigger = troopSpecialDue(b, u);
   switch (u.code) {
     case "E16": {
       const end = lineTo(u, v, 3.6);
@@ -2923,13 +3253,13 @@ function troopStrike(b, u, v) {
       break;
     }
     case "E18":
-      if (third && alive(v) && !(v.immune > b.t)) {
+      if (trigger && alive(v) && !(v.immune > b.t)) {
         const hook = poseCue(b, u, v, "拖钩", "physical");
         hook.pull = dragEnemyTarget(b, v, u, 1);
       }
       break;
     case "E19":
-      if (third && alive(v)) {
+      if (trigger && alive(v)) {
         fx(b, "arrow", u, v).skill = "连射";
         hit(b, u, v, 0.52);
       }
@@ -2958,10 +3288,10 @@ function troopStrike(b, u, v) {
       break;
     }
     case "E23":
-      if (third && control(b, v, "cc", 12)) fx(b, "snare", v, null, "", 12).skill = "缠根";
+      if (trigger && control(b, v, "cc", 12)) fx(b, "snare", v, null, "", 12).skill = "缠根";
       break;
     case "E24":
-      if (third) {
+      if (trigger) {
         const group = within(u, 3, live(b, true));
         for (const z of group) z.horn = b.t + 40;
         grantSign(b, u, by(group, z => -z.atk)[0], "giftTempo", 0.15, 3);
@@ -2969,7 +3299,7 @@ function troopStrike(b, u, v) {
       }
       break;
     case "E25":
-      if (third) {
+      if (trigger) {
         const ally = by(live(b, true), ratio)[0];
         if (shield(b, u, ally, u.atk, 50, "修补")) {
           grantSign(b, u, ally, "giftCrane", 0.12, 3);
@@ -2978,25 +3308,26 @@ function troopStrike(b, u, v) {
       }
       break;
     case "E26":
-      if (third && alive(v) && !(u.cc > b.t)) {
+      if (trigger && alive(v) && !(u.cc > b.t)) {
         poseCue(b, u, v, "穿身", "physical");
         fx(b, "mist", u);
         move(u, v, gap(u, v) + 0.85);
       }
       break;
     case "E27":
-      if (third && alive(v) && !(v.immune > b.t)) {
+      if (trigger && alive(v) && !(v.immune > b.t)) {
         v.dark = b.t + 40;
         lanternRecoil(b, u, v);
         fx(b, "curse", v).skill = "灯咒";
       }
       break;
     case "E29":
-      if (third && control(b, v, "stun", 8)) fx(b, "roar", v, null, 0.9, 8).skill = "重锤";
+      if (trigger && control(b, v, "stun", 8)) fx(b, "roar", v, null, 0.9, 8).skill = "重锤";
       break;
     case "E30":
-      if (third) {
-        clean(b, u, 1);
+      if (trigger) {
+        if (u.skipMirrorClean) u.skipMirrorClean = false;
+        else clean(b, u, 1);
         shield(b, u, u, 0.8 * u.atk, 40, "镜面");
       }
       break;
@@ -3058,7 +3389,15 @@ function tryTrick(b, u, v) {
   const t = b.t, k = u.trick;
   u.trickAt ??= u.spawn + (u.boss ? 86 : 32 + (u.id % 5) * 6);
   if (t < u.trickAt || u.mute > t) return false;
+  if (u.region && !u.regionUsed) return startRegionalTrick(b,u,v);
   if (u.cc > t && (k === "急袭" || k === "侧闪")) return false;
+  // 刺客开场接近后，首次战技可从4格内追上后排。禁锢时只允许原距离内的追刃。
+  if (b.balanceVersion && b.stage >= 21 && u.code === "E06" && !u.pursued) {
+    const distance = gap(u, v);
+    if (distance > u.dist + 0.15 && distance <= 4 && !(u.cc > t)) move(u, v, distance - 0.95);
+    if (gap(u, v) > u.dist + 0.15) return false;
+    u.pursued = true;
+  }
   const support = supportTricks.includes(k);
   const range = k === "急袭" || k === "拖钩" ? 4 : u.dist + 0.15;
   if (!support && gap(u, v) > range) return false;
@@ -3415,6 +3754,12 @@ function selectTarget(b, u, enemies) {
     target = by(list, /* 计算中毒优先级。参数：v。返回：排序分值。 */ (v) => (v.poison > b.t ? 10000 : 0) - v.max)[0];
   if (["W2", "P3", "M0", "M1"].includes(job))
     target = crowd(u, list, 1.6);
+  if (job === "W2" && careerStage(b,u,"W2")>=2)
+    target = list.find(z=>targetsBackline(b,z)) || target;
+  if (job === "P3" && u.swordTargets?.length)
+    target = list.find(z=>u.swordTargets.includes(z.id)) || target;
+  if (job === "S3" && u.ambush && careerStage(b,u,"S3")>=2)
+    target = list.find(z=>z.casting || b.warnings.some(w=>w.id===z.id && w.code!=="path")) || target;
   if (job === "P2")
     target = list.find(
       /* 查找正在预警的敌人。参数：v。返回：是否匹配。 */
@@ -3437,6 +3782,7 @@ function selectTarget(b, u, enemies) {
 function basic(b, u, v) {
   let ranged = u.dist >= 3,
     magic = u.enemy ? TROOPS[u.code].magic : "MHK".includes(u.base[0]);
+  if (u.swordTargets) delete u.swordTargets;
   const aim = v,
     split = passiveLevel(u, "R1");
   // A longbow remains blockable even when split shot is exchanged.
@@ -3474,8 +3820,10 @@ function basic(b, u, v) {
   }
   cueSound(b, attackCue(u));
   if (u.ambush) {
-    if (skillHit(b, u, v, u.ambush, false, false))
-      grantSign(b, u, v, "hexBlind", 0.15, 3);
+    if (skillHit(b, u, v, u.ambush, false, false)) {
+      const recipient = !alive(v) && careerStage(b,u,"S3")===3 ? near(v,live(b,true))[0] : v;
+      grantSign(b,u,recipient,"hexBlind",0.15,3);
+    }
     u.ambush = 0;
   }
   if ((knows(u, "F0") || passiveId(u) === "F0") && u.hits % 3 === 0) {
@@ -3508,7 +3856,7 @@ function blessingPool(u) {
 function cursePool(b, z, enemies) {
   const nearby = enemies.some(v => z !== v && gap(v, z) <= 3);
   const alone = enemies.length === 1 && !(
-    (["B2", "S5"].includes(z.code) && z.adds < 3) ||
+    canSummonEnemy(b, z) ||
     b.wave < b.waves.length || b.units.some(v => v.enemy && v !== z && alive(v))
   );
   const pool = alone ? hexPool.filter(k => !["hexLink", "hexMagnet", "hexKnell"].includes(k)) : [...hexPool];
@@ -3563,6 +3911,15 @@ function startSkill(b, u, s) {
   if (id === "S0") v = by(e, /* 计算最大生命。参数：x。返回：排序分值。 */ (x) => x.max)[0];
   if (id === "S2") v = e.find(/* 查找未中毒单位。参数：z。返回：是否匹配。 */ (z) => !(z.poison > t)) || v;
   if (id === "M3") v = by(e, /* 计算最大生命降序。参数：z。返回：排序分值。 */ (z) => -z.max)[0];
+  const stage = careerStage(b,u,id);
+  if (stage>=2 && e.length) {
+    if (id==="S1") v = weakest(e.filter(z=>ratio(z)<0.5 && ambushBonus(b,z)>0)) || v;
+    if (id==="F3") v = cleaveAim(u,e,data.reach,data.width);
+    if (id==="M2" || (id==="R1" && stage===3)) {
+      const marked = e.filter(z=>id==="M2" ? z.chill>t : u.sideHits?.includes(z.id));
+      if (marked.length) v = by(marked,z=>-within(z,data.radius,e).length)[0];
+    }
+  }
   if (!v) return false;
   let cd =
     Number(k.type.match(/[\d.]+/)[0]) *
@@ -3610,6 +3967,7 @@ function cast(b, u) {
   const pose = poseCue(b, u, v, k, label.skillType);
   const start = b.fx.length;
   remember(b, u.name + "施放" + SK[k].name);
+  const stage = careerStage(b,u,k);
   const d = SK[k].tuning ? tuning(u, k) : null,
     a = (d?.a || 0) / 100;
   let m = boost(lv),
@@ -3704,29 +4062,42 @@ function cast(b, u) {
       fx(b, "whirl", u, null, d.radius, 14);
       let hits = 0;
       for (const z of within(u, d.radius, E)) if (doHit(z, a)) hits++;
-      if (hits >= 3) grantSign(b, u, u, "giftRate", 0.2, 3);
+      if (hits >= 3) {
+        grantSign(b,u,u,"giftRate",0.2,3);
+        if (stage===3 && u.swordCharge && passiveLevel(u,k) && alive(u)) {
+          u.swordCharge = 0;
+          swordWave(b,u,v);
+        }
+      }
       break;
     }
     case "W2": {
       fx(b, "roar", u, null, d.radius, 18);
       grantSign(b, u, u, "giftMirror", d.mirror / 100, 3);
-      let resisted = false;
+      let resisted = false, protectedAlly;
       for (const z of within(u, d.radius, E)) {
         if (control(b, z, "taunt", Math.round(20 * d.secs * amp))) {
           z.target = z.from = u.id;
           z.lock = 0;
           fx(b, "curse", z, null, "嘲讽");
-        } else resisted = true;
+        } else {
+          resisted = true;
+          const ally = fetchU(b,z.target);
+          if (stage===3 && !protectedAlly && F.includes(ally) && ally!==u) protectedAlly = ally;
+        }
       }
       // 混合敌群仍能嘲讽普通敌人。多个免控目标只刷新一次自身防御。
       if (resisted) {
-        u.roarGuard = t + 80;
-        u.roarGuardBy = d.defense * amp;
+        if (b.balanceVersion>=2) protectAgainstTaunt(b,u,protectedAlly,d.defense*amp);
+        else {
+          u.roarGuard = t + 80;
+          u.roarGuardBy = d.defense * amp;
+        }
       }
       break;
     }
     case "W3": {
-      const elem = battlePick(b, ["火焰剑", "冰冻剑", "闪电剑"]);
+      const elem = drawElement(b,u,stage);
       fx(b, "bladeFan", u, v, 1.65, 11).element = elem;
       fx(b, "cast", v, null, elem, 18).skillType = "magic";
       if (!doHit(v, a, true)) break;
@@ -3751,10 +4122,13 @@ function cast(b, u) {
     }
     case "P1": {
       if (doShield(u, a, d.secs * 20)) grantSign(b, u, u, "giftMirror", d.mirror / 100, d.secs);
-      const allies = by(F.filter(z => z !== u), ratio).slice(0, d.n);
+      const allies = by(F.filter(z=>z!==u), z=>
+        ratio(z) - (stage>=2 && E.filter(e=>e.target===z.id).length>=2 ? 2 : 0)).slice(0,d.n);
+      if (stage===3) u.oathWards = [];
       for (const pal of allies) {
         if (!doShield(pal, a, d.secs * 20)) continue;
-        grantSign(b, u, pal, "giftRewind", 0.12, 3);
+        if (stage===3) u.oathWards.push(pal.id);
+        grantSign(b,u,pal,"giftRewind",b.balanceVersion>=2 ? 0.10 : 0.12,3);
         grantSign(b, u, pal, "giftMirror", d.mirror / 100, d.secs);
       }
       break;
@@ -3762,17 +4136,28 @@ function cast(b, u) {
     case "P2":
     case "P3": {
       const dark = k === "P3";
+      let paid = 0;
       if (dark) {
-        u.hp = Math.max(1, u.hp - Math.ceil((u.hp * d.cost) / 100));
+        paid = Math.min(u.hp - 1, Math.ceil((u.hp * d.cost) / 100));
+        u.hp -= paid;
         emergencyItems(b, u);
         grantSign(b, u, u, "giftDrain", 0.15, 3);
       }
       fx(b, dark ? "night" : "dawn", u, v, d.radius, 16);
       let dir = Math.atan2(v.y - u.y, v.x - u.x);
-      let dispelled = 0;
+      if (dark && stage>=2) { u.swordTargets = []; u.lock = 0; u.target = 0; }
+      let dispelled = 0, struck = 0;
       for (let z of within(u, d.radius, E)) {
         if (Math.cos(Math.atan2(z.y - u.y, z.x - u.x) - dir) < 0.4999) continue;
-        if (doHit(z, a, true) && !dark && alive(z) && dispelled < 2 && dispelGift(b, z)) dispelled++;
+        if (!doHit(z, a, true)) continue;
+        struck++;
+        if (dark) {
+          if (stage>=2 && alive(z)) u.swordTargets.push(z.id);
+          // 仅剩一名可见首领时才返还，按本次实付量计算，压疗照常生效。
+          if (b.balanceVersion && E.length===1 && z.boss && paid && alive(u)) {
+            heal(b,u,u,paid*d.refund/100,true,"",stage===3 ? paid*0.25 : 0);
+          }
+        } else if (alive(z) && dispelled < 2 && dispelGift(b,z,stage>=2)) dispelled++;
       }
       if (!dark) {
         const ally = by(
@@ -3780,7 +4165,11 @@ function cast(b, u) {
           /* 计算当前生命。参数：z。返回：排序分值。 */
           (z) => z.hp,
         )[0];
-        if (ally) doHeal(ally, d.heal / 100);
+        if (ally) {
+          const part = stage===3 && struck>=2 && !dispelled ? d.heal/400 : 0;
+          doHeal(ally,d.heal/100-part);
+          if (part) doShield(ally,part,40);
+        }
       }
       break;
     }
@@ -3790,7 +4179,10 @@ function cast(b, u) {
       fx(b, "mist", old, u, "", 13);
       u.target = v.id;
       u.lock = t + 12;
-      doHit(v, a * (1 + ambushBonus(b, v)));
+      if (doHit(v,a*(1+ambushBonus(b,v))) && stage===3 && !alive(v) && alive(u) && !(u.cc>t)) {
+        const pal = near(u,F.filter(z=>z!==u && alive(z)))[0];
+        if (pal) move(u,pal,Math.min(2,gap(u,pal)));
+      }
       break;
     }
     case "S2": {
@@ -3798,7 +4190,8 @@ function cast(b, u) {
       const struck = new Set();
       for (let i = 0; i < 3; i++) {
         const targets = within(u, +SK.S2.range, E).filter(alive);
-        const target = targets.find((z) => !struck.has(z)) || (targets.includes(v) ? v : targets[0]);
+        const target = (stage>=2 && targets.find(z=>!struck.has(z) && !(z.poison>t))) ||
+          targets.find(z=>!struck.has(z)) || (targets.includes(v) ? v : targets[0]);
         if (!target) break;
         struck.add(target);
         if (doHit(target, a)) {
@@ -3819,6 +4212,10 @@ function cast(b, u) {
         }
         if (z.from === u.id) z.taunt = 0;
       }
+      if (stage>=2) {
+        u.target = 0;
+        u.lock = 0;
+      }
       fx(b, "mist", u, null, "隐身", 20);
       break;
     case "F1": {
@@ -3829,20 +4226,23 @@ function cast(b, u) {
         // 已有蜂巢时首拳已在直接命中阶段计数，首次施加才计入第一拳。
         if (grantSign(b, u, v, "hexHive", 0.1, 3) && !activeHive) v.hiveHits = 1;
       }
-      for (const dt of [2, 4]) job("more", dt, { w: a * m });
+      for (const dt of [2, 4]) job("more", dt, { w: a * m, ...(stage>=2 ? {punch:1+dt/2} : {}) });
       break;
     }
     case "F2":
-      if (doHit(v, a) && alive(v) && !v.boss && !v.big && !(v.immune > t)) {
-        const from = spot(v);
-        move(v, u, -d.reach);
-        fx(b, "toss", from, v, "", 10);
-        v.airborne = t + 10;
-        grantSign(b, u, v, "hexLonely", 0.15, 3);
+      if (!doHit(v, a) || !alive(v)) break;
+      if (v.boss || v.big) {
+        if (b.balanceVersion && alive(u)) shield(b, u, u, u.atk * d.brace * m / 100, 60, k);
+      } else if (!(v.immune > t)) {
+        tossEnemy(b,u,v,d.reach,stage);
       }
       break;
     case "F3":
-      if (guard(u)) grantSign(b, u, u, "giftPierce", 0.1, 2);
+      if (guard(u)) {
+        const pal = stage===3 && near(u,F).find(z=>z!==u && inline(u,lineTo(u,v,d.reach),z,d.width));
+        grantSign(b,u,u,"giftPierce",0.1,pal ? 1 : 2);
+        if (pal) grantSign(b,u,pal,"giftPierce",0.1,1);
+      }
       sweepRay(b, u, lineTo(u, v, d.reach), d.width, /* 施加魔法伤害。参数：z。返回：无。 */ (z) => doHit(z, a, true));
       break;
     case "R1":
@@ -3850,38 +4250,51 @@ function cast(b, u) {
     case "M2": {
       const fire = k === "M1",
         ice = k === "M2";
+      let fireTarget;
       fx(b, fire ? "meteor" : ice ? "snow" : "volley", p, null, d.radius, 16);
       for (const z of within(p, d.radius, E)) {
         if (!doHit(z, a, k !== "R1")) continue;
         if (k === "R1") grantSign(b, u, z, "hexFlaw", 0.1, 3);
-        if (ice && z.chill > t) grantSign(b, u, z, "hexBlunt", 0.15, 3);
+        if (ice && z.chill > t) {
+          grantSign(b,u,z,"hexBlunt",0.15,3);
+          if (stage===3 && z.big && alive(z) && !(z.immune>t)) z.frostGuard = t+60;
+        }
+        if (fire && stage>=2 && (!fireTarget || !alive(fetchU(b,fireTarget)))) fireTarget = z.id;
         if (fire) afflict(b, u, z, k + "A", (d.burn * m) / 100, "burn");
         if (ice) slow(b, z, d.slow / 100, 20 * d.secs);
       }
       if (fire)
-        job("rain", 10, { r: d.radius, w: a * m, burn: (d.burn * m) / 100 });
+        job("rain",10,{r:d.radius,w:a*m,burn:d.burn*m/100,...(fireTarget ? {fireTarget} : {})});
       break;
     }
-    case "R2":
-      doHit(rapidTarget(b, within(u, +SK[k].range, E)), a);
-      for (let i = 1; i < d.shots; i++) job("rapid", 2 * i, { w: a * m });
+    case "R2": {
+      const first = rapidTarget(b,within(u,+SK[k].range,E));
+      const focus = stage>=2 && first && (first.hexHive>t || first.exposed>t);
+      doHit(first,a);
+      for (let i=1; i<d.shots; i++)
+        job("rapid",2*i,{w:a*m,...(focus || (first && stage===3) ? {v:first.id, focus:!!focus} : {})});
       break;
+    }
     case "R3": {
       const end = lineTo(u, v, 16);
-      let linked = false;
+      let linked = false, lineHits = [];
       sweepRay(b, u, end, 1, (z) => {
-        if (doHit(z, a) && !linked) {
+        if (!doHit(z,a)) return;
+        if (stage===3) lineHits.push(z.id);
+        if (!linked) {
           linked = true;
           grantSign(b, u, z, "hexLink", 0.1, 3);
         }
       }, "pierce");
-      for (let i = 1; i < d.shots; i++) job("long", 3 * i, { end, w: a * m });
+      for (let i = 1; i < d.shots; i++) job("long",3*i,{end,w:a*m,...(i===1 && lineHits.length ? {lineHits} : {})});
       break;
     }
     case "M3": {
-      const harm = rnd(b, "r") < 0.5,
-        injured = F.filter(z => z.hp < z.max),
-        target = harm ? v : battlePick(b, injured.length ? injured : F);
+      const injured = F.filter(z=>z.hp<z.max);
+      const urgent = stage===3 && !(u.magicRescue>t) && by(injured.filter(z=>ratio(z)<0.3),ratio)[0];
+      if (urgent) u.magicRescue = t+200;
+      const harm = !urgent && ((stage>=2 && !injured.length) || rnd(b,"r")<0.5);
+      const target = harm ? v : urgent || battlePick(b,injured.length ? injured : F);
       if (harm) {
         if (!doHit(v, a, true)) break;
       } else {
@@ -3901,7 +4314,7 @@ function cast(b, u) {
       grantSign(b, u, patients[0], "giftTwins", 0.1, 4);
       for (let z of patients) {
         doHeal(z, a);
-        for (let dt of [20, 40, 60]) job("prayer", dt, { v: z.id, w: a * m });
+        for (let dt of [20, 40, 60]) job("prayer",dt,{v:z.id,w:a*m,...(stage>=2 ? {patients:patients.map(p=>p.id)} : {})});
       }
       break;
     }
@@ -3910,7 +4323,8 @@ function cast(b, u) {
       fx(b, "hymn", center, null, d.radius, 20);
       const choir = by(within(center, d.radius, F), z => -z.atk).slice(0, d.n);
       const lead = choir.find(z => z !== u);
-      grantSign(b, u, lead, "giftRelay", 0.1, 4);
+      if (grantSign(b,u,lead,"giftRelay",0.1,4) && stage===3)
+        lead.relaySong = {id:u.id,start:t};
       for (let z of choir) {
         if (z.chorus > t && z.chorusBy > a * amp) continue;
         z.chorus = t + d.secs * 20;
@@ -3924,33 +4338,21 @@ function cast(b, u) {
       const pair = by(
         F,
         /* 计算治疗优先级。参数：x。返回：排序分值。 */
-        (x) => ratio(x) - (x.dist < 3 ? 0.45 : 0) - (x.hp < x.max ? 1 : 0),
+        (x) => ratio(x) - (x.dist < 3 ? 0.45 : 0) - (x.hp < x.max ? 1 : 0) + (stage>=2 && guard(x) ? 2 : 0),
       ).slice(0, 2);
       const warded = [];
       for (const z of pair) if (doShield(z, a, d.secs * 20)) warded.push(z);
       if (d.rescue) {
         const critical = F.filter((z) => !pair.includes(z) && ratio(z) < 0.7 &&
-          !z.sh.some((s) => s.name === k && s.end > t));
+          !z.sh.some(s=>s.name===k && s.end>t) && (stage<3 || guard(z)<u.atk*d.rescue*m/100));
         const third = by(critical, ratio)[0];
         if (third && doShield(third, d.rescue / 100, d.secs * 20)) warded.push(third);
       }
       grantSign(b, u, by(warded, ratio)[0], "giftBell", 0.12, 2);
       break;
     }
-    case "K1": {
-      const recipients = randomTargets(b, F, 3);
-      recipients.forEach((z, i) => enchant(b, z, a * amp, d.secs, false, u, i ? giftPool : blessingPool(z)));
-      break;
-    }
-    case "K2":
-      for (const z of randomTargets(b, E, 3)) {
-        const pool = cursePool(b, z, E);
-        const first = battlePick(b, pool);
-        grantSign(b, u, z, first, a * amp, d.secs);
-        if (E.length === 1)
-          enchant(b, z, a * amp, d.secs, true, u, pool.filter(key => key !== first));
-      }
-      break;
+    case "K1": randomBlessings(b,u,F,stage,a*amp,d.secs); break;
+    case "K2": randomCurses(b,u,E,stage,a*amp,d.secs); break;
   }
 
   styleEffects(b, start, k, pose.rank);
@@ -4067,8 +4469,21 @@ function pending(b) {
     }
     if (j.kind === "rapid" && alive(u)) {
       const targets = within(u, +SK.R2.range, live(b, true));
-      if (targets.length) v = rapidTarget(b, targets);
-      else continue;
+      if (!targets.length) continue;
+      if (!(j.focus && targets.includes(v) && (v.hexHive>t || v.exposed>t))) {
+        const next = !alive(v) && careerStage(b,u,"R2")===3 && v && pierceTargets(u,v,targets)[0];
+        v = next || rapidTarget(b,targets);
+        if (careerStage(b,u,"R2")>=2)
+          for (const later of all) if (later.kind==="rapid" && later.u===u.id && later.at>t) {
+            later.v = v.id;
+            later.focus = !!(v.hexHive>t || v.exposed>t);
+          }
+      }
+    }
+    if (j.punch && alive(u)) {
+      const close = near(u,within(u,+SK.F1.range,live(b,true)));
+      const marked = j.punch===3 && j.rank===3 && close.find(z=>z.hexHive>t);
+      if (marked || !alive(v)) v = marked || close[0];
     }
     if (["rapid", "more"].includes(j.kind) && alive(v) && alive(u)) {
       poseCue(b, u, v, j.skill, "follow");
@@ -4083,6 +4498,12 @@ function pending(b) {
       );
     }
     if (j.kind === "long" && alive(u)) {
+      if (j.lineHits) {
+        const targets = live(b,true);
+        const choices = targets.filter(z=>j.lineHits.includes(z.id));
+        const next = by(choices,z=>-targets.filter(p=>inline(u,lineTo(u,z,16),p,1)).length)[0];
+        if (next) j.end = lineTo(u,next,16);
+      }
       poseCue(b, u, j.end, j.skill, "follow");
       sweepRay(
         b,
@@ -4095,6 +4516,12 @@ function pending(b) {
       );
     }
     if (j.kind === "rain") {
+      if (j.fireTarget) {
+        let target = fetchU(b,j.fireTarget);
+        if (!alive(target) && j.rank===3)
+          target = near(j.p,within(j.p,4,live(b,true))).find(z=>z.burn>t);
+        if (alive(target) && target.burn>t) j.p = spot(target);
+      }
       fx(b, "meteor", j.p, null, j.r, 16);
       const targets = within(j.p, j.r, live(b, true));
       // 3.3 的陨石和灼烧分开排队，burn 是布尔标记或缺省，不能当作新版本的伤害系数。
@@ -4114,11 +4541,24 @@ function pending(b) {
         afflict(b, u, z, "M1A", j.burn, "burn");
       }
     }
-    if (j.kind === "prayer" && alive(v)) heal(b, u, v, j.power * j.w, true, j.skill);
+    if (j.kind==="prayer" && alive(v)) {
+      if (j.patients && v.hp===v.max) {
+        const other = live(b,false).filter(z=>z.hp<z.max && !j.patients.includes(z.id));
+        const patient = by(other,z=>ratio(z)-(j.rank===3 && (z.poison>t || z.burn>t || z.hexDecay>t) ? 1 : 0))[0];
+        if (patient) {
+          v = patient;
+          for (const otherJob of all)
+            if (otherJob.kind==="prayer" && otherJob.at===t && otherJob.u===j.u && otherJob.patients)
+              otherJob.patients.push(v.id);
+        }
+      }
+      heal(b,u,v,j.power*j.w,true,j.skill);
+    }
     if (j.kind === "dot" && alive(v)) {
+      j.left--;
       hit(b, u, v, j.w, true, false, j.power, 0, "dot");
       fx(b, j.element, v, null, "", 9);
-      if (--j.left > 0) {
+      if (j.left > 0) {
         j.at += 20;
         b.jobs.push(j);
       }

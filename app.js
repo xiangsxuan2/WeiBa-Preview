@@ -3126,6 +3126,12 @@ function jobCards(p, id, rank, choose) {
   return `<div class="pathCards${cards.length === 2 ? " twin" : ""}">${contents.join("")}</div>`;
 }
 
+// 转职会换掉原本的回春，仍保留其他栏位的治疗与支援技。只作提示，不拦截选择。
+function needsBardSupport(p) {
+  const supports = ({id}) => ["H0", "H1", "H1p", "H3", "P0", "P1", "P2"].includes(id);
+  return !p.skills.slice(1).some(supports) &&
+    !field(g).some(ally => ally.id !== p.id && skillList(ally).some(supports));
+}
 /** 左栏被动，右栏主动。整栏点按可查看对应阶段的技能详情。 */
 function jobNote(p, id, rank) {
   const equipped = skillList(p);
@@ -3134,7 +3140,8 @@ function jobNote(p, id, rank) {
     const passive = key.endsWith("p");
     const type = passive ? "被动" : "主动";
     const level = rank === 1 ? (passive ? 1 : p.skills[0].lv) : equipped.find(s => s.id === key)?.lv;
-    const note = !level ? " · 未携带" : level > 1 ? " · 1级效果" : "";
+    const note = key === "H2p" && rank === 1 && needsBardSupport(p) ? " · 配治疗"
+      : !level ? " · 未携带" : level > 1 ? " · 1级效果" : "";
     const description = type + (level ? " Lv." + level : "") + note + " · " + skill.texts[rank - 1];
     return btn(
       `<span class="jobSkillHead">
@@ -5066,7 +5073,10 @@ function intel(back = close) {
 }
 /** 列出关卡波次。参数：back（返回回调）。返回：无。 */
 function waveList(back) {
-  const { waves, seed } = encounter(g);
+  const { waves: originalWaves, seed } = encounter(g);
+  const waves = battleWaves(g.stage, originalWaves);
+  // 春雨阵会改变围攻首领的永久增益。预览使用随机流副本，不消耗开战抽签。
+  const formation = drawEnemyFormation({ ...g, rng: { ...g.rng } });
   modal(
     "沿途敌情",
     `<h3>${locationTitle()}</h3>` +
@@ -5077,7 +5087,9 @@ function waveList(back) {
           (wave, i) =>
             `<h4>第 ${i + 1} 波</h4>` +
             wave.map((k, slot) => enemyCard(g.map, k, enemyTrick(k, seed, i + 1, slot, wave),
-              enemyOpening(g.stage, seed, i + 1, wave, slot)))
+              enemyOpening(g.stage, seed, i + 1, wave, slot, k, formation),
+              { stage:g.stage, defense:formation?.effect.defense || 0,
+                region:slot === regionalSlot(g.map,g.stage,seed,i+1,wave) } ))
               .join(""),
         )
         .join("") +
@@ -5086,12 +5098,14 @@ function waveList(back) {
   );
 }
 /** 图鉴列出所有候选战技，敌情与战斗暂停页显示每个单位实际抽到的战技。 */
-function enemyAbilities(map, code, trick) {
+function enemyAbilities(map, code, trick, region, used) {
   const role = TROOPS[code], skills = trick ? [trick] : role.pool;
   const boss = bossArts[code], passive = bossPassives[code];
   const row = (kind, [name, detail]) =>
     `<small><b>${kind} · ${name}</b>　${detail}</small>`;
   return '<div class="foeMoves">' +
+    ((region || (!trick && regionTricks[map]?.[0] === code)) ?
+      row(trick ? (used ? "已用首招" : "地域首招") : "第11～29关普通波次可替换首招", regionTricks[map].slice(1)) : "") +
     (boss ? bossSkills(map, code).map((s) => row("招式", s)).join("") : "") +
     (passive ? row("被动", passive) : "") +
     (signatureGift[code] ? row("专属", [statusSigns[signatureGift[code]][0], signatureRules[code]]) : "") +
@@ -5099,7 +5113,18 @@ function enemyAbilities(map, code, trick) {
     skills.map((s) => row(trick ? "本场" : "战技", [s, TRICKS[s]])).join("") +
     "</div>";
 }
-function enemyCard(m, k, trick, opening) {
+function enemyCard(m, k, trick, opening, preview) {
+  let stats = "";
+  if (preview) {
+    const {stage, defense, region} = preview;
+    const {arm,mr} = enemyStats(stage,m,k);
+    stats = `<small>护甲 ${arm} · 魔抗 ${mr}${defense ? " · 阵型另加双防 " + defense : ""}</small>`;
+    if (stage === 25 && k.startsWith("S")) stats += "<small>首次周期技提前2秒</small>";
+    if (region) {
+      const [,name,desc] = regionTricks[m];
+      stats += `<small>首招 · ${name}（预警0.8秒） · ${desc}。之后使用${trick}</small>`;
+    }
+  }
   const e = WORLDS[m].monsters[k], role = TROOPS[k];
   const show = trick ? enemyAbilities(m, k, trick) : "";
   const gifts = opening?.gifts || [];
@@ -5108,7 +5133,7 @@ function enemyCard(m, k, trick, opening) {
     ${gifts.map((key) => signRow(key, ENEMY_GIFT_POWER * 100, "", true, k)).join("")}</details>` : "";
   const name = opening?.variant ? e.variant : e.name;
   return `<section class="foeCard"><div class="pair">${mob(k, "17cqw", m, opening?.variant)}<div><b>${opening?.elite ? "精英 · " : ""}${name}</b>
-    <small>${role.aim} · ${role.tactic} · 基础攻速 ${attacksPerSecond(role.cd)}次/秒</small></div></div>${details}<small>${e.desc}</small>
+    <small>${role.aim} · ${role.tactic} · 基础攻速 ${attacksPerSecond(role.cd)}次/秒</small></div></div>${stats}${details}<small>${e.desc}</small>
     ${e.area === "无" ? "" : `<small>场地 · ${e.area}</small>`}${show}</section>`;
 }
 
@@ -5193,7 +5218,10 @@ function formation(kind) {
 /** 展示首领悬赏和战术提示。参数：code（首领编码）、back（返回回调）。返回：无。 */
 function bounty(code, back) {
   const foe = world(g).monsters[code];
-  const [action, tip, kind] = battleTips[code];
+  const [normalAction, tip, kind] = battleTips[code];
+  const action = code === "S5" && summonLimit(g.stage, code) === 1
+    ? `每${PERIOD[code]}秒召斥候，限一次。`
+    : `每${PERIOD[code]}秒` + (code === "S2" ? `获得${giantShieldPercent(g.stage)}%生命盾4秒。` : normalAction);
   const original = g.map === 1 && code === "S1";
   const page = original
     ? backArt("story/rush")
@@ -5209,9 +5237,7 @@ function bounty(code, back) {
       '<div class="wantedMove"><span>→</span><b>' +
       Omen[code] +
       "</b></div>" +
-      '<div class="wantedTip">每' +
-      PERIOD[code] +
-      "秒" +
+      '<div class="wantedTip">' +
       action +
       "<br>" +
       tip +
@@ -5763,6 +5789,9 @@ const statusSigns = {
   taunt: ["嘲讽", "shout", "优先攻击嘲讽者"],
   dark: ["暗幕", "moon", "受到的治疗降低25%"],
   slow: ["减速", "tracks", "移动速度降低"],
+  iceShard: ["冰棱", "frost", "攻速降低10%，与冻僵取强"],
+  spores: ["腐孢", "wilt", "治疗降低15%，与暗幕和腐朽取强"],
+  frostGuard: ["霜封", "frost", "下一次伤害招式降低8%，不延后预警"],
   frail: ["冻僵", "frost", "攻速降低20%"],
   mist: ["迷雾", "wind", "攻速降低15%"],
   rot: ["腐朽", "wilt", "受到的治疗降低35%"],
@@ -5906,11 +5935,11 @@ function signPoolTable(pool, name, q) {
     <small>暴击率上限 ${chanceText(HIT_CAPS.crit)}，闪避率上限 ${chanceText(HIT_CAPS.dodge)}，减伤上限 65%。</small></details>`;
 }
 /** 图鉴、技能便签和效果小窗共用候选状态及抽取规则。 */
-function skillPools(id) {
+function skillPools(id, rank = 1) {
   const tips = {
     K1: "首份祝福　盾卫与圣骑士系抽镜匣、铁壁或坚韧，牧师和吉祥物系抽蓄能、纸鹤或合奏，法师系抽蓄能、合奏或穿透，其他伙伴抽迅击、会心或留影。",
-    K2: "密集时更容易抽到传导、磁心、焰种，远离同伴时更容易抽到孤岛。对治盾型敌人更容易抽到枯萎。",
-    M3: "全员满血时仅抽镜匣、留影、合奏、强攻或迅击。孤身且无援军的敌人不抽传导、磁心或丧钟。",
+    K2: rank===3 ? "单敌时进攻类抽衰弱、迟缓、失准、钝刃或逆转，防守类抽破甲、破绽、易伤或枯萎。多敌时按站位和兵种加权。" : "密集时更容易抽到传导、磁心、焰种，远离同伴时更容易抽到孤岛。对治盾型敌人更容易抽到枯萎。",
+    M3: rank >= 2 ? "全员满血时只攻击。孤身且无援军的敌人不抽传导、磁心或丧钟。" : "全员满血时仅抽镜匣、留影、合奏、强攻或迅击。孤身且无援军的敌人不抽传导、磁心或丧钟。",
   };
   const pools = [];
   if (["K1", "H2p", "M3"].includes(id)) pools.push([giftPool, "增益"]);
@@ -5918,7 +5947,7 @@ function skillPools(id) {
   return { pools, tip: tips[id] };
 }
 function poolDetails(id, lv, tier) {
-  const { pools, tip } = skillPools(id);
+  const { pools, tip } = skillPools(id, tier);
   if (!pools.length) return "";
   const q = poolStrength(id, lv, tier);
   return (tip ? "<small>" + tip + "</small>" : "") +
@@ -5929,6 +5958,7 @@ const signSources = {
   stun: "震地阵、魔剑士的冰冻剑", cc: "敌方战技「绊索」「缠根」",
   taunt: "盾卫的震地战吼", dark: "敌方战技「灯咒」、月影戏院的暗幕",
   slow: "霜法师的冰风暴、敌方战技「缓击」", frail: "敌方战技「冰锥」、落雪松原的雪阵",
+  iceShard: "落雪松原的霜术士", spores: "萤火菌林的毒瓶师", frostGuard: "三转霜法师的冰风暴",
   rot: "萤火菌林的首领招式", exposed: "敌方战技「标记」「雷印」",
   chill: "霜法师的被动「寒意」", poison: "毒刀的淬毒、敌方战技「毒雾」",
   burn: "焰术师的引燃、敌方战技「火油」", marked: "狼的动物天赋「群猎」",
@@ -5995,7 +6025,7 @@ function statusReport(b) {
       .map((u) => {
         const keys = activeSigns(b, u);
         // 没有临时增益时也可核对合成伙伴带入战斗的两个动物天赋。
-        const traits = enemy ? enemyAbilities(b.map, u.code, u.trick)
+        const traits = enemy ? enemyAbilities(b.map, u.code, u.trick, u.region, u.regionUsed)
           : u.sub != null ? animalTalentRows(u) : "";
         if (!keys.length && !traits) return "";
         const who = enemy ? mob(u.code, "8cqw", b.map, u.variant) : hero(u, "8cqw");
@@ -6261,7 +6291,7 @@ function currentSkillText(id, lv, rank) {
     switch (field) {
       case "p": return statusNumber(value * passiveScale(route, lv));
       case "a": return ["H2", "K1", "K2"].includes(id) ? strength(value) : amount(value);
-      case "heal": case "burn": return amount(value);
+      case "heal": case "burn": case "brace": return amount(value);
       case "haste": case "defense": case "effect": return strength(value);
       case "secs": return id === "W2" ? tauntSeconds(value, lv) : value;
       case "extra": return d.rescue ? value.replace(d.rescue + "%", amount(d.rescue) + "%") : value;
@@ -6290,6 +6320,13 @@ function skillMechanic(title, text) {
 }
 
 function skillEffectRows(id, lv, rank) {
+  const d = SK[id.slice(0,2)].tuning?.[rank-1];
+  const feature = id.endsWith("p") ? d?.trait : d?.feature;
+  const extra = feature ? skillMechanic(rank===3 ? "三转特性" : "二转特性",feature.slice(1)) : "";
+  return extra + (baseSkillEffects(id,lv,rank) || "");
+}
+
+function baseSkillEffects(id, lv, rank) {
   const d = SK[id.slice(0, 2)].tuning?.[rank - 1];
   const amount = n => statusNumber(n * boost(lv));
   const strength = n => statusNumber(n * buff(lv));
@@ -6329,15 +6366,16 @@ function skillEffectRows(id, lv, rank) {
         skillSign("hexRate", 3, "冰冻剑命中主目标后，", 12) +
         skillSign("hexLink", 3, "闪电剑命中主目标后，", 12);
     case "P1":
-      return shieldInfo(d.a, d.secs, `自身及生命比例最低的${d.n}名队友`) +
+      return shieldInfo(d.a, d.secs, rank>=2 ? `自身及优先受集火的${d.n}名队友` : `自身及生命比例最低的${d.n}名队友`) +
         skillSign("giftMirror", d.secs, "成功受盾后，", d.mirror) +
-        skillSign("giftRewind", 3, "仅对受盾的队友生效。", 12);
+        skillSign("giftRewind", 3, "仅对受盾的队友生效。", 10);
     case "P1p":
       return skillSign("oath", "光环", `${d.reach}格内的其他友军`,
         `受到的伤害降低${strength(d.p)}%。自身和范围内的友军用盾挡下直接攻击且存活时，反击造成实际抵挡量${d.counter}%的法伤。同类反击只取最高值`);
     case "P2": return skillMechanic("驱散增益", "命中后，最多从两名敌人身上各移除一项临时祝福或号角。护盾、光环和永久增益都会保留");
     case "P2p": return skillSign("judgment", "光环", `${d.reach}格内的其他友军`, `伤害提高${strength(d.p)}%，可与赞歌相加。治疗量和护盾量不变`);
-    case "P3": return skillSign("giftDrain", 3, "献血后立即生效。", signDescription("giftDrain", 15) + "。本次挥剑也能回血");
+    case "P3": return skillSign("giftDrain", 3, "献血后立即生效。", signDescription("giftDrain", 15) + "。本次挥剑也能回血") +
+      skillMechanic("单挑首领", `结算时仅有一名可见敌人且为首领，命中后额外回复实际献血量的${d.refund}%。受治疗修正影响`);
     case "S1": return skillMechanic("减益增伤", "刺击时按目标身上的不同减益计数，中毒、灼烧、击飞和薄暮也算。每种使本次伤害提高6%，最多提高18%");
     case "S1p": return skillMechanic("伤害提高", `目标生命低于50%时，对其造成的伤害提高${strength(d.p)}%。生命正好一半时不生效`);
     case "S2":
@@ -6354,9 +6392,10 @@ function skillEffectRows(id, lv, rank) {
         skillSign("hexHive", 3, "首拳命中后，", signDescription("hexHive", 10) + "。首拳计入三击");
     case "F2":
       return skillSign("airborne", 0.5, "命中后，", `将目标向外摔出${d.reach}格，碰到边界时停止。首领只受伤害`) +
-        skillSign("hexLonely", 3, "目标被摔出后，", 15);
+        skillSign("hexLonely", 3, "目标被摔出后，", 15) +
+        shieldInfo(d.brace, 3, "命中未倒下的首领时，自身");
     case "F2p": return skillMechanic("伤害提高", `目标生命高于50%时，对其造成的伤害提高${strength(d.p)}%。生命正好一半时不生效`);
-    case "F3": return skillSign("giftPierce", 2, "施法时自身有盾，", signDescription("giftPierce", 10) + "。本次气功波立即生效");
+    case "F3": return skillSign("giftPierce", rank===3 ? "独享2秒或各1秒" : 2, "施法时自身有盾，", signDescription("giftPierce", 10) + "。本次气功波立即生效");
     case "F3p": return shieldInfo(d.p, 4, "普攻每命中3次，自身");
     case "R1": return skillSign("hexFlaw", 3, "箭雨命中的敌人", 10);
     case "R2":
@@ -6381,7 +6420,7 @@ function skillEffectRows(id, lv, rank) {
       return skillSign("chorus", d.secs, `范围内攻击最高的至多${d.n}名友军`, `伤害提高${strength(d.a)}%，护甲和魔抗各增加${strength(d.defense)}点。治疗量和护盾量不变`) +
         skillSign("giftRelay", 4, "受益者中攻击最高的另一名队友获得合奏。", 10);
     case "H3":
-      return shieldInfo(d.a, d.secs, "优先保护受伤或前排的两名友军，每人",
+      return shieldInfo(d.a, d.secs, rank>=2 ? "优先保护缺盾的两名友军，每人" : "优先保护受伤或前排的两名友军，每人",
         d.rescue ? `。另为生命低于70%且没有双生圣盾的其他友军中生命比例最低者补上${amount(d.rescue)}%的护盾` : "") +
         skillSign("giftBell", 2, "成功受盾者中生命比例最低者获得净铃。", 12);
     case "H3p": return skillMechanic("施盾治疗", `成功施加护盾时，受盾者回复本次实际盾值${strength(d.p)}%的生命。护盾没有生效时不触发`);
@@ -6392,7 +6431,7 @@ function skillEffectRows(id, lv, rank) {
 
 // 命运双面两张表分开翻看，切换时从表头开始读。
 function skillRandomEffects(id, lv, rank) {
-  const { pools, tip } = skillPools(id);
+  const { pools, tip } = skillPools(id, rank);
   const q = poolStrength(id, lv, rank);
   const seconds = id === "H2p" ? 3 : SK[id].tuning[rank - 1].secs;
   return randomEffectRows(pools, tip, q, seconds);
