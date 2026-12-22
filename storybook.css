@@ -987,29 +987,126 @@
   text-align: center;
   color: #005736;
 }
-.jobFolio .jobRate {
-  grid-area: 2 / 1;
-}
-.jobFolio .jobStats {
-  position: absolute;
-  top: 61.8%;
-  height: 4.4%;
-  left: 3%;
-  width: 94%;
-  background: #fff4d9;
-  border-radius: 45% 5% / 15% 65%;
-}
 .dexDetail .jobStats {
   grid-template-columns: 1fr 1fr;
   gap: 1cqw 3cqw;
   font-size: 4.3cqw;
   padding-block: 2cqw;
 }
+.jobTabs {
+  position: absolute;
+  top: 62.4%;
+  height: 6%;
+  width: 100%;
+  padding: 0 9%;
+  display: flex;
+  gap: 3cqw;
+}
+/* 用同一张便签左侧的纸边盖住中央胶带，留出页签位置。 */
+.jobTabs::before {
+  content: "";
+  position: absolute;
+  inset: 0 39%;
+  background: url(art/story/job.webp) 23% 66.38% / 454.55% 1666.67% no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 12% 88%, transparent);
+}
+.jobTab {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  gap: 1.6cqw;
+  font-size: min(5cqw, 2.9cqh);
+  color: #79532e;
+  letter-spacing: .04em;
+}
+.jobTab .svg {
+  width: 1.08em;
+  height: 1.08em;
+}
+.jobTab:last-child .svg {
+  fill: #dda04b;
+  stroke-width: 1.9;
+}
+.jobTab[aria-pressed="true"] {
+  color: #fff9dc;
+}
+.jobTab::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: url(assets/brush.webp) 96.8% 93.4% / 333.33% 600% no-repeat;
+}
+.jobTab[aria-pressed="true"]::before {
+  background-position-x: 3.3%;
+}
+.jobFolio [hidden] {
+  display: none;
+}
+.jobBase {
+  position: absolute;
+  top: 68.9%;
+  height: 14%;
+  left: 7%;
+  width: 86%;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.33fr;
+  grid-template-rows: repeat(4, 1fr);
+  column-gap: 4cqw;
+  align-items: center;
+  color: #714421;
+}
+.jobBase h3 {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6cqw;
+  font: min(4.3cqw, 2.5cqh)/1 var(--body-font);
+}
+.jobBase h3 span {
+  color: #985118;
+}
+.jobBase h3::before,
+.jobBase h3::after {
+  content: "";
+  width: 17%;
+  border-top: .45cqw solid #d89d3b;
+  filter: url(#jobRough);
+}
+.jobBase > div {
+  font-size: min(3.85cqw, 2.3cqh);
+  position: relative;
+}
+.jobBase .haste {
+  grid-area: 2 / 3;
+}
+.jobBase .aim {
+  grid-area: 3 / 3;
+}
+.jobBase .wind {
+  padding-right: 0;
+}
+.jobBase > div:not(.haste, .aim, .wind)::after {
+  content: "";
+  position: absolute;
+  right: -2cqw;
+  height: 86%;
+  border-right: .32cqw solid #bd863c60;
+}
+.jobFolio .jobBase b {
+  color: #3d2b1e;
+  font-size: 1.15em;
+}
+.jobBase small {
+  font-size: .68em;
+  color: #714421;
+}
 .pathInfo {
   position: absolute;
   left: 5%;
-  top: 66.25%;
-  height: 16.75%;
+  top: 69%;
+  height: 13.8%;
   width: 90%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1028,7 +1125,7 @@
 .jobEffect {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 52% 48%;
+  grid-template-rows: 54% 46%;
   justify-items: center;
   gap: 0;
   padding: 0 1cqw;
@@ -1044,16 +1141,16 @@
 }
 .jobSkillHead em {
   display: block;
-  font-size: min(4cqw, 2.4cqh);
+  font-size: min(3.75cqw, 2.18cqh);
   font-style: normal;
   color: #99501b;
 }
 .jobSkillHead b {
   display: block;
-  font-size: min(7cqw, 4cqh, 26cqw / var(--letters));
+  font-size: min(6.6cqw, 3.7cqh, 26cqw / var(--letters));
 }
 .jobBrief {
-  font-size: min(4.9cqw, 2.9cqh);
+  font-size: min(4.5cqw, 2.6cqh);
   text-wrap: balance;
   line-height: 1.18;
   -webkit-text-stroke: .028em;

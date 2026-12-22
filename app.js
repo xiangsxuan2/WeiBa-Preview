@@ -3,7 +3,7 @@
 (()=>{
 const styleArtwork = {
   "assets/wide.webp": "#valley, .sceneBanner, .promopic, .vista, .sheet.lodgeSheet, .campHead",
-  "assets/brush.webp": ".paint, .arc, .light, .regionChoice, .settingsMore, .soundMaster, .battleChoice, #game .settingsFolio header .arc",
+  "assets/brush.webp": ".paint, .arc, .light, .regionChoice, .jobTab, .settingsMore, .soundMaster, .battleChoice, #game .settingsFolio header .arc",
   "assets/bellDice.svg": ".bellOdds i",
   "art/score.webp": ".bossGifts",
   "art/paper.webp": "#game .sheet.catalog, .pathDock, .postcard, .cardPaper, .sheet.stageJournal, .sheet.roadPoster, .volumeTrack, .paperSwitch, .paperSwitch, .settingCard, .lodgePaper",
@@ -13,7 +13,7 @@ const styleArtwork = {
   "art/shield.webp": ".waypoint",
   "art/flag.webp": ".waypoint.chief",
   "assets/settingRays.svg": ".detailTitle, .detailTitle, .settingsDone, .settingsSubtitle",
-  "art/story/job.webp": ".palPanels section, .skillNote, .skillCard, .effectPaper, .pathCards.twin",
+  "art/story/job.webp": ".palPanels section, .skillNote, .skillCard, .effectPaper, .pathCards.twin, .jobTabs",
   "art/story/profile.webp": ".skillCard",
   "art/story/skill-physical.webp": ".skillCard.physical",
   "art/story/skill-magic.webp": ".skillCard.magic",
@@ -205,6 +205,8 @@ const lite = (h, f, l) => btn(h, f, "light", l),
 const inputSvg = {
   atlas: "M2 5L9 3L15 6L22 4V19L15 21L9 18L2 20ZM9 3V18M15 6V21",
   grid: "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z",
+  book: "M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20",
+  bars: "M3 20V12H7V20ZM10 20V4H14V20ZM17 20V8H21V20Z",
   locate: "M19 12A7 7 0 1 1 5 12A7 7 0 1 1 19 12ZM12 2V5M12 19V22M2 12H5M19 12H22M11 12H13",
   crown: "M4 16L2 6L8 10L12 3L16 10L22 6L20 16ZM5 20H19",
   chevron: "M9 5L16 12L9 19",
@@ -2954,35 +2956,38 @@ function bag() {
 }
 const chanceText = value => statusNumber(value * 100) + "%";
 const attacksPerSecond = (cd, rate = 0) => statusNumber(20 / attackTicks(cd, rate));
-/** 转职页按当前等级比较，图鉴按阶段起始等级展示，均不含外部加成。 */
-function jobStatsLine(id, rank, lv = [1, 10, 30, 50][rank]) {
+/** 图鉴按阶段起始等级展示基础属性。 */
+function jobStatsLine(id, rank) {
+  const lv = [1, 10, 30, 50][rank];
   const s = jobStats(id, rank);
   const base = levelStats(s, lv);
   return `<div class="jobStats"><b>Lv.${lv} 基础</b>
-    <span class="jobRate">攻速 ${attacksPerSecond(s.cd)}次/秒</span>
+    <span>攻速 ${attacksPerSecond(s.cd)}次/秒</span>
     <span>生命 ${base.max}</span><span>攻击 ${base.power}</span>
     <span>护甲 ${base.arm}</span><span>魔抗 ${base.mr}</span>
     <span>普攻 ${s.dist}格</span><span>暴击 ${chanceText(s.crit)}</span>
     <span>闪避 ${chanceText(s.dodge)}</span><span>移速 ${s.walk}格/秒</span></div>`;
 }
-/** 整备值含动物天赋、常驻道具和有效阵型，临时效果在战场上结算。 */
-function profileStats(p) {
-  const s = stats(p, g);
+/** 伙伴页与转职便签共用属性图标和单位。便签每行三项，使用短标签。 */
+function statRows(s, rate, compact = false) {
   const rows = [
     ["生命", s.max, "heart"],
     ["攻击", s.power, "sword"],
     ["护甲", s.arm, "shield"],
     ["魔抗", s.mr, "gem"],
-    ["暴击率", chanceText(s.baseCrit), "star"],
-    ["闪避率", chanceText(s.dodge), "wing"],
+    [compact ? "暴击" : "暴击率", chanceText(s.baseCrit), "star"],
+    [compact ? "闪避" : "闪避率", chanceText(s.dodge), "wing"],
     ["射程", s.dist + " 格", "aim"],
-    ["攻击速度", attacksPerSecond(s.cd, s.speed + racialRate(p, 2)) + "<small> 次/秒</small>", "haste"],
+    [compact ? "攻速" : "攻击速度", attacksPerSecond(s.cd, rate) + "<small> 次/秒</small>", "haste"],
     ["移速", statusNumber(s.walk) + "<small> 格/秒</small>", "wind"],
   ];
-  return `<section class="palStats"><h3>属性</h3>
-    ${rows.map(([label, value, icon]) =>
-      `<div class="${icon}">${svg(icon)}${label}<b>${value}</b></div>`).join("")}
-  </section>`;
+  return rows.map(([label, value, icon]) =>
+    `<div class="${icon}">${svg(icon)}${label}<b>${value}</b></div>`).join("");
+}
+/** 整备值含动物天赋、常驻道具和有效阵型，临时效果在战场上结算。 */
+function profileStats(p) {
+  const s = stats(p, g);
+  return `<section class="palStats"><h3>属性</h3>${statRows(s, s.speed + racialRate(p, 2))}</section>`;
 }
 /** 两个动物天赋各自打开详情，主副天赋沿用不同颜色的墨圈。 */
 function profileTalents(p) {
@@ -3237,23 +3242,51 @@ function jobNote(p, id, rank) {
     const note = key === "H2p" && rank === 1 && needsBardSupport(p) ? " · 配治疗"
       : !level ? " · 未携带" : level > 1 ? " · 1级效果" : "";
     const description = type + (level ? " Lv." + level : "") + note + " · " + skill.texts[rank - 1];
+    // 每行可放九个全角字。两句都能放下时在逗号后换行，避免拆开词语。
+    const brief = skill.briefs[rank - 1].replace(/^([^，]{1,8}，)([^，]{1,9})$/, "$1<br>$2");
     return btn(
       `<span class="jobSkillHead">
         ${skillIcon(key, "min(11.5cqw, 6.5cqh)")}
         <span><em>${type}${note}</em><b style="--letters:${skill.name.length}">${skill.name}</b></span>
        </span>
-       <span class="jobBrief">${skill.briefs[rank - 1]}</span>`,
+       <span class="jobBrief">${brief}</span>`,
       () => skillDetail(key, level || 1, rank),
       "jobEffect",
       skill.name + " · 查看技能详情",
       `aria-description="${esc(description)}" aria-haspopup="dialog"`,
     );
   });
-  return `<div class="pathInfo">${columns.join("")}</div>`;
+  return columns.join("");
+}
+
+/** 转职预览只按当前等级和所选阶段计算，不带入整备加成。 */
+function jobBase(id, rank, lv, name) {
+  const s = jobStats(id, rank);
+  const base = { ...s, ...levelStats(s, lv), baseCrit: s.crit };
+  return `<h3>${name} <span>Lv.${lv}</span></h3>${statRows(base, 0, true)}`;
 }
 
 /** 三次转职共用同一张手绘底图、纸框和确认按钮。 */
-function jobPage(p, id, rank, { confirm, back = null, choose }) {
+function jobPage(p, id, rank, options, panel = "jobSkills") {
+  const { confirm, back = null } = options;
+  // 页签切换只翻便签。更换职业时沿用当前页签，重新进入转职时默认看技能。
+  const choose = key => jobPage(p, key, rank, options, panel);
+  const tabs = [
+    ["jobSkills", "职业技能", "book"],
+    ["jobStats", "基础属性", "bars"],
+  ];
+  function select(key) {
+    if (panel === key) return;
+    panel = key;
+    sound("tab");
+    for (const [name] of tabs) {
+      layer.querySelector(`[aria-controls="${name}"]`).setAttribute("aria-pressed", String(panel === name));
+      layer.querySelector("#" + name).hidden = panel !== name;
+    }
+  }
+  const buttons = tabs.map(([name, label, icon]) =>
+    btn(svg(icon) + label, () => select(name), "jobTab", label,
+      `aria-controls="${name}" aria-pressed="${panel === name}"`)).join("");
   const title = SK[p.base].job + ["", "一转", "二转", "三转"][rank];
   const key = p.s + id[0];
   // 初始路线有带标题的整幅原画。其他路线和进阶页把对应立绘放回同一片草地。
@@ -3267,8 +3300,11 @@ function jobPage(p, id, rank, { confirm, back = null, choose }) {
     title,
     painting + jobInk +
       (rank === 1 ? "" : `<span class="jobOwner" style="--letters:${[...p.name].length + 4}">${esc(p.name)} · Lv.${p.lv}</span>`) +
-      jobCards(p, id, rank, choose) + jobStatsLine(id, rank, p.lv) + jobNote(p, id, rank) +
-      btn("", confirm, "artConfirm", "确认转职") +
+      jobCards(p, id, rank, choose) +
+      `<div class="jobTabs" role="group" aria-label="职业信息">${buttons}</div>
+       <div id="jobSkills" class="pathInfo"${panel === "jobSkills" ? "" : " hidden"}>${jobNote(p, id, rank)}</div>
+       <section id="jobStats" class="palStats jobBase"${panel === "jobStats" ? "" : " hidden"}>${jobBase(id, rank, p.lv, role(form))}</section>` +
+      btn("", () => confirm(id), "artConfirm", "确认转职") +
       sceneOutline("M50 738Q55 691 108 692H321L354 700Q375 679 376 710Q402 717 403 744L371 760Q359 778 319 779H102Q53 777 50 738Z"),
     back,
     "folio jobFolio" + (rank === 1 ? "" : " growthFolio"),
@@ -3279,10 +3315,9 @@ function jobPage(p, id, rank, { confirm, back = null, choose }) {
 /** 一转选择路线。合成后直接转职时沿用合成前的撤销快照。 */
 function promote(p, fromFusion = false, back = close, id) {
   id = id || initialRoute[p.s + p.base[0]] || pathOptions(p)[0];
-  const choose = key => promote(p, fromFusion, back, key);
   jobPage(p, id, 1, {
-    choose, back,
-    confirm() {
+    back,
+    confirm(id) {
       if (unit(g, p.id) !== p || !canUp(p)) return;
       if (!fromFusion) snapshot();
       if (!advance(p, id)) return;
