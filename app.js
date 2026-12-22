@@ -47,9 +47,10 @@ const $ = (q) => document.querySelector(q),
 function albumProgress(saved) {
   return { jobs: [], monsters: [], talents: [], items: [], formations: [], buffs: [], debuffs: [], ...saved };
 }
-// 旧版选择过 2 倍的存档沿用加速档。
 const fastBattleSpeed = 1.5;
-const savedBattleSpeed = (speed) => speed > 1 ? fastBattleSpeed : 1;
+const battleSpeeds = [1, fastBattleSpeed, 0.75];
+// 旧版选择过 2 倍的存档沿用加速档。
+const savedBattleSpeed = (speed) => battleSpeeds.includes(speed) ? speed : speed > 1 ? fastBattleSpeed : 1;
 /** 创建空白进度，可沿用指定的设备设置。 */
 function freshSave(settings = {}) {
   const data = {
@@ -12810,7 +12811,7 @@ function screenPainter(canvas, b, g, calm) {
     return (
       !calm &&
       (!b.warnings.length || b.result) &&
-      (e.last || (speed === 1 && (e.boss || e.duel || e.grade >= 4 || (e.beats.length > 1 && lens.mode === 2))))
+      (e.last || (speed <= 1 && (e.boss || e.duel || e.grade >= 4 || (e.beats.length > 1 && lens.mode === 2))))
     );
   }
   function ribbon() {
@@ -13158,7 +13159,7 @@ function speedButton(inBattle) {
   const label = () => playback.speed + (inBattle ? "×" : " 倍");
   const title = () => inBattle ? "切换战斗速度" : "切换战斗速度，当前为" + label();
   const select = () => {
-    playback.speed = playback.speed === 1 ? fastBattleSpeed : 1;
+    playback.speed = battleSpeeds[(battleSpeeds.indexOf(playback.speed) + 1) % battleSpeeds.length];
     const button = $("#speed");
     button.querySelector(".speedLabel").textContent = label();
     button.setAttribute("aria-label", title());
