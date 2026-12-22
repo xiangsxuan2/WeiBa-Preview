@@ -385,6 +385,9 @@
 }
 .palJournal {
   position: absolute;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
   top: 85.8%;
   height: 5.7%;
   left: 5%;
@@ -392,6 +395,24 @@
   font-size: 4.4cqw;
   gap: 1.5cqw;
   white-space: nowrap;
+}
+.palJournal button {
+  font-size: inherit;
+}
+.palRandom {
+  min-width: 9cqw;
+}
+.talentButton {
+  width: 100%;
+  color: inherit;
+  line-height: 1.45;
+}
+.talentButton .svg {
+  flex: none;
+  width: 4cqw;
+  rotate: 180deg;
+  margin-left: auto;
+  color: var(--ink);
 }
 .palTrait {
   display: inline-flex;
@@ -465,6 +486,12 @@
 }
 .skillCard.support {
   --skill-scene: url(art/story/skill-support.webp);
+}
+.skillCard.animalTalent {
+  --skill-scene: url(art/story/talent-animal.webp);
+}
+.skillCard.randomTalent {
+  --skill-scene: url(art/story/talent-random.webp);
 }
 /* 上半幅独立换景，标题和关闭键下方提亮，底部淡入原来的纸面。 */
 .skillHero::before {
@@ -543,7 +570,7 @@
 .skillFacts > * + * {
   border-left: .4cqw dashed #d7974d;
 }
-.skillFacts b {
+.skillFacts > b {
   font-size: 5.4cqw;
   color: #005736;
 }
@@ -612,13 +639,13 @@
   color: #8f4716;
 }
 .skillLimit::before {
-  content: "!";
+  content: "";
   display: inline-block;
-  margin-right: 1.5cqw;
-  font-size: 1.2em;
-  line-height: 1;
-  color: #f48b00;
-  rotate: -9deg;
+  width: 1.2em;
+  height: 1.2em;
+  margin-right: .26em;
+  vertical-align: -.22em;
+  background: url(assets/skillLimit.svg) center / contain no-repeat;
 }
 .skillPools {
   display: flex;

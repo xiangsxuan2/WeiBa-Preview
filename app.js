@@ -2928,31 +2928,39 @@ function detail(p, back = close) {
       </div>
     </div>
     <div class="palPanels">${profileStats(p)}${skillButtons(p)}</div>
-    ${btn(animalTalents(p).map((s, i) =>
-      `<span class="palTrait">${animalTalentIcon(s, "6.8cqw", i)}${RACIAL[s].name}</span>`).join("") +
-      talentIcon(p.tal, "7cqw") + "天赋与旅程" + svg("back"),
-      () => palJournal(p, refresh), "palJournal")}
+    <div class="palJournal">
+      ${animalTalents(p).map((s, i) => btn(
+        animalTalentIcon(s, "6.8cqw", i) + RACIAL[s].name, () => animalDetail(s, p),
+        "palTrait", "动物天赋 · " + RACIAL[s].name, 'aria-haspopup="dialog"')).join("")}
+      ${btn(talentIcon(p.tal, "7cqw"), () => talentDetail(p.tal),
+        "palRandom", "随机天赋 · " + TAL[p.tal].name, 'aria-haspopup="dialog"')}
+      ${btn("天赋与旅程" + svg("back"), () => palJournal(p, refresh), "journalLink")}
+    </div>
     <div class="palActions${resting ? " resting" : p.on ? "" : " onBench"}">${controls}</div>`,
     back,
     "folio profileFolio",
   );
 }
 /** 显示已计入梦幻倍率的数值，分别标出动物天赋的来源。 */
-function animalTalentRows(p) {
-  return animalTalents(p).map((s, i) =>
-    `<div class="pair">${animalTalentIcon(s, "10cqw", i)}<div>
+function animalTalentRows(p, interactive = false) {
+  return animalTalents(p).map((s, i) => {
+    const row = `${animalTalentIcon(s, "10cqw", i)}<span>
       <b>${i ? "副天赋" : "主天赋"} · ${SPEC[s]}</b>
-      <small>${racialText(s, p)}</small></div></div>`
-  ).join("");
+      <small>${racialText(s, p)}</small></span>`;
+    return interactive ? talentButton(row, () => animalDetail(s, p), "pair") : `<div class="pair">${row}</div>`;
+  }).join("");
 }
 // 纯增益、诅咒、隐身和嘲讽没有可供回响的即时伤害、治疗或护盾记录。
 function echoSkills(p) {
   return p.skills.filter(({ id }) => SK[id].type.startsWith("主动") &&
     !["W2", "S3", "H2", "K1", "K2"].includes(id)).map(({ id }) => SK[id].name);
 }
-function talentInfo(id) {
+function talentInfo(id, interactive = false) {
   const { q, name, desc } = TAL[id];
-  return rarityRow(talentTier(id), talentIcon(id, "12cqw"), q + " · " + name, desc);
+  const image = talentIcon(id, "12cqw");
+  if (!interactive) return rarityRow(talentTier(id), image, q + " · " + name, desc);
+  return talentButton(`${image}<span><b>${q} · ${name}</b><small>${desc}</small></span>`,
+    () => talentDetail(id), "pair " + rarityFrame(talentTier(id)));
 }
 /** 保留完整的天赋说明和旅程记录，长记录可独立滚动。 */
 function palJournal(p, back) {
@@ -2961,8 +2969,8 @@ function palJournal(p, back) {
   modal(
     "天赋与旅程",
     `<div class="profile">${hero(p, "18cqw")}<div>${sn(p)} · ${role(p)}<small>${SPEC[p.s]}　编号 ${p.id}</small></div></div>
-     <h4>动物天赋</h4>${animalTalentRows(p)}
-     <h4>随机天赋</h4>${talentInfo(p.tal)}${echo}${talentPoolDetails(p.tal)}
+     <h4>动物天赋</h4>${animalTalentRows(p, true)}
+     <h4>随机天赋</h4>${talentInfo(p.tal, true)}${echo}${talentPoolDetails(p.tal)}
      <h4>旅程</h4>${p.log.map(announce).join("")}`,
     back,
   );
@@ -3500,24 +3508,10 @@ function fusion(a, c, back = close) {
     sound("swap");
     edit();
   }
-  /** 查看格子详情。参数：cell（格子）、again（返回回调）。返回：无。 */
-  function inspect(cell, again) {
-    if (cell.skill)
-      return skillDetail(cell.skill.id, cell.skill.lv, cell.rank);
-    modal(
-      cell.title,
-      '<div class="center">' +
-        talentIcon(cell.tal, "28cqw") +
-        "</div><p>" +
-        cell.desc +
-        "</p>" + talentPoolDetails(cell.tal) +
-        btn("返回", again),
-      again,
-    );
-  }
-  /** 处理点选与二次选择。参数：cell（格子）。返回：无。 */
-  function tap(cell) {
-    if (cell.img) inspect(cell, edit);
+  /** 只在草稿上方打开小窗，关闭后不重建合成页。 */
+  function inspect(cell) {
+    if (cell.skill) skillDetail(cell.skill.id, cell.skill.lv, cell.rank);
+    else if (cell.tal) talentDetail(cell.tal);
   }
   /** 展开合成草稿。参数：无。返回：两排格子数据。 */
   function cells() {
@@ -3525,7 +3519,6 @@ function fusion(a, c, back = close) {
     const random = (who) => ({
       title: TAL[who.tal].name,
       tal: who.tal,
-      desc: TAL[who.tal].q + "天赋 · " + TAL[who.tal].desc,
       img: talentIcon(who.tal, "100%"),
     });
     const traits = [
@@ -3602,11 +3595,7 @@ function fusion(a, c, back = close) {
       (title || (unavailable ? "未解锁" : "空位"));
     return btn(
       (img || "") + badgeText + mark + gain + typeHint,
-      preview
-        ? img
-          ? /* 查看预览格。参数：无。返回：无。 */ () => inspect(cell, showPreview)
-          : null
-        : /* 选择编辑格。参数：无。返回：无。 */ () => tap(cell),
+      preview && !img ? null : () => inspect(cell),
       "fusSlot" +
         (!img ? " vacant" : "") +
         (changed ? " selectedSkill" : "") +
@@ -3770,8 +3759,7 @@ function dreamNotice(a, c, p) {
       (a.sub != null ? "（替换原副天赋）" : "");
   return btn(
     animalTalentIcon(c.s, "8cqw", c.s === p.sub) + message,
-    /* 显示种族说明。参数：无。返回：无。 */
-    () => note(animalTalents(p).map((s) => racialText(s, p)).join("\n")),
+    () => animalDetail(c.s, p),
     "dreamTrait",
     message,
   );
@@ -5936,12 +5924,9 @@ function poolStrength(id, lv, tier) {
 function signPoolTable(pool, name, q) {
   return `<details class="signPool">
     <summary>随机${name} · ${pool.length} 种</summary>
-    <small>候选与抽取方式见技能说明。同名取强，等强刷新。以下按当前强度列出效果。</small>
+    <small>同名取强，等强刷新。以下按当前强度列出效果。</small>
     ${pool.map((k) => signRow(k, q)).join("")}
     <small>暴击率上限 75%，闪避率上限 45%，减伤上限 65%。</small></details>`;
-}
-function talentPoolDetails(id) {
-  return id === 119 ? signPoolTable(giftPool, "增益", 24) : "";
 }
 /** 图鉴、技能便签和效果小窗共用候选状态及抽取规则。 */
 function skillPools(id) {
@@ -6433,6 +6418,10 @@ function skillRandomEffects(id, lv, rank) {
   const { pools, tip } = skillPools(id);
   const q = poolStrength(id, lv, rank);
   const seconds = id === "H2p" ? 3 : SK[id].tuning[rank - 1].secs;
+  return randomEffectRows(pools, tip, q, seconds);
+}
+
+function randomEffectRows(pools, tip, q, seconds) {
   const choices = pools.map(([pool, name], i) => {
     const label = `随机${name} · ${pool.length}种`;
     return pools.length === 1 ? `<span>${label}</span>`
@@ -6468,12 +6457,12 @@ function skillDialog(cls, title, label, content) {
   return dialog;
 }
 
-function showSkillEffects(id, lv, rank, stage) {
-  const dialog = skillDialog("skillEffects", SK[id].name + " · 详细效果", "详细效果", `
+function showEffectDetails(name, subtitle, rows) {
+  const dialog = skillDialog("skillEffects", name + " · 详细效果", "详细效果", `
     <div class="effectPaper">
-      <div class="detailTitle"><h3 class="inkHeadline">${SK[id].name}</h3></div>
-      <div class="effectStage">${stage} · Lv.${lv}</div>
-      <div class="effectBody">${skillEffectRows(id, lv, rank)}</div>
+      <div class="detailTitle"><h3 class="inkHeadline">${name}</h3></div>
+      <div class="effectStage">${subtitle}</div>
+      <div class="effectBody">${rows}</div>
       <span class="effectMore" aria-hidden="true"></span>
     </div>`);
   const body = dialog.querySelector(".effectBody");
@@ -6495,6 +6484,107 @@ function showSkillEffects(id, lv, rank, stage) {
   });
   if (body.scrollHeight > body.clientHeight) body.tabIndex = 0;
   scrollHint();
+}
+
+
+// ui/talentDetails.js
+// 旅程和伙伴图鉴中的说明行可点按，战斗报告仍可直接阅读。
+function talentButton(content, open, cls) {
+  return btn(content + svg("back"), open, cls + " talentButton", "", 'aria-haspopup="dialog"');
+}
+
+function talentDetail(id, known) {
+  const { name, desc, q } = TAL[id];
+  const state = known == null ? "" : `<span>${known ? "已点亮" : "未点亮"}</span>`;
+  abilityCard({
+    name, kind: "天赋", source: "随机天赋", scene: "randomTalent", portrait: art("t" + id, "100%", name),
+    facts: `<b>随机天赋</b><span>${rarityLabel(talentTier(id), q)}</span><span>自动触发</span>${state}`,
+    text: desc, pools: talentPoolDetails(id), subtitle: q + " · 随机天赋",
+    effects: () => talentEffectRows(id),
+  });
+}
+
+const animalRules = [
+  ["伤害分担", "只分担当次直接伤害。与其他分担效果同时生效时，取分担比例较高的一项"],
+  ["闪避判定", "只对直接攻击判定闪避。各项加成合计后，闪避率上限为45%"],
+  ["攻击速度", "加快普通攻击，主动技能的冷却时间保持不变"],
+  ["追击判定", "同伴直接命中后留下2秒标记。若上一次命中来自自己，本次攻击无法触发群猎"],
+  ["技能冷却", "每次施放主动技能时计算冷却，普通攻击间隔保持不变"],
+  ["模仿首段", "以模仿者的攻击力计算效果，最多重现3次首段命中。模仿不会再次触发模仿"],
+  ["伤害减免", "护甲或魔抗结算后再计算减伤。各项减伤合计上限为65%"],
+  ["光环范围", "对范围内的伙伴生效。多名伙伴提供此光环时，取缩短比例最高的一项"],
+];
+
+function animalDetail(s, p) {
+  const name = RACIAL[s].name;
+  const role = !p ? "动物天赋" : p.s === s ? "主天赋" : "副天赋";
+  const text = racialEffect(s, p);
+  const source = SPEC[s] + " · " + role;
+  const strength = p && bonus(p, s) > 1 ? "梦幻加成" : "基础数值";
+  abilityCard({
+    name, kind: "天赋", source, scene: "animalTalent", portrait: art("p" + s, "100%", SPEC[s]),
+    facts: `<b>${SPEC[s]}</b><span>${role}</span><span>${strength}</span>`,
+    text, subtitle: source,
+    effects: () => skillMechanic(animalRules[s][0], text + "。" + animalRules[s][1]) +
+      skillMechanic("天赋传承", "梦幻伙伴的主天赋数值为基础值的1.5倍。合成时，异种梦幻素材的主天赋可传为副天赋，按基础值生效。同种动物天赋不叠加"),
+  });
+}
+
+// 「故事翻新篇」的便签和详细效果共用随机增益的强度和候选表。
+const storyGift = { id: 119, strength: 24, seconds: 6 };
+function talentPoolDetails(id) {
+  return id === storyGift.id ? signPoolTable(giftPool, "增益", storyGift.strength) : "";
+}
+
+// 条件型天赋直接读取战斗使用的属性键和数值。
+const talentStatTips = {
+  wall: "护甲或魔抗结算后再计算减伤，各项减伤合计上限为65%",
+  stone: "护甲抵御物理伤害，魔抗抵御法术伤害",
+  edge: "以自身攻击力为基础的伤害、治疗和护盾也会随之提高",
+  feather: "缩短普攻间隔，主动技能的冷却时间保持不变",
+  breeze: "提高战场上的移动速度，攻击间隔保持不变",
+  spring: "只影响自己收到的治疗，实际回复量不超过已损失的生命",
+  ember: "直接攻击可以暴击，暴击率上限为75%",
+};
+
+// 同类触发共用结算说明。具体目标、数值和冷却沿用天赋表中的原文。
+const talentRules = [
+  [[1, 4, 12, 19, 46, 47, 61, 64, 66, 67, 68, 70, 71, 72, 73, 74, 76, 79, 82, 85, 86, 87, 88, 91, 94, 96, 98, 101, 103, 108, 111, 114, 118, 120, 121], "护盾", "先抵挡伤害，再扣除生命。同名护盾保留较高值，护盾总量最多为受盾者生命上限的65%"],
+  [[8, 63, 64, 66, 69, 72, 74, 75, 78, 81, 82, 84, 85, 87, 90, 91, 93, 94, 96, 98, 99, 105, 107, 109, 111, 116, 120, 121, 123], "生命回复", "回复量受目标的治疗加成和减益影响，最多补满生命"],
+  [[64, 72, 73, 74, 75, 81, 90, 91, 94, 96, 99, 101, 107, 111, 123], "净化", "清除目标身上仍在生效的可净化异常，数量以天赋说明为准。净化后仍可能再次受到异常影响"],
+  [[62, 65, 80, 89], "狂热", "直接伤害提高25%，持续伤害不受这项加成影响"],
+  [[62, 65, 68, 70, 74, 77, 80, 89, 104, 117, 123], "同名增益", "同名增益保留强度较高的一项，强度相同时刷新持续时间"],
+  [[62, 71, 80, 83, 95, 110, 115, 118], "追加物伤", "每个目标分别按护甲结算。追加攻击不计入普攻命中次数"],
+  [[...Object.keys(openingStrikes).map(Number), 86, 92, 97, 106, 113, 122], "追加法伤", "每个目标分别按魔抗结算。追加攻击不计入普攻命中次数"],
+  [[86, 110, 115], "减速", "只降低移速。再次施加减速时保留较高的幅度和较晚的结束时间"],
+  [[76, 77, 78, 95, 106, 112, 113, 118, 122], "命中计数", "每次普攻本体命中计一次。反伤、溅射、重放和天赋追击不会额外计数"],
+  [[82, 83, 84, 97, 102], "施法判定", "主动技成功结算时才计数。重放和模仿不会再次触发施法效果"],
+  [[96], "距离判定", "以命中时攻击者到自己的距离为准。开战后的前12秒，距离不超过2格时直接伤害降低15%，超过2格时降低35%"],
+  [[97, 100, 102, 115, 117, 121], "剩余冷却", "只缩短正在冷却的主动技能。已经冷却完毕的技能不会储存这次缩减"],
+  [[98], "控制免疫", "首次本应生效的控制被抵消，同时获得护甲和魔抗加成。之后的控制照常判定"],
+  [[101], "归队", "每场战斗最多触发一次。等待归队期间，即使没有其他伙伴在场也不会立即判负"],
+  [[112], "鼓点", "每层提高4%攻速，叠满6层时共提高24%。下一场战斗重新计数"],
+];
+
+function talentEffectRows(id) {
+  const { q, desc } = TAL[id];
+  const tier = talentTier(id);
+  const stats = talentBonuses[id]?.[1] || {};
+  let rows;
+  if (id === storyGift.id) {
+    rows = randomEffectRows([[giftPool, "增益"]], desc + "。双方分别抽取，独自作战时只对自己生效。",
+      storyGift.strength, storyGift.seconds);
+  } else {
+    rows = skillMechanic("触发与效果", desc);
+    rows += Object.entries(stats).map(([key, value]) =>
+      skillSign(key, "条件生效时", "", signDescription(key, value) + "。" + talentStatTips[key])
+    ).join("");
+    rows += talentRules
+      .filter(([ids]) => ids.includes(id))
+      .map(([, title, text]) => skillMechanic(title, text)).join("");
+  }
+  return rows + skillMechanic("获得方式",
+    `所有动物都能抽到。新伙伴有${talentWeights[tier]}%的机会获得${q}天赋，该档${talentPools[tier].length}项等概率`);
 }
 
 
@@ -6530,26 +6620,33 @@ function skillDetail(k, lv, rank = 1) {
   const job = [s.job, s.up, s.final][rank - 1];
   const stage = s.texts ? ["一转", "二转", "三转"][rank - 1] : "基础";
   const trigger = s.type.startsWith("主动") ? "射程 " + skillRange(k, rank) + " 格" : "自动触发";
-  const pools = poolDetails(k, lv, rank);
-  const dialog = skillDialog("skillWindow", job + " · " + s.name, "技能详情", `
-    <div class="skillCard ${skillTypes[k]}" style="--letters:${s.name.length}">
+  abilityCard({
+    name: s.name, kind: "技能", source: job, scene: skillTypes[k], portrait: skillArt(k, "100%"),
+    facts: `<b>${job}</b><span>${s.type}</span><span>${trigger}</span><b>Lv.${lv}</b>`,
+    text: currentSkillText(k, lv, rank), limit: s.texts ? "" : s.note,
+    pools: poolDetails(k, lv, rank), subtitle: `${stage} · Lv.${lv}`,
+    effects: () => skillEffectRows(k, lv, rank),
+  });
+}
+/** 技能和天赋共用插图、说明便签、详细效果及逐层关闭行为。 */
+function abilityCard({ name, kind, source, scene, portrait, facts, text, limit, pools, subtitle, effects }) {
+  const dialog = skillDialog("skillWindow", source + " · " + name, kind + "详情", `
+    <div class="skillCard ${scene}" style="--letters:${name.length}">
       <div class="skillHero">
-        <div class="detailTitle"><h2 class="inkHeadline">${s.name}</h2></div>
-        <div class="skillPortrait">${skillArt(k, "100%")}</div>
-        <div class="skillFacts">
-          <b>${job}</b><span>${s.type}</span><span>${trigger}</span><b>Lv.${lv}</b>
-        </div>
+        <div class="detailTitle"><h2 class="inkHeadline">${name}</h2></div>
+        <div class="skillPortrait">${portrait}</div>
+        <div class="skillFacts">${facts}</div>
       </div>
       <div class="skillRead">
         <button class="skillNote" aria-haspopup="dialog">
-          <span class="skillDesc">${currentSkillText(k, lv, rank)}</span>
-          ${s.texts ? "" : `<span class="skillLimit">${s.note}</span>`}
+          <span class="skillDesc">${text}</span>
+          ${limit ? `<span class="skillLimit">${limit}</span>` : ""}
           <span class="effectLink">详细效果${svg("back")}</span>
         </button>
         ${pools ? `<div class="skillPools">${pools}</div>` : ""}
       </div>
     </div>`);
-  dialog.querySelector(".skillNote").onclick = () => showSkillEffects(k, lv, rank, stage);
+  dialog.querySelector(".skillNote").onclick = () => showEffectDetails(name, subtitle, effects());
 }
 /** 查看历史旅程。参数：run（旅程记录）、back（返回回调）。返回：无。 */
 function historyView(run, back = close) {
@@ -6741,9 +6838,6 @@ function catalogEntry(section, id) {
       /** 生成天赋插图。参数：h（高度）。返回：HTML 字符串。 */
       image = (h) => talentIcon(id, h);
       caption = talent.q;
-      const tier = talentTier(id);
-      description = "<h4>天赋效果</h4><p>" + talent.desc + "</p>" + talentPoolDetails(id) +
-        `<p class="guideNote">所有动物都能抽到。新伙伴有${talentWeights[tier]}%的机会获得${talent.q}天赋，该档${talentPools[tier].length}项等概率。</p>`;
       break;
     }
     case 5: {
@@ -6795,6 +6889,7 @@ function catalogEntry(section, id) {
 function catalogDetail(section, id, entry, back) {
   if (section === 0) return partnerPage(id, back);
   if (section === 1) return historyView(id, back);
+  if (section === 4) return talentDetail(id, entry.known);
   const { known, name, caption, image, description } = entry;
   modal(
     name,
@@ -6914,7 +7009,8 @@ function partnerPage(s, back) {
     SPEC[s] + " · 伙伴图鉴",
     `<div class="row">${list.map(
       /* 生成伙伴展示块。参数：p。返回：HTML 字符串。 */
-      (p) => '<div class="center">' + hero(p, "24cqw") + "<small>" + (p.s === 7 ? (p.path ? "暮雾使" : "暖阳使") : role(p)) + "</small></div>").join("")}</div><p>${racialText(s)}</p>` +
+      (p) => '<div class="center">' + hero(p, "24cqw") + "<small>" + (p.s === 7 ? (p.path ? "暮雾使" : "暖阳使") : role(p)) + "</small></div>").join("")}</div>` +
+      talentButton(racialText(s), () => animalDetail(s), "pair") +
       (a
         ? "<p>初遇 · " +
           (WORLDS[a.map]?.name || "青草驿道") +

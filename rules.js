@@ -21,10 +21,13 @@ const bonus = (p, s) =>
 const racialRate = (p, s) => RACIAL[s].rate * bonus(p, s);
 const animalTalents = (p) =>
   p.sub != null && p.sub !== p.s ? [p.s, p.sub] : [p.s];
-function racialText(s, p) {
+function racialEffect(s, p) {
   const trait = RACIAL[s];
   const rate = p ? racialRate(p, s) : trait.rate;
-  return trait.name + " · " + trait.desc(Math.round(rate * 100));
+  return trait.desc(Math.round(rate * 100));
+}
+function racialText(s, p) {
+  return RACIAL[s].name + " · " + racialEffect(s, p);
 }
 const Q = ["普通", "稀有", "史诗", "传奇", "梦幻"],
   PAY = [1, 2, 3, 5, 8],
