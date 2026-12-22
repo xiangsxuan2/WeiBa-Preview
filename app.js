@@ -170,6 +170,11 @@ const lite = (h, f, l) => btn(h, f, "light", l),
   /** 纵排包装内容。参数：x（内容）。返回：HTML 字符串。 */
   stack = (x) => '<div class="stack">' + x + "</div>";
 const inputSvg = {
+  atlas: "M2 5L9 3L15 6L22 4V19L15 21L9 18L2 20ZM9 3V18M15 6V21",
+  grid: "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z",
+  locate: "M19 12A7 7 0 1 1 5 12A7 7 0 1 1 19 12ZM12 2V5M12 19V22M2 12H5M19 12H22M11 12H13",
+  crown: "M4 16L2 6L8 10L12 3L16 10L22 6L20 16ZM5 20H19",
+  chevron: "M9 5L16 12L9 19",
   flag: "M5 22V3M5 4Q9 1 13 4T22 4L19 9L22 14Q18 17 13 14T5 14",
   heart: "M12 21 3.7 13C-2 6 7 0 12 6C17 0 26 6 20.3 13Z",
   sword: "M8 14 17 4 22 2 20 8 10 16M10 14 3 21M4 12 12 20",
@@ -1348,12 +1353,12 @@ const Flow = (() => {
     if (from === "vShop") return cut("awning", 260, "cloth", true);
     if (to === "vEvent") return cut("doors", 405, "portal");
     if (from === "vEvent") return cut("doors", 290, "meadow", true);
-    if (from === "vMap" && to === "vPath") return cut("compass", 385, "walk");
-    if (from === "vPath" && to === "vMap") return cut("compass", 275, "back", true);
+    if (from === "vPath" && to === "vMap") return cut("compass", 385, "walk");
+    if (from === "vMap" && to === "vPath") return cut("compass", 275, "back", true);
     if (to === "vCamp") return cut("meadow", 330, "meadow");
     if (from === "vCamp") return cut("meadow", 255, "back", true);
-    if (to === "vMap") return cut("trail", 390, "walk");
-    if (to === "vPath" || from === "vMap") return cut("trail", 295, "back", true);
+    if (to === "vMap" || to === "vPath") return cut("trail", 390, "walk");
+    if (from === "vPath" || from === "vMap") return cut("trail", 295, "back", true);
     if (from === "vCover") return cut("breeze", 510, "breeze");
     if (to === "vHub") return cut("breeze", 365, "home", true);
     return cut("focus", 235, "tab");
@@ -1977,7 +1982,7 @@ function paint(screen, celebrating = false) {
   if (mode === "inn") BellStage.rest();
   if (mode === "roll") mountLineShow();
   if (mode === "path") bindRoad();
-  if (mode === "map") $(".maplist").scrollTop = mapScrollPosition;
+  if (mode === "map") bindPostcard();
   Mixer.music(finale ? (chief ? "bossWin" : "victory") : musicFor(mode));
   if (mode === "inn") Mixer.preload(["summon", "special", "latches", "pop"]);
   if (mode === "battle") startArena();
@@ -2124,7 +2129,7 @@ const Transition = (() => {
   function anchor(f) {
     const middle = [270, 427];
     if (f.back) return centers.get(f.type) || middle;
-    const source = f.type === "compass" ? view.querySelectorAll(".mapbtn")[trialMap - 1]
+    const source = f.type === "compass" ? view.querySelector(".regionChoice")
       : f.type === "chime" ? view.querySelector(".bellTarget") : null;
     if (!source) {
       centers.delete(f.type);
@@ -2210,8 +2215,8 @@ const Transition = (() => {
   // 弹层用自己的候选组。把本次入场关键帧留给关闭操作，无需从按钮文字推断样式。
   const entryFrames = new WeakMap();
   function panelEntry(node, old, sign) {
-    const book = node.matches(".catalog,.storyReader");
-    const type = book ? "booklet" : node.matches(".bountyFolio") ? "bounty"
+    const book = node.matches(".catalog,.storyReader,.stageJournal");
+    const type = book ? "booklet" : node.matches(".bountyFolio,.roadPoster") ? "bounty"
       : node.matches(".jobFolio,.profileFolio,.fusionPreview") ? "portrait"
       : old || node.matches(".folio") ? "sheet" : "popup";
     const v = nextTransition(type);
@@ -2332,9 +2337,6 @@ motionPreference.addEventListener?.("change", syncMotion);
 function sceneOutline(path, height = 800) {
   return `<svg class="sceneOutline" viewBox="0 0 450 ${height}" preserveAspectRatio="none" aria-hidden="true"><path d="${path}"/></svg>`;
 }
-
-// 地图标题单独保留旧手绘路牌的轮廓。
-const mapSignEdge = "M299 261Q292 263 293 275L299 270L297 285L300 292L298 300L297 311Q296 317 302 318L342 312L366 311L382 310L399 306V318Q400 324 409 320L444 285Q447 281 444 279L409 247Q406 244 403 247Q397 245 397 250V257L351 258L353 256Q346 256 338 255L334 256Q329 253 324 255Q318 250 313 252L314 255Q308 253 303 257Q297 255 293 259Z";
 
 // 转职页的墨迹和选中框。纸框本身来自 story/job。
 const jobInk = `<svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -4529,8 +4531,7 @@ function coverTouches() {
 
 // ui/hub.js
 // 组织封面、地图选择、旅程启动、菜单和关卡情报界面。
-let mapScrollPosition = 0,
-  chosenLodge = 0;
+let chosenLodge = 0;
 /** 生成记录标识。参数：无。返回：标识字符串。 */
 const uid = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -4547,16 +4548,16 @@ function awaitingFirstRoll() {
   return g && !g.ending && !g.team.length && nextRoll(g) === "first";
 }
 /** 新旅程只沿用出发地图和旅店，队伍、道具和召唤均按开局初始化。 */
-function startJourney(map, lodge) {
+function startJourney(map, lodge, seed = seedValue()) {
   if (g) db.progress[g.map] = 0;
   db.progress[map] = 0;
   db.lodge = chosenLodge = lodge;
+  trialPreview = null;
   trialMap = map;
   trialStage = 1;
-  mapScrollPosition = 0;
   b = null;
   replaying = false;
-  g = baseGame(seedValue(), false, map, lodge);
+  g = baseGame(seed, false, map, lodge);
   g.uid = uid();
 }
 /** 生成封面。参数：无。返回：HTML 字符串。 */
@@ -4629,11 +4630,10 @@ function remindSummons() {
   ask("摇铃召唤", "还有召唤次数没有使用哦", "确认", /* 打开摇铃。参数：无。返回：无。 */ () => openBell());
   return true;
 }
-/** 地图和选关共用当前旅程模式。 */
-function openMaps() {
-  mapScrollPosition = 0;
-  chosenLodge = g?.lodge ?? db.lodge;
-  paint("map");
+/** 从旅店直接进入本局所在的长卷。换旅店时只预选下一局的起点。 */
+function openMaps(lodge = g?.lodge ?? db.lodge) {
+  chosenLodge = lodge;
+  enterRoad(g?.map ?? 1);
 }
 // 同一张透明图集里的像素边界。按钮的形状和文字独立于旅店昼夜原画。
 const innTiles = {
@@ -4695,8 +4695,7 @@ function home() {
       }
       if (g && remindSummons()) return;
       if (g) {
-        chosenLodge = i;
-        paint("map");
+        openMaps(i);
         note("新旅程将从" + INNS[i] + "出发");
       } else {
         db.lodge = i;
@@ -4784,59 +4783,6 @@ function lodgePicker(chosen, done, back = close) {
     back,
   );
 }
-/** 直接取旅店门口的手绘路牌。沿纵向校平字的基线，保持竖画直立。 */
-function mapTitle() {
-  const art = db.night ? "windInnNight" : "windInn";
-  return `<h2><svg class="departureSign" viewBox="289 244 159 82" preserveAspectRatio="none" role="img">
-    <title>出发去冒险</title>
-    <clipPath id="departureEdge"><path d="${mapSignEdge}"/></clipPath>
-    <image href="art/story/${art}.webp" width="450" height="800" preserveAspectRatio="none"
-      clip-path="url(#departureEdge)" transform="translate(0 -23) skewY(3.55)"/>
-  </svg></h2>`;
-}
-/** 生成地图列表。参数：无。返回：HTML 字符串。 */
-function maps() {
-  return (
-    backArt("map" + (g?.map || 1)) +
-    air() +
-    `<div class="toprow">${btn(svg("back"), hub, "goBack", "返回")}${mapTitle()}</div>` +
-    `<article class="page pageMap">${line(
-      lite(INNS[chosenLodge] + " ›", /* 打开旅店选择。参数：无。返回：无。 */ () =>
-        lodgePicker(chosenLodge, /* 更新所选旅店。参数：i。返回：无。 */ (i) => {
-          chosenLodge = i;
-          if (awaitingFirstRoll()) db.lodge = g.lodge = i;
-          paint("map");
-        }),
-      ),
-    )}
- ${g ? btn((awaitingFirstRoll() ? "开局召唤 · " : finalEndless() ? "无尽 · " : "继续 · ") + locationTitle(), resumeJourney) : "<small>通过上一关后解锁下一关，已通关的小关可再次挑战。</small>"}
- <div class="maplist">${WORLDS.slice(1)
-   .map(/* 生成地图入口。参数：m、i。返回：HTML 字符串。 */ (m, i) => {
-     const open = mapUnlocked(i + 1);
-     const cleared = db.records[i + 1] >= 30;
-     const progress = open
-       ? stageProgress(i + 1) + " / 30 关"
-       : pendingUnlock(i + 1) ? "结束无尽后解锁" : "通关上一境解锁";
-     return btn(
-       `<span>${i + 1}　${m.name}<small>${progress}</small></span>` +
-         (cleared ? '<span class="mapClearSeal" aria-hidden="true">已通关</span>' : "") +
-         mob("B3", "13cqw", i + 1),
-       open
-         ? /* 选定地图。参数：无。返回：无。 */ () => {
-             trialMap = i + 1;
-             mapScrollPosition = $(".maplist").scrollTop;
-             trialStage = journeyStage();
-             paint("path");
-           }
-         : null,
-       "mapbtn",
-       "第" + (i + 1) + "境 " + m.name + (cleared ? "，已通关" : ""),
-       `style="--land:url(art/view${i + 1}.webp)"`,
-     );
-   })
-   .join("")}</div></article>`
-  );
-}
 /** 启动新旅程，覆盖当前存档前需确认。 */
 function launch(confirmed = false) {
   if (routeKind(trialStage) === "locked") return note("请先通过上一关");
@@ -4852,16 +4798,16 @@ function launch(confirmed = false) {
       () => launch(true),
     );
   if (g?.clear >= 30) return settle(true, { map: trialMap, lodge: chosenLodge });
-  startJourney(trialMap, chosenLodge);
+  startJourney(trialMap, chosenLodge, previewSeed());
   visit("inn");
 }
 /** 从单关挑战返回标题前恢复旅程。 */
 function restoreJourney() {
+  trialPreview = null;
   g = db.g;
   chosenLodge = g?.lodge ?? db.lodge;
   trialMap = g?.map ?? 1;
   trialStage = journeyStage();
-  mapScrollPosition = 0;
   replaying = false;
   b = null;
 }
@@ -4886,7 +4832,7 @@ function endJourneyButton() {
 function howTo() {
   modal(
     "旅人手札",
-    "<p>点「出发去冒险」选地图，左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。每十关战胜大首领，可从三件稀有或以上道具中免费选一件。行囊满 8 件时可选择替换或放弃赠礼。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点「伙伴整备」或座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按技能或随机天赋即可跨排拖动。只有保留区会高亮，金框表示可升级，绿色加号表示可放入。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>普通关、小首领和大首领胜利分别获得 2、5、9 金币。伙伴回店可额外获得金币，合成不返还金币。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
+    "<p>点「出发去冒险」进入选关，点顶部境名切换地图，点右侧「快速选关」打开手账。点首领旗帜查看悬赏。左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。每十关战胜大首领，可从三件稀有或以上道具中免费选一件。行囊满 8 件时可选择替换或放弃赠礼。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点「伙伴整备」或座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按技能或随机天赋即可跨排拖动。只有保留区会高亮，金框表示可升级，绿色加号表示可放入。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>普通关、小首领和大首领胜利分别获得 2、5、9 金币。伙伴回店可额外获得金币，合成不返还金币。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
       `<p>每局可看广告重新整备 ${retryLimit} 次。放弃重试，或用完机会后再次战败，队伍全部重置，赠送一次三人开局召唤，从已解锁的最后一张地图第 1 关重新出发。撤退也算战败。</p>` +
       "<p>打赢第 30 关首领后，可以带原队伍继续无尽，等结束旅程时再解锁下一张地图。</p>" +
       "<p>最后一张地图通关后自动进入无尽模式。战败或撤退后可在原关卡反复挑战。想从头开始，在「菜单 → 更多」中选择「手动重置旅程」。</p>" +
@@ -5048,13 +4994,18 @@ function formation(kind) {
     "</svg>"
   );
 }
+/** 路线预览和整备悬赏共用同一份数值与应对建议。 */
+function bountyTips(code, stage) {
+  const [normalAction, tip, kind] = battleTips[code];
+  const action = code === "S5" && summonLimit(stage, code) === 1
+    ? `每${PERIOD[code]}秒召斥候，限一次。`
+    : `每${PERIOD[code]}秒` + (code === "S2" ? `获得${giantShieldPercent(stage)}%生命盾4秒。` : normalAction);
+  return { action, tip, kind };
+}
 /** 展示首领悬赏和战术提示。参数：code（首领编码）、back（返回回调）。返回：无。 */
 function bounty(code, back) {
   const foe = world(g).monsters[code];
-  const [normalAction, tip, kind] = battleTips[code];
-  const action = code === "S5" && summonLimit(g.stage, code) === 1
-    ? `每${PERIOD[code]}秒召斥候，限一次。`
-    : `每${PERIOD[code]}秒` + (code === "S2" ? `获得${giantShieldPercent(g.stage)}%生命盾4秒。` : normalAction);
+  const { action, tip, kind } = bountyTips(code, g.stage);
   const original = g.map === 1 && code === "S1";
   const page = original
     ? backArt("story/rush")
@@ -5241,8 +5192,7 @@ function moreMenu() {
 
 // ui/path.js
 // 绘制关卡路线，处理定位和选关。
-// The meadow panorama is the original five-stop illustration. All other points
-// are measured on each world's own 440 × 3504 road painting, bottom to top.
+// 草地前五关取原画上方 941 × 1346 的风景区。其余路标按各境 440 × 3504 路线定位。
 const firstMeadow = [
   [430, 1164],
   [753, 1006],
@@ -5283,53 +5233,69 @@ function stageLabel(n) {
     (isBoss(n) ? "首领战" : [1, 2, 2, 3][(n - 1) % 5] + " 波交锋")
   );
 }
-/** 生成挑战按钮文案。参数：n（关卡号）。返回：按钮文本。 */
-function launchLabel(n) {
-  return routeKind(n) === "locked" ? "尚未解锁" : "挑战此关";
+/** 当前旅程可能落后于单关记录，默认回到本局而非历史最高点。 */
+function currentStop() {
+  return g?.map === trialMap && g.stage <= 30 ? g.stage : journeyStage();
 }
-/** 生成路线上的关卡按钮。参数：n（关卡号）、[x, y]（坐标对）、inset（是否内嵌）。返回：HTML 字符串。 */
+function enterRoad(map) {
+  if (!mapUnlocked(map)) return note("地图尚未解锁");
+  if (map !== trialMap) trialPreview = null;
+  trialMap = map;
+  trialStage = currentStop();
+  paint("path");
+}
+function launchLabel(n) {
+  const kind = routeKind(n);
+  if (kind === "locked") return "尚未解锁";
+  if (kind === "new") return "出发冒险";
+  if (kind === "continue") return "继续冒险";
+  return n <= stageProgress(trialMap) ? "单关重温" : "挑战此关";
+}
 function stageButton(n, [x, y], inset = false) {
-  const boss = isBoss(n),
-    locked = routeKind(n) === "locked",
-    done = stageProgress(trialMap) >= n;
+  const boss = isBoss(n), locked = routeKind(n) === "locked",
+    done = stageProgress(trialMap) >= n, here = n === currentStop();
   const left = (100 * x) / (inset ? 941 : 440),
-    top = (100 * y) / (inset ? 1672 : 3504);
+    top = (100 * y) / (inset ? 1346 : 3504);
   const classes = [
-    "waypoint",
-    boss ? "chief" : "",
-    inset ? "printed" : "",
-    left > 79 ? "reverseFlag" : "",
-    locked ? "locked" : done ? "cleared" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+    "waypoint", boss && "chief", inset && "printed", left > 79 && "reverseFlag",
+    locked ? "locked" : done && "cleared",
+  ].filter(Boolean).join(" ");
   const seal = locked || done ? '<i class="seal">' + svg(locked ? "lock" : "check") + "</i>" : "";
+  // 遇到折返较近的下一关，把提示牌收在伙伴脚边，避开上方的路标。
+  let guide = "";
+  if (here && !(g?.map === trialMap && g.stage > 30)) {
+    const next = ROUTES[trialMap][n - (trialMap === 1 ? 5 : 0)];
+    const right = left < 42;
+    const compact = !inset && (next
+      ? y - next[1] < 155 && Math.abs(next[0] - x - (right ? 96 : -96)) < 94
+      : g && g.map !== trialMap);
+    const caption = done && g?.map !== trialMap ? "已通关" : "当前关卡";
+    guide = `<span class="wayGuide${right ? " onRight" : ""}${compact ? " compact" : ""}" aria-hidden="true">
+      <span>${caption}</span>${art("p0", "100%")}</span>`;
+  } else if (n % 10 === 0) {
+    guide = art(enemyPicture(trialMap, roadChief(n)), "100%", "", "chiefPortrait" + (left < 42 ? " onRight" : ""));
+  }
   return btn(
-    `<span class="stageDigit${n > 9 ? " twoDigits" : ""}">${n}</span>` + seal,
-    /* 选中关卡。参数：无。返回：无。 */
-    locked ? null : () => selectStage(n),
-    classes,
-    "第" + n + "关" + (boss ? "，首领战" : "") +
+    `<span class="stageDigit${n > 9 ? " twoDigits" : ""}">${n}</span>` + seal + guide,
+    locked && !boss ? null : () => inspectStage(n),
+    classes, "第" + n + "关" + (boss ? "，查看首领悬赏" : "") +
       (locked ? "，已锁定，请先通过第" + (n - 1) + "关" : done ? "，已通过" : ""),
     `data-stage="${n}" aria-pressed="${n === trialStage}" style="left:${left}%;top:${top}%"`,
   );
 }
-/** 组装路线页面。参数：无。返回：HTML 字符串。 */
+/** 组装路线页面。 */
 function routePage() {
   if (routeKind(trialStage) === "locked") trialStage = journeyStage();
-  const meadow = trialMap === 1,
-    start = meadow ? 6 : 1;
+  const meadow = trialMap === 1, start = meadow ? 6 : 1;
   const intro = meadow
     ? '<div class="meadowStart">' +
-      firstMeadow.map(
-        /* 生成前段关卡按钮。参数：p、i。返回：HTML 字符串。 */
-        (p, i) => stageButton(i + 1, p, true)).join("") +
-      "</div>"
+      firstMeadow.map((p, i) => stageButton(i + 1, p, true)).join("") + "</div>"
     : "";
-  const road = ROUTES[trialMap]
-    .map(/* 生成后段关卡按钮。参数：p、i。返回：HTML 字符串。 */ (p, i) => stageButton(start + i, p))
-    .join("");
+  const road = ROUTES[trialMap].map((p, i) => stageButton(start + i, p)).join("");
   const title = WORLDS[trialMap].name;
+  const resume = g && (g.stage > 30 || g.map !== trialMap)
+    ? btn((g.stage > 30 ? "无尽" : "继续") + " · " + locationTitle(), resumeJourney, "liveJourney")
+    : "";
   return `<div id="mapScroll" tabindex="0" aria-label="${title}，上下滑动选择第一至第三十关">
     <div class="roadRoll ${meadow ? "withMeadow" : ""}">
       ${intro}
@@ -5337,22 +5303,23 @@ function routePage() {
     </div>
   </div>
   ${air(trialMap)}
-  <div class="pathHeading">
-    ${btn("", /* 返回地图。参数：无。返回：无。 */ () => paint("map"), "mapReturn", "返回地图列表")}
-    ${sceneOutline("M56 29L36 29L34 21L17 34L32 49L37 41L56 38Z", 123)}
-    <h2>${title}</h2>
-    ${btn("<span></span><b>30</b>", jumpRoad, "roadJump", "前往第30关")}
+  <div class="roadTop">
+    ${btn(svg("back"), hub, "roadRound", "返回旅店")}
+    ${btn(regionTitle(trialMap) + " · " + title + svg("chevron"), () => showPostcard(trialMap),
+      "regionChoice", "切换地图，当前为" + title)}
+    ${btn(svg("locate"), () => selectStage(currentStop(), true), "roadRound", "定位当前关卡")}
   </div>
+  ${resume}
+  ${btn(svg("grid") + "<b>快速选关</b><span>" + stageProgress(trialMap) + " / 30</span>",
+    stageJournal, "quickStages", "快速选关，已通过 " + stageProgress(trialMap) + " 关")}
   <div class="pathDock">
-    ${btn(stageLabel(trialStage),
-      /* 定位当前关卡。参数：无。返回：无。 */
-      () => locateStage(trialStage, true), "selectedStage", "定位已选关卡", 'aria-live="polite"')}
-    ${btn(launchLabel(trialStage), startStage, "startStage")}
-    ${g && !awaitingFirstRoll() ? btn("新旅程", () => launch(), "newJourney crumb", "开始新旅程") : ""}
+    <div>${btn(stageLabel(trialStage), () => locateStage(trialStage, true),
+      "selectedStage", "定位已选关卡", 'aria-live="polite"')}${routeLodge()}</div>
+    ${btn(launchLabel(trialStage), startStage, "startStage routeAction")}
   </div>`;
 }
 /** 选中关卡。参数：n（关卡号）。返回：无。 */
-function selectStage(n) {
+function selectStage(n, center = false) {
   if (routeKind(n) === "locked") return;
   const previous = $('.waypoint[aria-pressed="true"]');
   previous?.setAttribute("aria-pressed", "false");
@@ -5364,8 +5331,8 @@ function selectStage(n) {
   const frame = $("#mapScroll").getBoundingClientRect();
   const pos = current.getBoundingClientRect();
   if (
-    pos.top < frame.top + frame.height * 0.141 ||
-    pos.bottom > frame.top + frame.height * 0.805
+    center || pos.top < frame.top + frame.height * 0.19 ||
+    pos.bottom > frame.top + frame.height * 0.84
   )
     locateStage(n, true);
 }
@@ -5390,30 +5357,17 @@ function locateStage(n, animate = false) {
     behavior: animate && !reduce() ? "smooth" : "instant",
   });
 }
-/** 跳转路线位置。参数：无。返回：无。 */
-function jumpRoad() {
-  // A shortcut to either end. Scrolling alone never changes the launch target.
-  locateStage($("#mapScroll").scrollTop < 8 ? 1 : 30, true);
-}
-/** 绑定路线滚动和拖动操作。参数：无。返回：无。 */
+/** 绑定路线滚动和拖动操作。 */
 function bindRoad() {
-  const scroll = $("#mapScroll"),
-    jump = $(".roadJump");
-  /** 同步路线滚动状态。参数：无。返回：无。 */
-  const sync = () => {
-    const last = scroll.scrollTop < 8;
-    if (trialMap === 1)
-      scroll.classList.toggle(
-        "atInn",
-        scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 1,
-      );
-    jump.classList.toggle("descending", last);
-    jump.querySelector("b").textContent = last ? "1" : "30";
-    jump.setAttribute("aria-label", last ? "前往第1关" : "前往第30关");
-  };
+  const scroll = $("#mapScroll");
   locateStage(trialStage);
-  sync();
-  scroll.addEventListener("scroll", sync, { passive: true });
+  if (trialMap === 1) {
+    const sync = () => scroll.classList.toggle(
+      "atInn", scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 1,
+    );
+    sync();
+    scroll.addEventListener("scroll", sync, { passive: true });
+  }
   // Use native momentum for touch. Pointer capture begins only after a real
   // desktop drag, so clicking and dragging the same crest don't conflict.
   let drag = null;
@@ -5466,12 +5420,12 @@ function resumeJourney() {
 function challengeParty() {
   // 旅程已结束、只有历史记录时，仍能用适级队伍重打已解锁的关卡。
   if (!g) {
-    const party = stageParty(trialMap, trialStage, chosenLodge, seedValue());
+    const party = stageParty(trialMap, trialStage, chosenLodge, previewSeed());
     party.singleStage = true;
     return party;
   }
   return {
-    ...baseGame(seedValue(), false, trialMap, chosenLodge),
+    ...baseGame(previewSeed(), false, trialMap, chosenLodge),
     stage: trialStage,
     clear: trialStage - 1,
     singleStage: true,
@@ -5495,6 +5449,182 @@ function leaveChallenge() {
   b = null;
   replaying = false;
   paint("path");
+}
+
+
+// ui/destinations.js
+// 明信片只记录正在浏览的地图，确认选择前保留原路线、所选关卡和出发旅店。
+let postcardMap = 1;
+const regionTitle = (m) => "第" + "〇一二三四五六七八九十"[m] + "境";
+const routeMeter = (m) =>
+  `<span class="routeMeter"><i style="width:${stageProgress(m) / 30 * 100}%"></i></span>`;
+function routeLodge() {
+  return btn(art("g5", "1.7em") + INNS[chosenLodge] + svg("chevron"), () =>
+    lodgePicker(chosenLodge, (id) => {
+      chosenLodge = id;
+      if (awaitingFirstRoll()) db.lodge = g.lodge = id;
+      paint(mode);
+      if (g && !awaitingFirstRoll()) note("新旅程将从" + INNS[id] + "出发");
+    }), "routeLodge", "选择出发旅店，当前为" + INNS[chosenLodge]);
+}
+function showPostcard(m) {
+  postcardMap = m;
+  paint("map");
+}
+function flipPostcard(step) {
+  const count = WORLDS.length - 1;
+  showPostcard(1 + (postcardMap - 1 + count + step) % count);
+  Transition.shift($(".vista"), step);
+}
+function mapCondition(m) {
+  return pendingUnlock(m) ? "结束无尽后解锁" : "通关" + WORLDS[m - 1].name + "并结束旅程后解锁";
+}
+function mapAtlas() {
+  modal("十境总览", '<div class="mapAtlas">' + WORLDS.slice(1).map(({name}, i) => {
+    const m = i + 1, cleared = db.records[m] >= 30;
+    return btn(
+      art("view" + m, "100%") + `<b>${name}</b>` +
+        (cleared ? '<span class="mapClearSeal" aria-hidden="true">已通关</span>' :
+          !mapUnlocked(m) ? svg("lock") : ""),
+      () => showPostcard(m), "mapbtn", regionTitle(m) + " " + name +
+        (cleared ? "，已通关" : !mapUnlocked(m) ? "，未解锁" : ""),
+      `aria-pressed="${postcardMap === m}"`);
+  }).join("") + "</div>", close, "atlasSheet");
+}
+/** 每次只加载当前明信片的大图，十境缩略图用于总览。 */
+function maps() {
+  const m = postcardMap, title = WORLDS[m].name, open = mapUnlocked(m);
+  const artScene = m === 1
+    ? art("p2", "30%", "", "rabbit") + art("p4", "32%", "", "fox") + art("p0", "43%", "", "dog")
+    : backArt("story/tale" + m);
+  const dots = WORLDS.slice(1).map((w, i) => btn(
+    "<i></i>", () => showPostcard(i + 1), "postDot", regionTitle(i + 1) + " " + w.name,
+    `aria-pressed="${m === i + 1}"`)).join("");
+  const launchNew = () => {
+    if (!mapUnlocked(m)) return;
+    // 先切到目标路线，取消重开时也能继续选关。
+    enterRoad(m);
+    launch();
+  };
+  return `<div class="postcard">
+    <div class="vista">${artScene}</div>
+    <div class="roadTop">
+      ${btn(svg("back"), () => paint("path"), "roadRound", "返回选关")}
+      <h2>选择地图</h2>
+      ${btn(svg("atlas"), mapAtlas, "roadRound", "十境总览")}
+    </div>
+    ${btn(svg("chevron"), () => flipPostcard(-1), "postTurn postPrev", "上一境")}
+    ${btn(svg("chevron"), () => flipPostcard(1), "postTurn postNext", "下一境")}
+    <section class="cardPaper">
+      <div class="regionNo">${regionTitle(m)}</div>
+      <h2 aria-live="polite">${title}</h2>
+      <span class="postmark">${pawPrint}${db.records[m] >= 30 ? "已通关" : "尾巴冒险团"}</span>
+      ${open ? `<div class="postProgress">${routeMeter(m)}${stageProgress(m)} / 30 关</div>`
+        : `<div class="postProgress">${svg("lock")}${mapCondition(m)}</div>`}
+      <div class="postDots">${dots}</div>
+      <div class="postActions">${open
+        ? btn("新旅程", launchNew, "journeyAgain", "开始新旅程") +
+          btn("进入路线" + svg("chevron"), () => enterRoad(m), "routeAction", "进入" + title)
+        : btn("返回" + WORLDS[trialMap].name, () => paint("path"), "routeAction")}</div>
+      ${routeLodge()}
+    </section>
+  </div>`;
+}
+function bindPostcard() {
+  const panel = $(".postcard");
+  // 明信片整页翻动。阻止单指惯性滑动吞掉翻页后的第一次点击，双指仍可缩放。
+  panel.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 1 && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  let drag;
+  panel.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  });
+  panel.addEventListener("pointercancel", () => { drag = null; });
+  panel.addEventListener("pointerup", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag = null;
+    if (Math.abs(dx) < Math.max(32, panel.clientWidth * .1) || Math.abs(dx) <= Math.abs(dy)) return;
+    gateClick = performance.now() + 200;
+    flipPostcard(dx < 0 ? 1 : -1);
+  });
+}
+
+
+// ui/routeDetails.js
+// 历史单关另建队伍。用预览时的种子生成遭遇，避免点进整备时小首领变了。
+let trialPreview = null;
+function previewSeed() {
+  const seed = trialPreview?.map === trialMap ? trialPreview.seed : seedValue();
+  trialPreview = null;
+  return seed;
+}
+function roadChief(n) {
+  if (n % 10 === 0) return "B" + n / 10;
+  if (g?.map === trialMap && g.stage <= 30 && (g.stage === n || routeKind(n) === "locked"))
+    return bossCode({ ...g, stage: n });
+  if (trialPreview?.map !== trialMap)
+    trialPreview = baseGame(seedValue(), false, trialMap, chosenLodge);
+  return bossCode({ ...trialPreview, stage: n });
+}
+function inspectStage(n, fromJournal = false) {
+  if (routeKind(n) !== "locked") selectStage(n, fromJournal);
+  if (isBoss(n)) return roadPoster(n, fromJournal ? stageJournal : close);
+  if (fromJournal) stageJournal();
+}
+/** 单关重温和继续本局都走原有整备入口，关卡锁定由 routeKind 统一判断。 */
+function stageJournal() {
+  actions.length = keep;
+  const name = WORLDS[trialMap].name;
+  const cells = seq(30).map((i) => {
+    const n = i + 1, locked = routeKind(n) === "locked", done = stageProgress(trialMap) >= n;
+    const boss = isBoss(n), big = n % 10 === 0;
+    const emblem = big ? mob(roadChief(n), "100%", trialMap) : "";
+    const current = n === currentStop();
+    const mark = current ? pawPrint : done ? svg("check") : locked && boss ? svg("lock") : "";
+    return btn(emblem + "<b>" + n + "</b>" + (boss && !big ? svg("crown") : "") +
+      (mark ? `<i class="${current ? "currentMark" : ""}">${mark}</i>` : ""),
+      locked && !boss ? null : () => inspectStage(n, true),
+      "journalCell" + (locked ? " locked" : done ? " passed" : "") + (big ? " major" : ""),
+      "第" + n + "关" + (boss ? "，查看首领悬赏" : "") +
+        (locked ? "，未解锁" : done ? "，已通过" : "，已解锁"),
+      `data-cell="${n}" aria-pressed="${trialStage === n}"`);
+  }).join("");
+  modal("快速选关",
+    `<div class="journalView">${art("view" + trialMap, "100%")}
+       <h3>${name}</h3>${art("p1", "115%", "", "journalCat")}</div>
+     <div class="journalProgress">${pawPrint}已通过 ${stageProgress(trialMap)} / 30 关 ${routeMeter(trialMap)}</div>
+     <div class="journalGrid">${cells}</div>
+     <div class="journalKey"><span>${svg("check")}已通过</span><span>${svg("crown")}小首领</span>
+       <span>${svg("lock")}待解锁</span></div>
+     <div class="journalFoot"><b>第 ${trialStage} 关</b>
+       ${btn(launchLabel(trialStage), startStage, "routeAction")}</div>`,
+    close, "stageJournal");
+}
+/** 切换悬赏只翻看情报。点明确标有关号的按钮才挑战相应首领。 */
+function roadPoster(n, back) {
+  actions.length = keep;
+  const code = roadChief(n), big = n % 10 === 0;
+  const foe = WORLDS[trialMap].monsters[code];
+  const { action, tip } = bountyTips(code, n);
+  const locked = routeKind(n) === "locked";
+  const tabs = (big ? [10, 20, 30] : [5, 15, 25]).map((stage) =>
+    btn(mob(roadChief(stage), "9.4cqw", trialMap) + stage + " 关",
+      () => roadPoster(stage, back), "chiefTab", "查看第" + stage + "关悬赏",
+      `aria-pressed="${stage === n}"`)).join("");
+  modal((big ? "大" : "小") + "首领悬赏",
+    `<div class="noticeArt" style="--land:url(art/view${trialMap}.webp)">
+       ${mob(code, "100%", trialMap)}<span>第 ${n} 关</span></div>
+     <h3>${foe.name}</h3><div class="noticeTips"><b>${action}</b><br>${tip}</div>
+     <div class="chiefTabs">${tabs}</div>
+     ${locked ? `<div class="chiefLock">${svg("lock")}通过第 ${n - 1} 关后解锁</div>`
+       : btn(launchLabel(n) + " · 第 " + n + " 关", () => {
+           selectStage(n);
+           startStage();
+         }, "routeAction")}`,
+    back, "roadPoster");
 }
 
 
@@ -13491,7 +13621,7 @@ function warmArtwork(keys, files = []) {
 function warmJourney() {
   if (liteLoading) return;
   const map = g?.map || 1;
-  const next = ["trail-head", "trail-foot", "shield", "flag"];
+  const next = ["trail-head", "g5", "p0", "shield", "flag"];
   if (map === 1) next.push("meadow");
   next.push("road" + map);
   next.push(...nextSummonArt(), "story/profile");
@@ -13704,6 +13834,7 @@ document.addEventListener("keydown", /* 处理退出键。参数：e。返回：
   // 原生小窗自行处理退出键，不同时退回伙伴页。
   if (e.key === "Escape" && !layer.querySelector("dialog[open]")) {
     if (layer.innerHTML) layer.querySelector("header button")?.click();
+    else if (mode === "map") paint("path");
     else if (mode === "battle") pauseArena();
     else if (mode === "camp") paint();
   }
