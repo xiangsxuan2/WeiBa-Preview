@@ -667,6 +667,165 @@ button:disabled {
   font-size: 4.4cqw;
   color: #a74418;
 }
+.bossItem {
+  display: flex;
+  align-items: center;
+  gap: 1.5cqw;
+  margin: 1cqw 0;
+  padding: 0.7cqw 2cqw;
+  border-radius: 3cqw;
+  font-size: 4.2cqw;
+  color: #794015;
+  background: linear-gradient(118deg, #fff4cc, #fffdf3, #ffecb5);
+  border: 0.45cqw solid #d99a39;
+  box-shadow: inset 0 0 0 1px #fff;
+}
+.bossItem span {
+  margin-left: auto;
+  font-size: 3.6cqw;
+}
+.bossItem .svg {
+  transform: rotate(180deg);
+}
+/* 用战报同一张底纸，手绘按钮的位置不随道具说明长度移动。 */
+.bossGifts {
+  position: absolute;
+  inset: 0;
+  background: url(art/score.webp) center / 100% 100%;
+}
+.bossGifts .scoreHeading {
+  font-size: 10.5cqw;
+}
+.giftList {
+  position: absolute;
+  inset: 13.3% 0 13.9%;
+  display: flex;
+  flex-direction: column;
+  gap: min(3cqw, 1.4cqh);
+  padding: 0 6cqw;
+  overflow-y: auto;
+}
+.giftList h3,
+.giftBag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5cqw;
+  color: #825025;
+}
+.giftList h3 {
+  font-size: 5.6cqw;
+  letter-spacing: 0.07em;
+}
+.giftList h3::before,
+.giftList h3::after {
+  content: "";
+  width: 14cqw;
+  height: 2cqw;
+  background: linear-gradient(90deg, transparent, #d39426);
+  clip-path: polygon(0 42%, 82% 42%, 90% 0, 100% 50%, 90% 100%, 82% 58%, 0 58%);
+}
+.giftList h3::after {
+  scale: -1 1;
+}
+.giftBag {
+  font-size: 4.3cqw;
+  font-weight: bold;
+}
+.giftCard {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: 24cqw 1fr;
+  position: relative;
+  gap: 3cqw;
+  padding: 2cqw 3cqw 2cqw 2cqw;
+  text-align: left;
+  border-radius: 5cqw 3cqw 5cqw 3cqw;
+  color: #48321f;
+  background: linear-gradient(#fff9, #fff9) padding-box, var(--grade-fill) padding-box, var(--grade-edge) border-box;
+}
+.giftText {
+  font-size: 4cqw;
+  line-height: 1.38;
+}
+.giftText strong {
+  display: block;
+  padding-right: 6cqw;
+  margin-bottom: 1.3cqw;
+  font: 6.1cqw/1.2 var(--brush-font);
+  color: var(--grade-ink);
+}
+.giftArt {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  grid-template-rows: min(22cqw, 11cqh) auto;
+  gap: 1.4cqw;
+}
+.giftArt img {
+  width: 100%;
+  filter: drop-shadow(0 0.8cqw 0.5cqw #77371139);
+}
+.giftArt b {
+  color: var(--grade-ink);
+  border-radius: 3cqw 1.2cqw;
+  font-size: 3.8cqw;
+  letter-spacing: 0.08em;
+  padding: 0.3cqw 3cqw;
+  background: var(--grade-fill);
+  border: 1px solid currentColor;
+}
+.giftCheck {
+  position: absolute;
+  right: 2.8cqw;
+  top: 2.8cqw;
+  display: grid;
+  place-items: center;
+  width: 6.3cqw;
+  aspect-ratio: 1;
+  color: transparent;
+  background: #fff9;
+  border: 0.45cqw solid #8e765962;
+  border-radius: 50%;
+}
+.giftCard[aria-pressed="true"] {
+  background: var(--grade-fill) padding-box, var(--grade-edge) border-box;
+  box-shadow: 0 0 0 0.45cqw #fff9e6, 0 0 0 1.1cqw #11735a, 0 1cqw 2cqw #73421155;
+}
+.giftCard[aria-pressed="true"] .giftCheck {
+  border-color: #fff;
+  background: #087155;
+  color: #fff;
+  box-shadow: 0 0.35cqw 0.8cqw #6245245e;
+}
+@container (min-aspect-ratio: 8/15) {
+  .giftCard {
+    grid-template-columns: 20cqw 1fr;
+    padding-block: 1.2cqw;
+  }
+  .giftText {
+    font-size: 3.8cqw;
+    line-height: 1.25;
+  }
+  .giftText strong {
+    font-size: 5.6cqw;
+    margin-bottom: 0.7cqw;
+  }
+}
+@container (min-aspect-ratio: 1/2) {
+  .ledger:has(.bossItem) {
+    line-height: 1.15;
+  }
+  .bossItem {
+    margin-block: 0;
+  }
+  .bossItem ~ .chart .keyItem {
+    gap: 0;
+  }
+  .bossItem ~ .chart .keyItem img.sprite {
+    max-height: 6cqw;
+  }
+}
 .levelRow,
 .keyRow {
   display: flex;

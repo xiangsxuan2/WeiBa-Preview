@@ -30,7 +30,8 @@ const Q = ["普通", "稀有", "史诗", "传奇", "梦幻"],
   PAY = [1, 2, 3, 5, 8],
   LEVEL = [1, 2, 3, 5, 10],
   IQ = ["普通", "稀有", "传奇", "梦幻"],
-  PRICE = [4, 8, 15, 24];
+  PRICE = [4, 8, 15, 24],
+  BAG_LIMIT = 8;
 const LINES = [
   [0, 1, 2],
   [3, 4, 5],
@@ -136,6 +137,50 @@ function skillList(p) {
 // 编号跟随存档，新增道具按品质并入商店、奇遇和图鉴，不依赖连续的编号区间。
 const itemIds = Object.keys(ITEM).map(Number);
 const itemPools = IQ.map((_, q) => itemIds.filter((id) => ITEM[id].q === q));
+const itemSpeciesCount = id => id === 93 ? 2 : id === 113 ? 1 : 0;
+
+// 只在胜利结算时生成候选。每件独立抽品质，同档排除已有和本次已抽到的道具。
+function awardBossItem(g) {
+  g.rng.bossGift ??= g.seed ^ 98423;
+  const choices = [];
+  for (let i = 0; i < 3; i++) {
+    const q = 1 + weighted(g, [70, 25, 5], "bossGift");
+    const pool = itemPools[q].filter(k => !flags(g, k) && !choices.includes(k));
+    choices.push(pick(g, pool, "bossGift"));
+  }
+  g.last.bossChoices = choices;
+}
+
+function pendingBossItems(g) {
+  if (g.phase !== "win") return null;
+  if (g.last?.bossChoices) return g.last.bossChoices;
+  // 旧版战报保留原先抽到的一件，自动入袋过的不再发放。
+  const id = g.last?.bossItem;
+  return id && !flags(g, id) ? [id] : null;
+}
+
+function resolveBossItem(g, { id, replace, species = [], skip = false } = {}) {
+  const choices = pendingBossItems(g);
+  if (!choices) return false;
+  if (skip) {
+    if (g.items.length < BAG_LIMIT) return false;
+    delete g.last.bossChoices;
+    delete g.last.bossItem;
+    return true;
+  }
+  if (!choices.includes(id)) return false;
+  if (replace != null && g.items.length < BAG_LIMIT) return false;
+  const count = itemSpeciesCount(id);
+  if (count && (species.length !== count || new Set(species).size !== count ||
+      !species.every(s => seq(7).includes(s)))) return false;
+  if (!acquire(g, id, replace, species[0])) return false;
+  delete g.last.bossChoices;
+  delete g.last.bossItem;
+  if (id === 93) g.room = species.slice();
+  g.log.push(`第${g.clear}关 · 大首领赠礼「${ITEM[id].name}」` +
+    (replace ? `，换下「${ITEM[replace].name}」` : ""));
+  return true;
+}
 
 // 整备和战斗共用的常驻加成。百分数用整数，护甲、魔抗和射程用实际增量。
 const itemBonuses = {
@@ -496,7 +541,8 @@ function win(g, units) {
   }
   const boss = isBoss(g.stage);
   const big = g.stage % 10 === 0, xp = boss ? 280 : 210;
-  let gold = big ? 10 : boss ? 6 : 3;
+  // 第 19 关后累计 5 + 16×2 + 2×5 + 9 = 56 枚，够买七件稀有道具。
+  let gold = big ? 9 : boss ? 5 : 2;
   if (flags(g, 94)) gold += boss ? (g.innGuest ? 3 : 0) : 1;
   if (boss && flags(g, 115)) {
     g.tickets++;
@@ -528,12 +574,16 @@ function win(g, units) {
     g.max++;
     g.last.slotAdded = true;
   }
-  if (big && flags(g, 113)) g.newStar = true;
+  if (big) {
+    // 先结算原行囊。新收到的北星寻友盘只选一次，其他赠礼也不追溯本战收益。
+    if (flags(g, 113)) g.newStar = true;
+    awardBossItem(g);
+  }
   return true;
 }
 /** 推进关卡并处理无尽阶段。参数：g（旅程）。返回：无。 */
 function toNext(g) {
-  if (g.phase !== "win") return;
+  if (g.phase !== "win" || pendingBossItems(g)) return;
   if (g.clear % 30 === 0) {
     g.encounters = buildChapter(g, true);
     g.events = [];
@@ -556,14 +606,21 @@ function shopRoll(g) {
     [48, 36, 13, 3],
     [32, 40, 21, 7],
   ][segment];
+  // 初次上架补足当次可买的稀有件数。保留首店的普通道具，刷新和无尽沿用原货池。
+  const required = g.refresh ? [] : g.clear === 4 ? [0, 1] : [9, 14, 19].includes(g.clear) ? [1, 1] : [];
   for (let j = 0; j < 4; j++) {
     const sets = itemPools.map((pool) =>
       pool.filter((k) => !flags(g, k) && !stock.includes(k)));
     let w = table.map(/* 计算可用抽取权重。参数：n、i。返回：无候选时为0，否则为原权重。 */ (n, i) => (sets[i].length ? n : 0));
-    if (j === 3 && !stock.some(/* 检查低阶商品。参数：k。返回：是否匹配。 */ (k) => ITEM[k].q < 2) && (w[0] || w[1]))
-      w[2] = w[3] = 0;
+    if (required.length === 4 - j)
+      w = w.map((n, q) => required.includes(q) ? n : 0);
+    else if (j === 3 && !stock.some(k => ITEM[k].q < 2))
+      w.fill(0, 2);
     if (!w.some(Boolean)) break;
-    stock.push(pick(g, sets[weighted(g, w, "shop")], "shop"));
+    const q = weighted(g, w, "shop");
+    const index = required.indexOf(q);
+    if (index >= 0) required.splice(index, 1);
+    stock.push(pick(g, sets[q], "shop"));
   }
   g.stock = stock;
 }
@@ -1677,7 +1734,7 @@ const eventShieldSeconds = shield => shield === 0.12 ? 6 : 4;
 function acquire(g, id, replace, star) {
   if (!ITEM[id] || flags(g, id) || (id === 113 && !seq(7).includes(star)))
     return false;
-  if (g.items.length >= 8) {
+  if (g.items.length >= BAG_LIMIT) {
     let index = g.items.indexOf(replace);
     if (index < 0) return false;
     if (replace === 93) g.room = null;
