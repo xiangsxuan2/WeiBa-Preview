@@ -1,18 +1,16 @@
-/* 行前整备。路书的页眉与页脚之间是两个独立的拖放区域。 */
+/* 晴风营地：草地与野餐布共用原画，安全区只计算舞台尚未覆盖的部分。 */
 :is(#view, #pastView).camp {
-  /* 长屏上舞台自带上下留白，只补足尚未覆盖的安全区。 */
   --gap: (100dvh - 100cqh) / 2;
   top: max(0px, env(safe-area-inset-top) - var(--gap));
   bottom: max(0px, env(safe-area-inset-bottom) - var(--gap));
   height: auto;
   container-type: size;
-  --cream: url(assets/brush.webp) 96.8% 93.4% / 333.33% 600% no-repeat;
-  --pine: url(assets/brush.webp) 3.3% 93.4% / 333.33% 600% no-repeat;
-  --amber: url(assets/brush.webp) 50% 93.4% / 333.33% 600% no-repeat;
   --paper-shadow: drop-shadow(0 .4cqw .35cqw #76481d55);
-  --bench-top: 62.7%;
-  --bench-head: 5.8%;
-  --foot-height: 18.2%;
+  --bench-top: 67%;
+  --bench-head: 5.6%;
+  --foot-height: 12%;
+  --gold-rim: 0 .62cqw #874718, 0 1.1cqw 1.4cqw #56280766,
+    inset 0 0 0 .44cqw #ffdc78, inset 0 0 0 .72cqw #ad6925;
   background: #f8ecc2;
   touch-action: none;
   white-space: nowrap;
@@ -24,146 +22,111 @@
   pointer-events: none;
   inset-inline: 0;
 }
-/* 原画在 32% 和 52% 处切分，只拉伸中间的草地，毯沿随备战栏移动。 */
+/* 只拉伸中间的草地，保留底部格纹、缝线和卷轴。 */
 :is(#view, #pastView).camp::before {
   z-index: -2;
-  top: 0;
-  height: calc(var(--bench-top) + 30%);
-  border-image: url(assets/camp.webp) 32% 0 48% fill / 30cqh 0 37.5cqh;
+  inset-block: 0;
+  border-image: url(assets/camp.webp) 32% 0 48% fill / 26cqh 0 41.6cqh;
 }
-/* 驿道固定在战术栏与毯沿之间，上阵人数变化时不跟随站位缩放。 */
 :is(#view, #pastView).camp::after {
   z-index: -1;
-  top: 24.6%;
+  top: 18%;
   bottom: calc(100% - var(--bench-top));
   background: url(assets/camp-road.webp) center / 100% 100% no-repeat;
-  mask-image: linear-gradient(transparent, #000 5%, #000 93%, transparent);
+  mask-image: linear-gradient(transparent, #000 14%, #000 92%, transparent);
 }
-.campHead {
-  height: 12.5%;
-  pointer-events: none;
-}
-.campHead h2 {
-  font: min(12cqw, 6.5cqh)/1 var(--brush-font);
-  color: #005a3d;
-}
-/* 取笔刷图集第一排中间的手写字 (546, 90, 441, 139)。 */
-.campHead .campTitle {
-  left: 25%;
-  top: 40%;
-  width: 50%;
-  height: 59%;
-  transform: none;
-  color: transparent;
-  background: url(assets/brush.webp) 49.86% 10.17% / 348.3% 736.69% no-repeat;
-}
-.campMenu {
+.campHead, .campBrief, .campTactics, .benchHead, .campFoot {
   position: absolute;
-  pointer-events: auto;
-  top: 4%;
-  right: 0;
-  width: 15%;
-  height: 62%;
-}
-.campMenu .svg {
-  width: 8.5cqw;
-  height: 8.5cqw;
-  stroke-width: 3.3;
-}
-.campBrief, .campTactics, .benchHead {
-  position: absolute;
-  left: 3%;
-  width: 94%;
+  inset-inline: 3%;
   display: flex;
   justify-content: space-between;
   align-items: center;
   z-index: 28;
 }
-.campBrief {
-  isolation: isolate;
-  top: 11.5%;
-  height: 7.6%;
-  padding: 0 1cqw;
-}
-.campBrief::before {
+.campHead { inset: 0 0 auto; height: 9%; padding-inline: 3%; }
+.campHead::before {
   content: "";
   position: absolute;
-  inset: -7% -3%;
+  inset: 0 0 auto;
+  height: 30cqh;
   z-index: -1;
-  background: var(--cream);
-  filter: var(--paper-shadow);
-}
-.campBrief::after {
   pointer-events: none;
-  content: "";
-  position: absolute;
-  left: 69.5%;
-  top: 16%;
-  height: 68%;
-  border-left: .48cqw dashed #c08337a6;
-  rotate: 5deg;
+  background: url(assets/wide.webp) 48% 18% / cover;
+  mask-image: linear-gradient(#000 38%, transparent 87%);
 }
-.campTactics > *, .benchHead > * {
+.campHead h2 {
   position: relative;
   isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 47cqw;
+  height: min(12.3cqw, 6.6cqh);
+  font: min(7.1cqw, 4.1cqh)/1 var(--brush-font);
+  color: #613514;
+  text-shadow: 0 .25cqw #fff5ca;
 }
-.campTactics > *::before, .benchHead > *::before {
-  content: "";
-  position: absolute;
-  inset: -6% -3%;
-  z-index: -1;
-  background: var(--cream);
-  filter: var(--paper-shadow);
-  pointer-events: none;
+.campHead button, .campFoot :is(.teamTool, .undoTool) {
+  border-radius: 50%;
+  border: .24cqw solid #814e1e;
+  background: radial-gradient(ellipse at 50% 30%, #fffef4, #fff0c9 70%, #e9b56a);
+  box-shadow: var(--gold-rim);
+}
+.campHead button {
+  width: min(10.6cqw, 6.8cqh);
+  aspect-ratio: 1;
+}
+.campHead button svg { width: 55%; height: 55%; }
+.campBrief {
+  top: 9.25%;
+  height: 7.95%;
+  padding: 0 1.9cqw 0 .35cqw;
+  border: .35cqw solid #a96d25;
+  border-radius: 4.2cqw;
+  background: linear-gradient(#fff9e3f7, #ffecc8f7);
+  box-shadow: inset 0 0 0 .45cqw #fffad8, inset 0 0 0 .7cqw #e7b97a, 0 .8cqw 1.4cqw #451d1452;
 }
 .campBrief button {
   height: 100%;
-  gap: 1cqw;
+  gap: 1.3cqw;
   line-height: 1.15;
-  font-size: 4.12cqw;
+  font-size: 4cqw;
 }
-.campBrief .scout {
-  width: 70%;
-  justify-content: flex-start;
-}
+.campBrief .scout { flex: 1; min-width: 0; }
 .scoutParty {
-  width: 35%;
-  height: 93%;
+  width: 34%;
+  flex-shrink: 0;
+  height: 85%;
   display: flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 .55cqw .25cqw #5f311555);
+  filter: var(--paper-shadow);
 }
-.scoutParty .sprite {
-  width: 55%;
-  object-position: center bottom;
-}
+.scoutParty .sprite { width: 55%; object-position: center bottom; }
 .scoutParty .sprite + .sprite { margin-left: -16%; }
-.scoutParty:has(:nth-child(3)) .sprite { width: 37%; }
+.scoutParty:has(:nth-child(3)) .sprite { width: 40%; }
+.scoutParty:has(:nth-child(4)) .sprite { width: 36%; }
+.scoutParty:has(:nth-child(5)) .sprite { width: 31%; }
 .scoutParty .sprite:only-child { width: 90%; }
 .scoutText {
   display: grid;
   min-width: 0;
-  font-size: 4.35cqw;
+  font-size: min(4.43cqw, 2.78cqh);
   gap: .7cqw;
   text-align: left;
 }
-.scoutText b { overflow: hidden; text-overflow: ellipsis; }
-.scoutText > span {
-  font-size: 3.85cqw;
-  color: #76431d;
-}
+.scoutText b, .scoutText > span { overflow: hidden; text-overflow: ellipsis; }
+.scoutText > span { font-size: min(3.66cqw, 2.3cqh); color: #76431d; }
 .scoutText em {
   display: inline-flex;
   align-items: center;
   color: #076144;
   font-style: normal;
-  margin-left: 2cqw;
+  margin-left: 1.5cqw;
 }
 .scoutText em::after, .formationLink::after {
   content: "";
-  width: .4em;
-  height: .4em;
+  width: .38em;
+  height: .38em;
   border: solid currentColor;
   border-width: .14em .14em 0 0;
   border-radius: 12%;
@@ -171,91 +134,121 @@
   margin-left: .14em;
 }
 .chiefScout .scoutText > span { color: #a02c0a; }
-.campBag { width: 30%; }
-.campBag > span:last-child {
-  display: grid;
-  gap: .4cqw;
+.campBrief .campBag {
+  width: 25%;
+  height: 72%;
+  border-left: .25cqw solid #d8ab67;
+  padding-left: 1.2cqw;
 }
+.campBrief .campBag.long {
+  width: 28%;
+  gap: .45cqw;
+  padding-left: .5cqw;
+}
+.campBag.long .coin { font-size: 3.1cqw; }
+.campBag > span:last-child { display: grid; gap: .25cqw; }
 .campBag .coin {
   display: flex;
   justify-content: center;
   align-items: center;
-  font-size: 3.7cqw;
+  font-size: 3.55cqw;
   gap: .45cqw;
   color: var(--brown);
 }
-.campTactics {
-  top: 19.9%;
-  height: 5.75%;
-}
-.campTactics, .benchHead {
-  left: 3.5%;
-  width: 93%;
-}
-.campTactics > *, .benchHead > * {
+.campTactics { top: 18.35%; height: 4.7%; }
+.campTactics > *, .bellLink {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  gap: .75cqw;
-  min-height: min(10.6cqw, 5.7cqh);
-  padding: 0 2.45cqw;
+  gap: 1.1cqw;
+  height: 100%;
+  padding: 0 2.2cqw 0 .65cqw;
   font-size: 4.25cqw;
   color: var(--brown);
+  background: #fff7d9;
+  border: .25cqw solid #dfaf5a;
+  border-radius: 5cqw;
+  box-shadow: 0 .45cqw .75cqw #75471044;
 }
 .campTactics .fieldtag, .campTactics .merchantLink {
   color: #fffae6;
   text-shadow: 0 .25cqw #003d29;
+  background: linear-gradient(#20765a,#074b3c);
+  border-color: #ffdf89;
 }
-.campTactics .fieldtag, .benchHead .reserveTag {
-  min-width: 26cqw;
-  font-size: 4.45cqw;
-  rotate: -2deg;
-}
-.campTactics .fieldtag::before, .campTactics .merchantLink::before {
-  background: var(--pine);
-}
-.campTactics .fieldtag .art, .campTactics button .sprite, .bellLink .art {
-  margin-left: -2cqw;
+.campTactics .fieldtag .art, .campTactics button .sprite, .campBag .art {
   filter: var(--paper-shadow);
 }
-.formationLink span { font-size: 3.6cqw; }
-.campTactics:has(.merchantLink) > * {
-  padding-inline: 1.7cqw;
-  font-size: 3.95cqw;
+.campTactics .fieldtag .art { margin-left: -1.15cqw; }
+.campExtra {
+  display: flex;
+  align-items: center;
+  background: linear-gradient(#ffed9c, #ffbc54);
+  padding-right: 1.25cqw;
+  margin-right: -1.3cqw;
+  border-radius: 4cqw;
+  color: #64330e;
+  font: bold 3.55cqw/1 var(--body-font);
+  text-shadow: none;
 }
+.formationLink span { font-size: 3.7cqw; }
+.formationLink.ready span { color: #096144; }
+.campTactics:has(.merchantLink) > * { font-size: 3.8cqw; gap: .6cqw; }
 .campTactics:has(.merchantLink) .formationLink span { font-size: 3.35cqw; }
-.campTactics .formationLink.ready::before, .benchHead .reserveTag::before, .benchHead .bellLink::before {
-  background: var(--amber);
-}
-.formationLink.ready, .benchHead .reserveTag, .bellLink {
-  color: #542208;
-  text-shadow: 0 .25cqw .3cqw #ffda83;
-}
 
-/* 伙伴脚下的双圈参考合成页。站位服从战斗坐标，名字和等级避开立绘。 */
+/* 站位服从战斗坐标，队伍扩大后给名牌留出纵向空间。 */
 .region {
   position: absolute;
   left: 1%;
   width: 98%;
   touch-action: none;
-  --size: min(24cqw, 11.9cqh);
+  --size: min(25cqw, 13.2cqh);
   --label: 3.85cqw;
   --ribbon: 24.6cqw;
 }
-#grass { top: 24%; bottom: calc(100% - var(--bench-top) + 1%); }
-/* 多排队伍把纵深拉开，给每排的飘带留出空间。 */
-#grass.compact { top: 21.7%; bottom: calc(100% - var(--bench-top) - 1.4%); }
-#grass.fullParty { top: 20.5%; bottom: calc(100% - var(--bench-top) - 3.4%); }
-.region.compact {
-  --size: min(17cqw, 9.2cqh);
-  --label: 3.12cqw;
+#grass { top: 19.5%; bottom: 31%; }
+#grass.compact {
+  top: 18%;
+  bottom: 29%;
+  --size: min(21cqw, 11cqh);
+  --label: 3.45cqw;
+  --ribbon: 22cqw;
+}
+#grass.fullParty {
+  top: 17.6%;
+  bottom: 27.9%;
+  --size: min(18cqw, 9.4cqh);
+  --label: min(3.24cqw, 1.94cqh);
   --ribbon: 20.5cqw;
 }
-.region.fullParty {
-  --size: min(14.5cqw, 7cqh);
-  --label: min(3cqw, 1.68cqh);
-  --ribbon: 19.8cqw;
+.campVacancy {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  flex-direction: column;
+  color: #fffbe8;
+  text-shadow: 0 .3cqw .5cqw #412b09;
+  font-size: 3.8cqw;
+  padding: 0 1cqw;
+  gap: .65cqw;
 }
+.campVacancy span {
+  display: grid;
+  place-items: center;
+  width: min(11.6cqw,6.3cqh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: .5cqw dashed #ffffd2;
+  background: #45642bc9;
+  font: 5.9cqw/1 sans-serif;
+  box-shadow: 0 0 0 .75cqw #46591635;
+}
+.campVacancy b {
+  font-weight: 400;
+  padding: .15em .5em;
+  background: #4a592dbd;
+  border-radius: 3cqw;
+}
+.camp:has(.pal.drag) .campVacancy { pointer-events: none; }
 .pal {
   position: relative;
   isolation: isolate;
@@ -432,137 +425,157 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
 .pal .promotionFlag {
   position: absolute;
   top: 0;
-  left: calc(50% + .14 * var(--size));
-  background: var(--amber);
-  color: #5d1a04;
-  font-size: calc(.78 * var(--label));
-  padding: .13em .32em;
-  filter: var(--paper-shadow);
+  right: -1.1cqw;
+  color: #732e0f;
+  background: linear-gradient(#ffef95, #ffb343);
+  border: .25cqw solid #fff9c6;
+  border-radius: 3cqw;
+  box-shadow: 0 .35cqw #a55319, 0 .6cqw .95cqw #451c1540;
+  font-size: calc(.86 * var(--label));
+  line-height: 1.15;
+  padding: .15em .34em;
 }
 
-/* 野餐毯按页排开，不压缩成难以拖动的小图标。 */
+/* 节省空间的翻页控件固定在毯沿，最后一页不足四名时居中。 */
 .benchHead {
   top: var(--bench-top);
   height: var(--bench-head);
+  inset-inline: 5.7%;
+  gap: 1cqw;
+  pointer-events: none;
+  color: #773710;
+  text-shadow: 0 .22cqw #fffbe3;
 }
-.benchHead .reserveTag.overLimit {
-  color: #a02c0a;
+.benchHead button { pointer-events: auto; }
+.reserveTag {
+  font: min(5.1cqw, 3.2cqh)/1.15 var(--brush-font);
+  padding: .45cqw 1.4cqw;
+  background: #fff5d9cf;
+  border-radius: 2.4cqw;
+}
+.campHelp {
+  flex: 1;
+  text-align: right;
+  white-space: normal;
+  text-wrap: balance;
+  font-size: min(3.45cqw, 2.08cqh);
+  line-height: 1.16;
+  padding-inline: 1.2cqw;
+}
+.overLimit .reserveTag { color: #a02c0a; }
+.overLimit .campHelp {
+  flex: none;
+  background: #ae3a18;
+  color: #fff9da;
   text-shadow: none;
+  border-radius: 1.8cqw;
+  padding: .8cqw 1.6cqw;
+  font-size: 3.5cqw;
 }
-.benchHead .reserveTag.overLimit::before { background: var(--cream); }
-.benchHead .reserveTag small {
-  color: inherit;
-  font-size: 3.25cqw;
-  margin-left: 1cqw;
+.benchPages { display: flex; align-items: center; height: 100%; gap: .1cqw; }
+.benchHead.overLimit:has(.bellLink) { inset-inline: 4%; gap: .45cqw; }
+.benchHead.overLimit:has(.bellLink) .reserveTag { font-size: 4.5cqw; padding-inline: .8cqw; }
+.benchHead.overLimit:has(.bellLink) .campHelp { padding-inline: 1cqw; font-size: 3.25cqw; }
+.benchPages small { color: inherit; font-size: 3.6cqw; }
+.benchPages button { width: 9.5cqw; height: 100%; }
+.benchPages svg {
+  width: 7.2cqw;
+  height: 7.2cqw;
+  stroke-width: 3;
+  border: .3cqw solid #a56627;
+  border-radius: 50%;
+  padding: .8cqw;
+  color: #fffbcd;
+  background: linear-gradient(#1f8165, #0c5343);
+  box-shadow: inset 0 0 0 .4cqw #ffdd8b, 0 .36cqw #8f5418;
 }
+.benchPrev svg { transform: scaleX(-1); }
+.benchPages :disabled svg { background: #f6e6c0; color: #99723c; box-shadow: none; }
+.bellLink { height: 80%; font-size: 3.6cqw; }
 #blanket {
   top: calc(var(--bench-top) + var(--bench-head));
   bottom: var(--foot-height);
-  padding-bottom: 3cqw;
+  padding: 0 0 3.3cqw;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1cqw;
+  gap: 1.7cqw;
+  --size: min(18cqw, 9.85cqh);
+  --label: min(3.42cqw, 2cqh);
+  --ribbon: 21.9cqw;
 }
-#blanket:not(.compact) { --size: min(20cqw, 9.6cqh); }
-#blanket.compact { --ribbon: 19cqw; }
-#blanket .waiting { width: 26cqw; }
-#blanket.compact .waiting { width: 18.5cqw; }
+#blanket > * { width: 21cqw; }
 #blanket .empty {
+  height: 78%;
   display: grid;
-  justify-items: center;
-  gap: 1.3cqw;
-  font-size: 4.2cqw;
-  color: #89542a;
-  text-shadow: 0 .3cqw #fffef0;
+  place-items: center;
+  border-radius: 3cqw;
+  border: .35cqw dashed #b47e3675;
+  background: #fff5ce42;
+  pointer-events: none;
 }
-#blanket .empty svg {
-  height: 6.2cqw;
-  width: 6.2cqw;
-  margin: 0 .4cqw;
-  color: #ae691e80;
-  rotate: 10deg;
-  translate: 0 11%;
+#blanket .empty svg { width: 5.6cqw; color: #95592169; }
+.camp:has(.pal.drag) .benchHead > :not(.campHelp) { display: none; }
+.camp:has(.pal.drag) .campHelp {
+  margin: auto;
+  background: #fffae8ef;
+  padding: 1cqw 2cqw;
+  border-radius: 4cqw;
+  text-align: center;
+  color: #00593b;
+  font-size: 4cqw;
 }
-#blanket .empty svg:nth-child(2) {
-  rotate: -6deg;
-  translate: 0 -22%;
-}
-.benchPrev, .benchNext {
-  width: 10cqw;
-  height: 13cqw;
-  position: absolute;
-  z-index: 25;
-  background: var(--cream);
-  font-size: 5cqw;
-}
-.benchPrev { left: 0; }
-.benchNext { right: 0; transform: rotate(180deg); }
-.benchPrev:disabled, .benchNext:disabled { opacity: .35; }
 
-/* 路书原画上方的撕边纸承载提示，绿色笔刷承载唯一的主操作。 */
+/* 两侧按钮等宽，图标与文字按整体居中，不用偏移量定位书本。 */
 .campFoot {
-  position: absolute;
   bottom: 0;
   height: var(--foot-height);
-  width: 100%;
-  border-image: url(art/trail-foot.webp) 0 18% fill / 0 20.5%;
-  mask-image: linear-gradient(transparent, #000 11%);
-  z-index: 29;
-}
-.campFoot > * {
-  position: absolute;
-  translate: -50% -50%;
-  left: 50%;
-  top: 71%;
-}
-.campFoot .campHelp {
-  top: 27.5%;
-  width: 74%;
-  text-align: center;
-  rotate: -.7deg;
-  font-size: 4.05cqw;
-  color: #613711;
-  white-space: normal;
-  text-wrap: balance;
-  line-height: 1.16;
+  inset-inline: 0;
+  padding: 0 4.45%;
+  background: linear-gradient(transparent, #a9642a7d 40%, #683d1dba);
 }
 .campFoot .campAction {
-  width: 55%;
-  height: 43%;
-  font: min(9.4cqw, 5cqh)/1 var(--brush-font);
-  color: #fffbe5;
-  text-shadow: 0 .4cqw #063924;
-  rotate: -1deg;
+  position: relative;
+  isolation: isolate;
+  width: 59cqw;
+  height: min(15.5cqw, 8.7cqh);
+  padding-left: 10cqw;
+  font: min(7.1cqw,4.4cqh)/1 var(--brush-font);
+  color: #fff8d1;
+  text-shadow: 0 .44cqw #4d230d, 0 -.22cqw .22cqw #66380a;
 }
-.teamTool, .undoTool {
-  width: 16.5%;
-  height: 48%;
+.campAction .shield {
+  position: absolute;
+  left: -1.3cqw;
+  width: 15cqw;
+  height: 104%;
+}
+.campAction .svg { width: 5cqw; color: #ffdf89; stroke-width: 3.8; }
+.campFoot :is(.teamTool, .undoTool) {
+  width: 14.5cqw;
+  height: min(15.2cqw, 9.45cqh);
+  border-radius: 4.4cqw;
   flex-direction: column;
-  gap: 0;
-  font-size: 3.95cqw;
-  color: #542a10;
-  background: var(--cream);
-  filter: var(--paper-shadow);
+  align-items: center;
+  justify-content: center;
+  gap: .3cqw;
+  font-size: 3.6cqw;
+  line-height: 1;
+  color: #562c10;
   text-shadow: 0 .22cqw white;
 }
-.teamTool { left: 11%; }
-.teamTool .art { max-height: 9.6cqw; }
-.undoTool { left: 89%; }
+.teamTool .art { filter: var(--paper-shadow); }
 .undoTool .svg {
-  width: 8.7cqw;
-  height: 9.6cqw;
+  width: 7.8cqw;
+  height: 8.1cqw;
   color: #005335;
   stroke-width: 3;
 }
-.undoTool:disabled {
-  filter: grayscale(.7);
-  opacity: .83;
-}
-.undoTool:disabled .svg { opacity: .62; }
+.undoTool:disabled { filter: grayscale(.7); opacity: .85; }
 
 /* 拖起后让指针穿过立绘，预览和松手都命中下层伙伴或场地。 */
 .pal.drag {
@@ -595,7 +608,3 @@
   pointer-events: none;
 }
 #grass.fullParty.dropTarget::before, #grass.compact.dropTarget::before { inset-block: 10% 7%; }
-.camp:has(.pal.drag) .campHelp {
-  color: #00593b;
-  font-size: 4.5cqw;
-}

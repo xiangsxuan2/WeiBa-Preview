@@ -2648,43 +2648,34 @@ const pawPrint = `<svg viewBox="8 9 24 24" aria-hidden="true" fill="currentColor
   <path d="M12 25Q20 12 28 25C31 33 23 29 20 29S9 33 12 25"/>
 </svg>`;
 
-function emptyBlanket() {
-  return `<span class="empty"><span>${pawPrint.repeat(3)}</span>拖动伙伴到这里备战</span>`;
-}
-
+// 备战临时超员只改变当前页和整备入口，开战仍由 beginFight 检查整队。
 let campPage = 0;
-const benchPageSize = 4;
 function campBench(wait, summon) {
-  const last = Math.max(0, Math.ceil(wait.length / benchPageSize) - 1);
+  const last = Math.max(0, Math.ceil(wait.length / BENCH_LIMIT) - 1);
   campPage = Math.min(campPage, last);
-  const start = campPage * benchPageSize;
-  const page = wait.slice(start, start + benchPageSize);
+  const start = campPage * BENCH_LIMIT;
+  const page = wait.slice(start, start + BENCH_LIMIT);
   const arrow = (step) => {
-    if (!last) return "";
     const next = campPage + step;
-    return btn(svg("back"), next < 0 || next > last ? null : () => {
+    return btn(svg("chevron"), next < 0 || next > last ? null : () => {
       campPage = next;
       paint();
       Transition.shift(view.querySelector("#blanket"), step);
     }, step < 0 ? "benchPrev" : "benchNext", step < 0 ? "上一页备战伙伴" : "下一页备战伙伴");
   };
-  return `<div class="benchHead">
-      <div class="reserveTag${wait.length > BENCH_LIMIT ? " overLimit" : ""}">备战 ${wait.length}/${BENCH_LIMIT}${last ? `<small>${campPage + 1}/${last + 1} 页</small>` : ""}</div>
-      ${summon || g.lucky ? btn(icon(8, "10cqw") + (summon ? "摇铃" : "保底"), openBell, "bellLink") : ""}
+  const paging = last ? `<div class="benchPages">${arrow(-1)}<small>${campPage + 1}/${last + 1} 页</small>${arrow(1)}</div>` : "";
+  const bell = summon || g.lucky ? btn(icon(8, "7cqw") + (summon ? "摇铃" : "保底"), openBell, "bellLink") : "";
+  const empty = last ? "" : `<span class="empty" aria-hidden="true">${pawPrint}</span>`.repeat(BENCH_LIMIT - page.length);
+  return `<div class="benchHead${last ? " overLimit" : ""}">
+      <div class="reserveTag">备战 ${wait.length}/${BENCH_LIMIT}</div>
+      <div class="campHelp" aria-live="polite">${campTip(wait, summon)}</div>
+      ${paging}${bell}
     </div>
-    <div id="blanket" class="region${page.length === benchPageSize || last ? " compact" : ""}">
-      ${arrow(-1)}
-      ${page.length ? page.map(campToken).join("") : emptyBlanket()}
-      ${arrow(1)}
-    </div>`;
+    <div id="blanket" class="region">${page.map(campToken).join("")}${empty}</div>`;
 }
 
-/** 整备手札下沿保留引导，拖动期间改为当前落点的操作。 */
 function campTip(wait, summon) {
-  if (wait.length > BENCH_LIMIT)
-    return `超出 ${wait.length - BENCH_LIMIT} 名，请上阵、合成或回店`;
-  if (!summon && wait.some((p) => capable(g, p)))
-    return "有空位，拖一位伙伴到草地上阵";
+  if (wait.length > BENCH_LIMIT) return `超出 ${wait.length - BENCH_LIMIT} 名`;
   if (g.guide && g.stage === 5 && summon) {
     const dog = g.team.find((p) => p.id === 1 && p.on);
     if (dog && wait.some((p) => p.s === 0) && !dog.path)
@@ -2694,8 +2685,24 @@ function campTip(wait, summon) {
   }
   if (g.guide && g.stage === 3 && wait.length === 1 && wait[0].base === "R0")
     return "把备战弓手拖给队里的弓手，升级技能";
-  if (!wait.length) return "轻点查看伙伴 · 拖动调整站位";
-  return "拖给队员预览合成 · 备战全员保留";
+  if (!wait.length) return "拖动伙伴到这里备战";
+  if (wait.some((p) => capable(g, p))) return "拖到草地上阵，拖给伙伴预览合成";
+  return "拖给上阵伙伴可预览合成";
+}
+
+// 优先在队伍中间提示一处空地。拥挤时仍可自由拖放，不遮住其他伙伴。
+function campVacancy(team, wait) {
+  const available = wait.filter(p => capable(g, p));
+  if (!available.length) return "";
+  const spot = [[.5, .5], [.18, .5], [.82, .5], [.5, .25], [.5, .75],
+    [.18, .25], [.82, .25], [.18, .75], [.82, .75]].find(([x, y]) =>
+    team.every(p => Math.abs(p.x - x) >= .245 || Math.abs(p.y - y) >= .245));
+  if (!spot) return "";
+  const [x, y] = spot;
+  const deploy = p => mutate(() => place(p, true, x, y));
+  return btn("<span>+</span><b>上阵</b>", () => available.length === 1
+    ? deploy(available[0]) : modal("选择上阵伙伴", roster(available, deploy)),
+    "campVacancy", "空位上阵", `style="left:${x * 100}%;top:${y * 100}%"`);
 }
 
 function camp() {
@@ -2704,36 +2711,53 @@ function camp() {
   const below = summon ? "继续召唤"
     : g.pending === "event" ? "旅途奇遇"
     : team.some(canUp) ? "选择一转"
+    : wait.length > BENCH_LIMIT ? "整理备战"
     : "开始战斗";
   const extra = g.pending === "shop"
-    ? btn(art("merchant", "10cqw") + "商人", () => visit("shop"), "merchantLink", "旅行商人")
+    ? btn(art("merchant", "8cqw") + "商人", () => visit("shop"), "merchantLink", "旅行商人")
     : g.pending === "event"
-      ? btn(art("g125", "9cqw") + "奇遇", () => visit("event"), "merchantLink")
+      ? btn(art("g125", "8cqw") + "奇遇", () => visit("event"), "merchantLink")
       : "";
   const density = team.length >= 8 ? " fullParty" : team.length >= 5 ? " compact" : "";
-  const deployed = regular(g).length + "/" + g.max + (team.some((p) => p.s === 7) ? " +1" : "");
+  const plus = team.some(p => p.s === 7) ? `<span class="campExtra">${art("p7", "6cqw", "卡皮巴拉")}+1</span>` : "";
   return `${air()}
-    <div class="pathHeading campHead">
-      ${btn("", hub, "mapReturn", g.singleStage ? "返回选关" : "返回旅店")}
-      ${g.singleStage ? "<h2>单关整备</h2>" : '<h2 class="campTitle">行前整备</h2>'}
-      ${btn(svg("menu"), menu, "campMenu", "菜单")}
+    <div class="campHead">
+      ${btn(svg("back"), hub, "campBack", g.singleStage ? "返回选关" : "返回旅店")}
+      <h2>${innTile("maple")}${g.singleStage ? "单关整备" : "行前整备"}</h2>
+      ${btn(menuGear, menu, "campMenu", "菜单")}
     </div>
     <div class="campBrief">
       ${campScout()}
-      ${btn(icon(10, "12cqw") + "<span>行囊" + topGold() + "</span>", bag, "campBag", "行囊，金币 " + g.gold)}
+      ${btn(icon(10, "10cqw") + "<span>行囊" + topGold() + "</span>", bag, "campBag" + (g.gold >= 1000 ? " long" : ""), "行囊，金币 " + g.gold)}
     </div>
     <div class="campTactics">
-      <div class="fieldtag">${icon(2, "9cqw")}上阵 ${deployed}</div>
+      <div class="fieldtag">${icon(2, "9cqw")}上阵 ${regular(g).length}/${g.max}${plus}</div>
       ${extra}${formationEntry()}
     </div>
-    <div id="grass" class="region${density}">${team.map(campToken).join("")}</div>
+    <div id="grass" class="region${density}">${team.map(campToken).join("")}${campVacancy(team, wait)}</div>
     ${campBench(wait, summon)}
     <div class="campFoot">
-      <div class="campHelp">${campTip(wait, summon)}</div>
-      ${btn(icon(9, "10.5cqw") + "队伍", teamList, "teamTool")}
-      ${btn(below, summon ? openBell : go, "campAction")}
-      ${btn(svg("undo") + "撤销", g.undo ? undo : null, "undoTool", "撤销")}
+      ${btn(icon(9, "8.1cqw") + "<span>队伍</span>", teamList, "teamTool")}
+      ${btn(below + innTile("green") + innTile("shield") + svg("chevron"), summon ? openBell : go, "campAction")}
+      ${btn(svg("undo") + "<span>撤销</span>", g.undo ? undo : null, "undoTool", "撤销")}
     </div>`;
+}
+
+/** 共用原有的上阵、合成预览与回店确认，选择前不改队伍。 */
+function organizeBench() {
+  const wait = bench(g).sort((a, b) => a.x - b.x);
+  const choose = p => {
+    const combine = () => modal("选择保留的伙伴",
+      "<p>使用 " + sn(p) + " 作为合成素材</p>" +
+        roster(g.team.filter(other => other !== p), other => fusion(other, p, combine)),
+      () => choose(p));
+    modal("整理备战", `<div class="center">${hero(p, "21cqw")}<p>${sn(p)} · ${role(p)}　Lv.${p.lv}</p></div>` +
+      stack((capable(g, p) ? btn("上阵", () => toggle(p)) : "") +
+        lite("选择合成对象", combine) + lite("送回旅店", () => sendHome(p, () => choose(p)))),
+      organizeBench);
+  };
+  modal("整理备战", `<p>备战 ${wait.length}/${BENCH_LIMIT}，还需腾出 ${wait.length - BENCH_LIMIT} 个位置。请选择要${wait.some(p => capable(g, p)) ? "上阵、" : ""}合成或回店的伙伴。</p>` +
+    roster(wait, choose));
 }
 /** 检查召唤、事件和上阵条件后继续旅程。参数：无。返回：无。 */
 function go() {
@@ -2742,6 +2766,7 @@ function go() {
   if (g.pending === "event") return visit("event");
   let p = field(g).find(canUp);
   if (p) return promote(p);
+  if (bench(g).length > BENCH_LIMIT) return organizeBench();
   if (!regular(g).length) return note("至少上阵一名常规伙伴");
   beginFight();
 }
@@ -4654,15 +4679,15 @@ function innTile(name) {
   return `<i aria-hidden="true" class="innTile ${name}" style="background-size:${size(w)} ${size(h)};background-position:${offset(x,w)} ${offset(y,h)}"></i>`;
 }
 
+const menuGear = '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M13 1h6l1 4 3 1.5 3.5-2 3.5 4-2.7 3.4.6 3 3.6 2-.9 5-4.3.3-2 2.6.4 4-5 2-2.5-3.4h-3L11 31l-4.5-2.4.5-4.1-2-2.7-4.1-.4L.4 16l3.6-1.8.7-2.9-2.2-3.4 3.7-3.8 3.3 2.4 2.8-1.4ZM21.8 16a5.8 5.8 0 1 0-11.6 0 5.8 5.8 0 1 0 11.6 0"/></svg>';
 function innBar() {
   const stage = g && (finalEndless() ? "无尽 · " : "") + "第" + g.stage + "关";
-  const gear = '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M13 1h6l1 4 3 1.5 3.5-2 3.5 4-2.7 3.4.6 3 3.6 2-.9 5-4.3.3-2 2.6.4 4-5 2-2.5-3.4h-3L11 31l-4.5-2.4.5-4.1-2-2.7-4.1-.4L.4 16l3.6-1.8.7-2.9-2.2-3.4 3.7-3.8 3.3 2.4 2.8-1.4ZM21.8 16a5.8 5.8 0 1 0-11.6 0 5.8 5.8 0 1 0 11.6 0"/></svg>';
   return `<div class="hubTop${g ? "" : " beforeJourney"}">` +
     (g ? btn(svg("flag") + stage, () => intel(), "intelLink" + (stage.length > 5 ? " long" : ""),
       locationTitle() + " · 查看敌情") +
       btn(gold(g.gold), bag, "purse" + (g.gold >= 1000 ? " long" : ""), "查看行囊") : "") +
     btn(innTile("journal") + "纪念册", () => paint("book"), "bookSign", "纪念册") +
-    btn(gear, menu, "innMenu", "菜单") + "</div>";
+    btn(menuGear, menu, "innMenu", "菜单") + "</div>";
 }
 
 // 集市只添加靠右的两块挂签。草帽鼬奔袭者沿用手绘画像，其他首领用当前遭遇的立绘。
@@ -4804,7 +4829,7 @@ function howTo() {
       `<p>每局可看广告重新整备 ${retryLimit} 次。放弃重试，或用完机会后再次战败，队伍全部重置，赠送一次三人开局召唤，从已解锁的最后一张地图第 1 关重新出发。撤退也算战败。</p>` +
       "<p>打赢第 30 关首领后，可以带原队伍继续无尽，等结束旅程时再解锁下一张地图。</p>" +
       "<p>最后一张地图通关后自动进入无尽模式。战败或撤退后可在原关卡反复挑战。想从头开始，在「菜单 → 更多」中选择「手动重置旅程」。</p>" +
-      `<p>只有上阵伙伴参加战斗。备战席最多保留 ${BENCH_LIMIT} 名伙伴到下一关。召唤后可以暂时超出上限，开战前请让多出的伙伴上阵、合成或回店。想送走所有备战伙伴，可在「队伍」里点「备战伙伴全部回店」并确认。</p>` +
+      `<p>只有上阵伙伴参加战斗。备战席最多保留 ${BENCH_LIMIT} 名伙伴到下一关。召唤后可以暂时超出上限。点野餐布上的箭头翻页，开战前点「整理备战」选择伙伴上阵、合成或回店。想送走所有备战伙伴，可在「队伍」里点「备战伙伴全部回店」并确认。</p>` +
       "<p>整备时点「阵型」。至少上阵 5 人后，按动物和基础职业搭配，点亮色阵型即可启用。卡皮巴拉也算一人。只可选一种，扩编后仍可用低人数阵型。换人后不再满足条件会自动解除。</p>" +
       btn("知道了", close),
     moreMenu,
