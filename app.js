@@ -3,7 +3,7 @@
 (()=>{
 const styleArtwork = {
   "assets/wide.webp": "#valley, .sceneBanner, .promopic, .vista, .sheet.lodgeSheet, .campHead",
-  "assets/brush.webp": ".paint, .arc, .light, .regionChoice, .fuseCaps > span:not(:first-child), .settingsMore, .soundMaster, .battleChoice, #game .settingsFolio header .arc",
+  "assets/brush.webp": ".paint, .arc, .light, .regionChoice, .settingsMore, .soundMaster, .battleChoice, #game .settingsFolio header .arc",
   "assets/bellDice.svg": ".bellOdds i",
   "art/score.webp": ".bossGifts",
   "art/paper.webp": "#game .sheet.catalog, .pathDock, .postcard, .cardPaper, .sheet.stageJournal, .sheet.roadPoster, .volumeTrack, .paperSwitch, .paperSwitch, .settingCard, .lodgePaper",
@@ -22,7 +22,7 @@ const styleArtwork = {
   "art/story/talent-random.webp": ".skillCard.randomTalent",
   "assets/skillUnderline.svg": ".skillHero",
   "assets/skillLimit.svg": ".skillLimit",
-  "art/story/fuse.webp": ".confirmPair",
+  "art/story/fuse.webp": ".fusFolio .sheetbody, .confirmPair",
   "assets/passiveWash.svg": ".skillRing[data-passive]",
   "assets/talentWash.svg": ".skillRing.rarityFrame, .skillRing.animalTrait",
   "assets/settingBell.svg": ".volumeKnob",
@@ -215,6 +215,8 @@ const inputSvg = {
   gem: "M2 9 7 3H17L22 9 12 21ZM2 9H22M8 9 12 3 16 9 12 21Z",
   aim: "M21 12A9 9 0 1 1 12 3M15 12A3 3 0 1 1 12 9M12 12 21 3M17 3V7H21",
   back: "M10 4L2 12L10 20 M3 12H22",
+  forward: "M3 12H21M14 5L21 12L14 19",
+  merge: "M5 21V18Q5 15 8 13L12 10M19 21V18Q19 15 16 13L12 10V3M6 9L12 3L18 9",
   exchange: "M3 8H21L16 3 M21 16H3L8 21",
   close: "M6 6L18 18 M18 6L6 18",
   undo: "M10 4L3 10L10 16 M4 10H14A6 6 0 0 1 14 22",
@@ -3539,9 +3541,9 @@ function formationPanel(size) {
 // ui/fusion.js
 // 展示合成方案，处理技能拖换、预览和合成确认。
 function fusionQuality(before, after) {
-  const badge = q => `<span class="q${q}">${pawPrint}${Q[q]}</span>`;
+  const previous = before === after ? "" : `<span class="q${before}">${Q[before]}</span>${svg("forward")}`;
   const label = before === after ? `品质保持${Q[after]}` : `品质从${Q[before]}提升到${Q[after]}`;
-  return `<div class="reviewTitle" role="img" aria-label="${label}">${badge(before)}${svg("haste")}${badge(after)}</div>`;
+  return `<div class="reviewTitle" role="img" aria-label="${label}">${previous}<span class="q${after}">${pawPrint}${Q[after]}</span></div>`;
 }
 
 // A private draft survives inspection and cancellation of the preview.
@@ -3549,7 +3551,8 @@ function fusionQuality(before, after) {
 /** 创建合成草稿并展示编辑页。参数：a（主伙伴）、c（素材伙伴）、back（返回回调）。返回：无。 */
 function fusion(a, c, back = close) {
   if (a === c || !canLose(g, c)) return note("请保留一名常规伙伴上阵");
-  const draft = fusionRows(a, c);
+  const initial = fusionRows(a, c);
+  let draft = copy(initial);
   const base = fuseBase(g, a, c);
   const capacity = base.q + nativeCount(a);
 
@@ -3557,7 +3560,9 @@ function fusion(a, c, back = close) {
     .map(
       /* 生成合成伙伴卡。参数：z、i。返回：HTML 字符串。 */
       (z, i) =>
-        `<div class="fusPal ${i ? "material" : ""}">${hero(z, "100%")}<span>${esc(z.name)} · ${Q[z.q]}</span></div>`,
+        `<div class="fusPal ${i ? "material" : ""}">${hero(z, "100%")}<div class="fusName">
+          <b>${esc(z.name)}</b><span class="q${z.q}">${Q[z.q]}</span><span>Lv.${z.lv}</span>
+        </div></div>`,
     )
     .join("");
   let finished = false,
@@ -3695,6 +3700,8 @@ function fusion(a, c, back = close) {
       ? "<em>" + (tag === "升级技能" ? "升" : "新") + "</em>"
       : "";
     const unavailable = !row && cell.group === "skill" && i >= capacity;
+    const name = skill ? SK[skill.id].name : cell.tal ? title : unavailable ? "未解锁" : "空位";
+    const caption = `<span class="fusCaption" style="--letters:${name.length}">${name}</span>`;
     const label =
       (row ? "素材" : tag === "保留技能" ? "" : "保留") +
       (cell.tal ? TAL[cell.tal].q : "") +
@@ -3702,7 +3709,7 @@ function fusion(a, c, back = close) {
       " " +
       (title || (unavailable ? "未解锁" : "空位"));
     return btn(
-      (img || "") + badgeText + mark + gain + typeHint,
+      (img || "") + badgeText + mark + gain + typeHint + caption,
       preview && !img ? null : () => inspect(cell),
       "fusSlot" +
         (!img ? " vacant" : "") +
@@ -3712,16 +3719,47 @@ function fusion(a, c, back = close) {
       preview ? 'data-review="' + key + '"' : 'data-fuse="' + key + '"',
     );
   }
-  /** 生成伙伴合成标题。参数：p（伙伴）。返回：HTML 字符串。 */
+  /** 编辑和确认都展示合成结果，保留者职业与实际预览共用同一份数据。 */
   function heading(p) {
-    return (
-      backArt("story/fuse") +
-      pair +
-      `<div class="fusLevel">${badge(idOf(p), "9cqw")}<b>${role(p)}</b> Lv.${a.lv} <i>→</i> ${p.lv}</div>`
-    );
+    const job = role(p);
+    const leveled = a.lv !== p.lv;
+    const levelLabel = leveled ? `等级从${a.lv}级提升到${p.lv}级` : `等级保持${p.lv}级`;
+    const compact = leveled && p.lv >= 100 && a.q !== p.q && job.length >= 3;
+    return `<div class="fusField">${backArt("story/fuse")}${pair}</div>
+      <div class="fusGrowth${compact ? " compact" : ""}">
+        <div class="fusJob" style="--letters:${job.length}">${badge(idOf(p), "7.4cqw")}${job}</div>
+        <div class="fusLevel" role="img" aria-label="${levelLabel}">
+          Lv.${a.lv}${leveled ? svg("forward") + "<b>" + p.lv + "</b>" : ""}
+        </div>
+        ${fusionQuality(a.q, p.q)}
+      </div>`;
+  }
+  /** 只还原当前两名伙伴的草稿，不触碰整备页的撤销记录。 */
+  function resetDraft() {
+    if (finished) return;
+    draft = copy(initial);
+    edit();
+  }
+  /** 用拖放的规则试合并，满级和已合并的技能保持原状。 */
+  function matchingSkills(rows) {
+    const merged = copy(draft.rows);
+    const upgrades = [];
+    for (const donor of rows[1].right) {
+      if (!donor.skill) continue;
+      const target = rows[0].right.find(cell => cell.skill?.id === donor.skill.id);
+      if (target && !swapFusionSkill(a, c, merged, target.i, donor.i)) upgrades.push(target.i);
+    }
+    if (!upgrades.length) return "";
+    const token = revision;
+    return btn(svg("merge") + "合并同名", () => {
+      if (finished || revision !== token) return;
+      draft.rows = merged;
+      sound("level");
+      edit(upgrades[0], upgrades.length);
+    }, "fusMatch", "合并同名技能");
   }
   /** 重绘合成编辑页，合并同名技能时显示草稿中的新等级。 */
-  function edit(upgradedSlot) {
+  function edit(upgradedSlot, count = 1) {
     if (finished) return;
     revision++;
     actions.length = keep;
@@ -3730,28 +3768,22 @@ function fusion(a, c, back = close) {
     // 同名升级后两个技能来源仍只占一个保留格。
     const used = rows[0].right.filter((cell) => cell.skill).length;
     const upgraded = rows[0].right[upgradedSlot]?.skill;
-    const hint = upgraded
-      ? SK[upgraded.id].name + " 已合并至 Lv." + upgraded.lv + " · 拖回下排可拆分"
-      : "长按拖动";
-    const grid = rows
-      .map(
-        /* 生成合成行标记。参数：{ left, right }、i。返回：HTML 字符串。 */
-        (
-          { left, right },
-          i,
-        ) => `<div class="fuseLine ${i ? "supply" : "chosen"}">
-      <strong>${i ? "素材" : "保留"}</strong>
-      <div>${left.map(
-        /* 生成左侧格子。参数：v。返回：HTML字符串。 */
-        (v) => slot(v)).join("")}</div><div${!i && used >= capacity ? " data-full-skills" : ""}>${right.map(
-          /* 生成右侧格子。参数：v。返回：HTML字符串。 */
-          (v) => slot(v)).join("")}</div></div>`,
-      )
-      .join("");
+    const changed = draft.talent || draft.rows.some((row, r) =>
+      row.some((parts, i) => parts.length !== initial.rows[r][i].length || parts[0] !== initial.rows[r][i][0]));
+    const hint = count > 1 ? `已合并${count}项技能 · 拖回下排可拆分`
+      : upgraded ? SK[upgraded.id].name + " 已合并至 Lv." + upgraded.lv + " · 拖回下排可拆分"
+      : "轻点查看详情 · 长按拖到另一排";
+    const reset = changed ? btn(svg("undo") + "重置", resetDraft, "fusReset", "重置本次调整") : "";
+    const grid = rows.map(({ left, right }, i) =>
+      `<div class="fuseLine ${i ? "supply" : "chosen"}">
+        <strong>${i ? "素材" : "保留"}</strong>
+        <div class="fusTalent">${left.map(v => slot(v)).join("")}</div>
+        <div class="fusSkills"${!i && used >= capacity ? " data-full-skills" : ""}>${right.map(v => slot(v)).join("")}</div>
+      </div>`).join("");
     const swap = canLose(g, a)
       ? btn(
           svg("exchange"),
-          /* 交换天赋。参数：无。返回：无。 */
+          /* 交换双方身份时，按新的保留者重新计算栏位。 */
           () => {
             sound("swap");
             finished = true;
@@ -3765,9 +3797,13 @@ function fusion(a, c, back = close) {
       "伙伴合成",
       heading(base) +
         swap +
-        `<div class="fuseBoard"><div class="fuseLine fuseCaps"><span></span><span>天赋</span><span>技能 <b class="skillCount" aria-live="polite">${used}/${capacity}</b></span></div>` +
-        grid +
-        `</div><div class="fusHint" aria-live="polite">${hint}</div>` +
+        `<div class="fuseBoard">
+          <div class="fuseLine fuseCaps"><span>天赋</span>
+            <span>技能 <b class="skillCount" aria-live="polite">${used}/${capacity}</b></span>
+            ${matchingSkills(rows)}
+          </div>
+          ${grid}
+        </div><div class="fusTip"><div class="fusHint" aria-live="polite">${hint}</div>${reset}</div>` +
         btn("", showPreview, "artConfirm", "预览合成") +
         sceneOutline("M69 746Q73 704 119 704H324Q367 707 370 744Q369 785 322 787H115Q69 784 69 746Z"),
       /* 关闭合成面板。参数：无。返回：无。 */
@@ -3807,14 +3843,16 @@ function fusion(a, c, back = close) {
         .join("");
     const duplicate = p.tal === 123 && field(g).some((z) => z !== a && z !== c && z.tal === 123);
     const warnings = [];
-    if (overflow) warnings.push("溢出" + overflow + "级");
+    if (overflow) warnings.push("技能最高5级，溢出" + overflow + "级");
     if (duplicate) warnings.push("风铃大合奏重复上阵也只触发一次");
     const details = `<div class="fusReview">
-      ${fusionQuality(a.q, p.q)}
       <div class="reviewLine"><strong>随机天赋</strong>${icons(top.left)}${dreamNotice(a, c, p)}</div>
-      <div class="reviewLine"><strong>最终技能</strong>${icons(top.right)}</div>
-      <div class="reviewLine notKept"><strong>不保留</strong>${icons(lost) || "无"}</div>
-      </div>${warnings.length ? `<div class="fusHint">${warnings.join(" · ")}</div>` : ""}`;
+      <div class="reviewLine"><strong>最终技能</strong><div class="fusReviewed">${icons(top.right)}</div></div>
+      <div class="reviewLine notKept"><strong>不保留</strong><div class="fusReviewed">${icons(lost) || "无"}</div></div>
+      </div><div class="fusOutcome">
+        <span><b>${esc(a.name)}</b> 留队，<b>${esc(c.name)}</b> 回到旅店</span>
+        ${warnings.length ? `<div class="fusAlert">${warnings.join(" · ")}</div>` : ""}
+      </div>`;
     /** 取消当前合成选择。参数：无。返回：无。 */
     const cancel = () => {
       if (token === revision) edit();
@@ -3945,6 +3983,13 @@ function bindFusionDrag(cells, previewDrop, drop) {
   board.addEventListener("contextmenu", /* 阻止默认行为。参数：e。返回：无。 */ (e) => e.preventDefault());
   board.addEventListener("keydown", /* 定位交互格子。参数：e。返回：无。 */ (e) => {
     const el = e.target.closest("[data-fuse]");
+    if (e.key === "Escape" && keyboard) {
+      e.preventDefault();
+      e.stopPropagation();
+      release(keyboard);
+      keyboard = null;
+      return;
+    }
     if (!el || e.key !== " ") return;
     e.preventDefault();
     if (drag || e.repeat) return;

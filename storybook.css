@@ -1058,62 +1058,6 @@
   line-height: 1.18;
   -webkit-text-stroke: .028em;
 }
-.fusPal {
-  position: absolute;
-  left: 1%;
-  width: 47%;
-  top: 21.6%;
-  height: 22.8%;
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-}
-.fusPal.material {
-  left: 52%;
-}
-.fusPal img {
-  width: 100%;
-  object-position: center bottom;
-  filter: drop-shadow(0 1cqw 0.65cqw #70461b55);
-}
-.fusPal span {
-  position: absolute;
-  bottom: -9%;
-  background: #fff4caeb;
-  border-radius: 25%;
-  color: #59310e;
-  font-size: 3.45cqw;
-  line-height: 1.3;
-  padding: 0.1em 0.65em;
-  white-space: nowrap;
-  box-shadow: 0 0.33cqw 0.55cqw #8250184d;
-}
-.fusLevel {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  left: 5%;
-  width: 90%;
-}
-.fusLevel {
-  top: 49.3%;
-  height: 6.6%;
-  gap: 1.5cqw;
-  color: #00573a;
-  font-size: 7cqw;
-  line-height: 1;
-  white-space: nowrap;
-  border-bottom: 0.47cqw solid #e6b051;
-}
-.fusLevel b {
-  font-size: 7.6cqw;
-  font-weight: 400;
-}
-.fusLevel i {
-  font-style: normal;
-  color: #ea8908;
-}
 .taleBack,
 .taleOption,
 .taleTitle,
@@ -1239,9 +1183,6 @@
   padding: 0.25em;
   font-size: 3.65cqw;
   line-height: 1;
-}
-.fusLevel:has(b:nth-child(2)) {
-  font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
   .eventDoor i {
@@ -1381,25 +1322,6 @@
 .displayItem:active .sprite {
   transform: translateY(-1cqw) rotate(-3deg);
 }
-/* Two talent slots and five skills, with the full panel as the hit area. */
-.fusSwap {
-  position: absolute;
-  z-index: 2;
-  left: 43%;
-  top: 28.5%;
-  width: 14%;
-  height: 9%;
-  color: #07553e;
-}
-.fusSwap .svg {
-  width: 12.4cqw;
-  height: 12.4cqw;
-  padding: 1.2cqw;
-  background: #fff8de;
-  border: 0.5cqw solid #e0a849;
-  border-radius: 50%;
-  box-shadow: 0 0.5cqw 0.75cqw #8d530f66;
-}
 .wantedArt,
 .wantedName,
 .wantedMove,
@@ -1481,152 +1403,392 @@
   box-shadow: 0 0.4cqw 1cqw #6c340545;
 }
 
-/* The editor and review occupy the exact same area on the painted paper. */
-.fusPal span {
-  max-width: 94%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* 伙伴合成。原画按草地、便笺和底部笔刷分区，给两排名称和确认清单留出空间。 */
 .fusFolio {
   animation: none;
 }
-.fuseBoard,
-.fusReview {
+.fusFolio .sheetbody {
+  background: url(art/story/fuse.webp) center / 100% 100%;
+}
+.fusFolio .sheetbody::before {
+  content: "";
   position: absolute;
-  top: 56.7%;
-  left: 5%;
-  width: 90%;
-  height: 22.8%;
+  inset: 40% 0 13.5%;
+  background: url(art/story/fuse.webp) 50% 77% / 100% 241% no-repeat;
+}
+.fusField {
+  position: absolute;
+  inset: 0 0 57.4%;
+  overflow: hidden;
+  mask-image: linear-gradient(black 96%, transparent);
+}
+.fusField .backArt {
+  height: 212%;
+}
+.fusPal {
+  position: absolute;
+  inset: 46% 54% 9% 5%;
+  display: flex;
+  justify-content: center;
+}
+.fusPal.material {
+  inset-inline: 54% 5%;
+}
+.fusPal img {
+  width: 100%;
+  object-position: center bottom;
+  filter: drop-shadow(0 1cqw 0.65cqw #70461b55);
+}
+.fusName {
+  position: absolute;
+  top: 97%;
+  display: flex;
+  align-items: center;
+  gap: 1.1cqw;
+  max-width: 100%;
+  padding: .55cqw 2cqw;
+  background: linear-gradient(#fffff6, #ffedb9);
+  border: .34cqw solid #c99751;
+  border-radius: 6cqw;
+  font-size: min(3.55cqw, 2.1cqh);
+  line-height: 1.15;
+  white-space: nowrap;
+  box-shadow: 0 .5cqw .7cqw #76431340, inset 0 0 0 .35cqw #fff8e7;
+}
+.fusName b, .fusOutcome b {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: #064e3a;
+}
+.fusName span {
+  flex: none;
+}
+.fusName span:first-of-type {
+  border-left: .3cqw solid #daa961;
+  padding-left: 1.1cqw;
+}
+.fusSwap {
+  position: absolute;
+  left: 43%;
+  top: 25%;
+  width: 14%;
+  height: 9%;
+}
+.fusSwap .svg {
+  height: 12cqw;
+  width: 12cqw;
+  padding: 1.6cqw;
+  color: #076047;
+  border: .55cqw solid #af722c;
+  border-radius: 50%;
+  background: linear-gradient(#fffdf1, #ffe4a2);
+  box-shadow: 0 .7cqw 0 #ae6c25, inset 0 0 0 .65cqw #fff9df, 0 1.1cqw 1.2cqw #96521966;
+}
+/* 分隔职业、等级、品质。每列按实际文字宽度分配余量，长职业名按字数调整字号。 */
+.fusGrowth, .fusJob, .fusLevel, .reviewTitle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  line-height: 1;
+}
+.fusGrowth {
+  position: absolute;
+  inset: 44.4% 6.5% 49%;
+  color: #074f3d;
+  font-size: min(4cqw, 2.48cqh);
+  font-variant-numeric: tabular-nums;
+}
+.fusGrowth::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: max(1px, .32cqw);
+  background: linear-gradient(90deg, transparent, #c48b41 8%, #ddb570 50%, #c48b41 92%, transparent);
+}
+.fusGrowth > div {
+  flex: auto;
+  gap: 1cqw;
+}
+/* 短职业的分隔线与天赋列对齐，长职业按内容撑开。 */
+.fusGrowth > .fusJob {
+  flex: none;
+  min-width: 23cqw;
+  padding-inline: 1.55cqw;
+  font-family: var(--brush-font);
+  font-size: min(4.95cqw, 18cqw / var(--letters));
+}
+.fusLevel {
+  position: relative;
+  padding-top: .1em;
+}
+.fusLevel:has(b) {
+  color: #715338;
+}
+.fusLevel::before, .fusLevel::after, .fuseCaps > span + span::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 5cqw;
+  background: linear-gradient(transparent, #c89954 30% 70%, transparent);
+}
+.fusLevel::after {
+  left: auto;
+  right: 0;
+}
+.fusGrowth > div > .svg {
+  width: 4.1cqw;
+  height: 4.1cqw;
+  color: #b7711e;
+}
+.fusLevel b {
+  font-size: 1.26em;
+  color: #046c48;
+}
+/* 长职业、三位数等级和品质提升同时出现时，给分隔线留出空白。 */
+.fusGrowth.compact {
+  font-size: 3.65cqw;
+}
+.fusGrowth.compact > div {
+  gap: .72cqw;
+}
+.fusGrowth.compact .fusJob {
+  font-size: min(4cqw, 17.5cqw / var(--letters));
+}
+.reviewTitle > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.reviewTitle > span:last-child {
+  padding: .23em .34em;
+  gap: .22em;
+  border: .075em solid var(--edge);
+  border-radius: .85em;
+  background: linear-gradient(#fffefa, var(--tint));
+  box-shadow: inset 0 0 0 .07em var(--rim, #fffc), 0 .07em var(--edge);
+}
+.reviewTitle span svg {
+  width: .85em;
+  height: .85em;
+  rotate: -16deg;
+}
+.reviewTitle .q0 { color: #654022; --tint: #f5e0bd; --edge: #bd8850; }
+.reviewTitle .q1 { color: #075793; --tint: #c3e6ff; --edge: #408dc5; }
+.reviewTitle .q2 { color: #6f2d9c; --tint: #ecd4ff; --edge: #a86cda; }
+.reviewTitle .q3 { color: #9c3b02; --tint: #ffd889; --edge: #ee8a13; }
+.reviewTitle .q4 { color: #222c85; --tint: #d1d4ff; --edge: #283689; --rim: #ffde75; }
+.fuseBoard, .fusReview {
+  position: absolute;
+  inset: 51.4% 5% 20.7%;
   display: grid;
-  grid-template-rows: 0.67fr 1fr 1fr;
-  gap: 0.8cqw;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 20fr 40fr 40fr;
+  gap: .8cqh;
 }
 .fuseLine {
   display: grid;
-  grid-template-columns: 10.6% 33.8% 55.6%;
-  place-items: center;
+  grid-template-columns: 8% 19% 73%;
+  align-items: center;
   min-height: 0;
 }
-.fuseLine:not(.fuseCaps) {
-  border-radius: 1.8cqw;
-  background: #f6d69366;
-  border: 0.27cqw solid #de9b46ab;
+.fuseLine:not(.fuseCaps), .reviewLine {
+  --wash: #ffe4b596;
+  --edge: #da964e;
+  --ribbon: #a44910;
+  background: linear-gradient(100deg, var(--wash) 0 26%, #fffaf1a1 100%);
+  border: .3cqw solid var(--edge);
+  border-radius: 2.6cqw;
+  box-shadow: inset 0 0 0 .5cqw #fffaf490, 0 .45cqw .75cqw #7b47151c;
 }
-.fuseLine.chosen {
-  background: #dde8b999;
-  border-color: #80a760af;
+.fuseLine.chosen, .reviewLine:not(.notKept) {
+  --wash: #d5eabdba;
+  --edge: #83ac71;
+  --ribbon: #0b6848;
 }
-.fuseLine > div {
+.fuseLine strong {
+  margin-left: -.36cqw;
+  background: var(--ribbon);
+  border-radius: .5cqw 1.7cqw 1.7cqw .5cqw;
+  color: #fffbea;
+  font-size: 4cqw;
+  line-height: 1;
+  letter-spacing: .1em;
+  padding-block: 1.2cqw;
+  writing-mode: vertical-rl;
+  text-align: center;
+  display: grid;
+  place-items: center;
+}
+.fusSkills, .fusTalent {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-evenly;
-  width: 100%;
-  height: 100%;
+  height: 88%;
+  padding-bottom: 4cqw;
 }
-.fuseLine > div + div {
-  border-left: 0.33cqw dashed #bf9b6a;
+.fusSkills {
+  border-left: .3cqw dashed #ac804d99;
 }
-.fuseLine strong,
-.reviewLine strong {
-  font-size: 4.2cqw;
-  color: #096443;
-  font-weight: 400;
-  line-height: 1.1;
+/* 标题各自跟随下方的天赋列和技能列，快捷按钮出现时不挤动标题。 */
+.fuseCaps {
+  grid-template-columns: 8% 19% 1fr auto;
+  padding-inline: .3cqw;
+}
+.fuseCaps > span {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6cqw;
+  color: #195141;
+  font: min(4.65cqw, 2.8cqh)/1 var(--brush-font);
+  letter-spacing: .06em;
   white-space: nowrap;
 }
-.fuseLine.supply strong {
-  color: #aa480d;
+.fuseCaps > span + span {
+  position: relative;
+  grid-column: 3;
+  justify-content: flex-start;
+  padding-left: 4cqw;
 }
-/* 两列标题共用同一行高，技能计数独立居中。 */
-.fuseCaps > span:not(:first-child) {
+.skillCount {
+  color: #105d45;
+  background: #deebcc;
+  border: .24cqw solid #a6c58a;
+  font: .84em/1.25 var(--body-font);
+  padding-top: .08em;
+  letter-spacing: .025em;
+  font-variant-numeric: tabular-nums;
+  border-radius: 1em;
+  padding-inline: 1.45cqw;
+}
+.fusMatch {
+  grid-column: 4;
   position: relative;
   isolation: isolate;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: max-content;
-  height: 1.46em;
-  font-size: 5cqw;
+  height: 10cqw;
+  margin-right: 1cqw;
+  padding-inline: 2.3cqw;
+  gap: .28em;
+  color: #84390c;
+  font-size: min(3.85cqw, 2.32cqh);
   line-height: 1;
   white-space: nowrap;
-  padding-inline: 0.9em;
-  color: #fffcec;
-  text-shadow: 0 0.06em 0.04em #352408a8;
 }
-.fuseCaps > span:not(:first-child)::before {
+.fusMatch::before {
   content: "";
   position: absolute;
-  inset: -17% -5%;
+  inset: 11% 0;
   z-index: -1;
-  background: url(assets/brush.webp) 3.3% 93.4% / 333.33% 600% no-repeat;
-  filter: brightness(0.81);
+  border-radius: 1em;
+  border: .35cqw solid #bd7728;
+  background: linear-gradient(#fff6d6, #ffdb86);
+  box-shadow: inset 0 0 0 .32cqw #fff4ce, 0 .42cqw #a86228, 0 .65cqw .6cqw #a35f2129;
 }
-.fuseCaps > span:nth-child(2)::before {
-  background-position: 50% 93.4%;
+.fusMatch .svg {
+  width: 1.06em;
+  color: #a94a08;
 }
-.fuseCaps .skillCount {
-  margin-left: 0.38em;
-  padding-left: 0.38em;
-  border-left: 0.06em solid #ffdf83a8;
-  color: #ffe391;
-  font-size: 0.9em;
-  font-variant-numeric: tabular-nums;
+.fusReset {
+  min-height: 10cqw;
+  padding-inline: 2cqw;
+  color: #944110;
+  font-weight: bold;
+}
+.fusTip:has(.fusReset) {
+  grid-template-columns: 1fr auto;
+  font-size: min(3.7cqw, 2.15cqh);
 }
 .fusSlot {
-  display: flex;
+  --size: min(12.5cqw, 7.1cqh);
   position: relative;
-  align-items: center;
-  justify-content: center;
-  width: min(9cqw, 5.45cqh);
-  height: min(9cqw, 5.45cqh);
-  border-radius: 1.7cqw;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
   touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
-.fusSlot:has(> .rarityFrame) {
-  border-radius: 50%;
+.fusSkills:has(:nth-child(5)) .fusSlot {
+  --size: min(11cqw, 7cqh);
+}
+.fusSkills:has(:nth-child(6)) .fusSlot {
+  --size: 9.55cqw;
 }
 .fusSlot > * {
   pointer-events: none;
 }
-.fusSlot img,
-.fusSlot .art {
+.fusSlot .fusCaption {
+  position: absolute;
+  top: calc(100% + .7cqw);
+  color: #523819;
+  font-size: min(3.35cqw, 15cqw / var(--letters));
+  line-height: 1.05;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.fusSlot:not(.moving) .fusCaption {
+  pointer-events: auto;
+}
+.fusSlot.moving .fusCaption {
+  visibility: hidden;
+}
+.fusSkills:has(:nth-child(5)) .fusCaption, .reviewLine .fusCaption {
+  font-size: min(3.1cqw, 12.6cqw / var(--letters));
+}
+.fusSkills:has(:nth-child(6)) .fusCaption {
+  font-size: min(3cqw, 9.8cqw / var(--letters));
+}
+.fusSlot img, .fusSlot .art {
   max-width: 100%;
   max-height: 100%;
 }
 .fusSlot.vacant {
-  background: #fff7d998;
-  border: 0.33cqw dashed #ad854d99;
-  box-shadow: none;
+  background: #fffbec9c;
+  border: .42cqw dashed #b19c6f;
+}
+.fusSlot.vacant .fusCaption {
+  font-weight: 400;
+  color: #866238;
+}
+.chosen .vacant:not(.sealed):not([data-drop])::after {
+  content: "+";
+  color: #668852;
+  font: 500 6cqw/1 var(--body-font);
 }
 .fusSlot.sealed {
   background: #80522b14;
   border-color: #7d563330;
 }
-.fusSlot b,
-.fusSlot em {
+.fusSlot b, .fusSlot em, .fusSlot .slotType {
   position: absolute;
-  bottom: -0.45cqw;
-  right: -0.25cqw;
-  border-radius: 0.9cqw;
-  min-width: 3.25cqw;
-  background: #674216;
-  color: #fff9dd;
-  font-size: 3.2cqw;
-  font-weight: 400;
-  line-height: 1.05;
+  right: -.5cqw;
+  bottom: -.3cqw;
+  min-width: 3.65cqw;
   text-align: center;
-  font-style: normal;
+  color: #fff;
+  border-radius: 1.25cqw;
+  padding: .1cqw .4cqw;
+  background: #654125;
+  box-shadow: 0 0 0 .25cqw #fffbdf;
+  font: 700 3cqw/1.15 var(--body-font);
+}
+.fusSlot .slotType, .fusSlot em {
+  right: auto;
+  left: -.65cqw;
+  background: #1d5b46;
+  font-size: 2.75cqw;
 }
 .fusSlot em {
-  top: -0.48cqw;
-  left: -0.55cqw;
-  right: auto;
+  top: -.6cqw;
   bottom: auto;
-  background: #137544;
-  font-size: 2.95cqw;
-  padding: 0.19cqw;
+  background: #b44510;
+}
+.fusSlot.selectedSkill .fusCaption {
+  color: #116644;
 }
 .fuseLock {
   position: absolute;
@@ -1729,93 +1891,113 @@
   transform: scale(0.86);
   opacity: 0.42;
 }
-.fusHint {
+.fusTip, .fusOutcome {
   position: absolute;
-  top: 80.1%;
-  height: 4.7%;
-  left: 4%;
-  width: 92%;
+  inset: 79.6% 5% 15.6%;
   display: grid;
-  align-items: center;
+  place-content: center;
   text-align: center;
-  font-size: 4.15cqw;
-  color: #714018;
-  white-space: nowrap;
+  font-size: min(4.1cqw, 2.4cqh);
+  color: #6e421e;
+  line-height: 1.2;
+}
+.fusHint {
+  align-self: center;
+  text-wrap: balance;
+}
+.fuseBoard:has(.held) + .fusTip .fusHint {
+  color: #0d6746;
+  font-weight: bold;
 }
 .fusReview {
-  grid-template-rows: repeat(4, minmax(0, 1fr));
-  gap: 0.32cqw;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: .6cqh;
 }
-/* 只有溢出或重复天赋需要提示时才给末行留位。 */
-.fusReview:not(:has(+ .fusHint)) {
-  height: 27.5%;
+.fusReview:has(+ .fusOutcome .fusAlert) {
+  bottom: 22.8%;
 }
-.reviewTitle {
+.fusOutcome:has(.fusAlert) {
+  top: 77.7%;
+  font-size: min(3.8cqw, 1.98cqh);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.fusOutcome > span {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: .35em;
-  font-size: min(5.55cqw, 3.12cqh);
-  color: #d47606;
-  line-height: 1;
-}
-.reviewTitle > .svg {
-  width: 1.02em;
-  height: 1.02em;
-  stroke-width: 3;
-}
-.reviewTitle > span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 4.63em;
-  height: 1.68em;
-  gap: .22em;
-  padding-right: .26em;
-  letter-spacing: .04em;
+  gap: .3em;
   white-space: nowrap;
-  text-shadow: 0 .04em #fff9e8b5;
-  border: .06em solid var(--edge);
-  border-radius: 1em;
-  background: linear-gradient(#fffefa, var(--tint));
-  box-shadow: inset 0 0 0 .09em var(--rim, #fffc), 0 .09em var(--edge), 0 .13em .15em #52341d30;
 }
-.reviewTitle span svg {
-  width: 1em;
-  height: 1em;
-  rotate: -16deg;
+.fusOutcome b {
+  max-width: 24cqw;
 }
-.reviewTitle .q0 { color: #654022; --tint: #f5e0bd; --edge: #bd8850; }
-.reviewTitle .q1 { color: #075793; --tint: #c3e6ff; --edge: #408dc5; }
-.reviewTitle .q2 { color: #6f2d9c; --tint: #ecd4ff; --edge: #a86cda; }
-.reviewTitle .q3 { color: #9c3b02; --tint: #ffd889; --edge: #ee8a13; }
-.reviewTitle .q4 { color: #222c85; --tint: #d1d4ff; --edge: #283689; --rim: #ffde75; }
+.fusAlert {
+  color: #a33712;
+  font-weight: 700;
+}
 .reviewLine {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  border-bottom: 0.3cqw dashed #c59b6c88;
-  gap: 1.45cqw;
-  padding: 0 1cqw;
+  gap: 1.8cqw;
+  min-width: 0;
+  padding-inline: 1cqw;
 }
 .reviewLine strong {
-  width: 21cqw;
+  font-size: 3.85cqw;
+  color: var(--ribbon);
+  flex: 0 0 16cqw;
+  white-space: nowrap;
   text-align: center;
 }
+.fusReviewed {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-around;
+  min-width: 0;
+}
 .reviewLine .fusSlot {
-  width: min(8cqw, 5.16cqh);
-  height: min(8cqw, 5.16cqh);
+  --size: min(10.8cqw, 5.75cqh);
+  margin-bottom: 3.8cqw;
 }
-.reviewLine.notKept strong {
-  color: #9c341b;
+.fusReviewed:has(:nth-child(6)) .fusSlot {
+  --size: min(10.3cqw, 5.6cqh);
 }
-.reviewLine.notKept {
-  border: none;
-  gap: 0.85cqw;
+.fusReviewed:has(:nth-child(6)) .fusCaption {
+  font-size: min(3cqw, 10.3cqw / var(--letters));
 }
-.reviewLine.notKept .fusSlot {
-  width: 7.1cqw;
-  height: 7.1cqw;
+.fusReviewed:has(:nth-child(7)) .fusSlot {
+  --size: 8.8cqw;
+}
+.fusReviewed:has(:nth-child(7)) .fusCaption {
+  font-size: min(3cqw, 9cqw / var(--letters));
+}
+.reviewLine > .fusSlot {
+  margin-bottom: 0;
+}
+.reviewLine > .fusSlot .fusCaption {
+  top: 50%;
+  left: 115%;
+  transform: translateY(-50%);
+  font-size: 3.85cqw;
+}
+.reviewLine > .fusSlot:has(~ .dreamTrait) {
+  margin-bottom: 3.8cqw;
+  margin-inline: 2cqw;
+}
+.reviewLine > .fusSlot:has(~ .dreamTrait) .fusCaption {
+  inset: calc(100% + .7cqw) auto auto;
+  transform: none;
+  font-size: min(3cqw, 14cqw / var(--letters));
+}
+.dreamTrait {
+  flex: 1;
+  font-size: 3.8cqw;
+  color: #863260;
+  line-height: 1.12;
+  padding: .4cqw 1cqw;
+  border-left: .35cqw dashed #ad845d80;
 }
 .confirmPair {
   position: absolute;
@@ -2327,70 +2509,6 @@
 #game.still .giftRays {
   display: none;
 }
-/* Dual skills, larger touch targets, and post-battle festivities. */
-.fuseLine {
-  grid-template-columns: 10% 15% 75%;
-}
-.fuseLine > div {
-  gap: 0.65cqw;
-  padding-inline: 0.6cqw;
-}
-.fuseBoard .fusSlot {
-  width: min(13cqw, 7.4cqh);
-  height: min(13cqw, 7.4cqh);
-  padding: 0.17cqw;
-}
-.fuseLine > div + div:has(:nth-child(6)) .fusSlot {
-  width: 10.4cqw;
-  height: 10.4cqw;
-}
-.fuseLine > div + div:has(:nth-child(5)):not(:has(:nth-child(6))) .fusSlot {
-  width: 12.3cqw;
-  height: 12.3cqw;
-}
-.fuseLine strong {
-  font-size: 3.85cqw;
-}
-.fusSlot .sprite {
-  object-fit: contain;
-}
-.reviewLine {
-  gap: 0.9cqw;
-  padding-inline: 0.45cqw;
-}
-.reviewLine strong {
-  width: 16cqw;
-  font-size: 3.7cqw;
-}
-.fusReview .reviewLine .fusSlot {
-  width: 10.6cqw;
-  height: 10.6cqw;
-}
-.fusReview .reviewLine.notKept .fusSlot {
-  width: 9.15cqw;
-  height: 9.15cqw;
-}
-/* 两排技能等大，给下排最多六个技能和一个未保留天赋留足横向空间。 */
-.fusReview .reviewLine .fusSlot:has(> .skillRing) {
-  width: 9.7cqw;
-  height: 9.7cqw;
-}
-.fusReview:has(+ .fusHint) .reviewLine .fusSlot {
-  max-width: 5cqh;
-  max-height: 5cqh;
-}
-.reviewLine.notKept {
-  gap: 0.65cqw;
-}
-.dreamTrait {
-  font-size: 3.7cqw;
-  color: #8a4264;
-  flex: 1;
-  line-height: 1.06;
-  padding: 0.35cqw 1cqw;
-  background: #fff9df99;
-  border-radius: 4cqw;
-}
 .skillRing {
   position: relative;
   display: inline-block;
@@ -2644,34 +2762,12 @@ button:enabled:active + .sceneOutline {
   }
 }
 
-.fuseBoard,
-.fusReview {
-  grid-template-columns: minmax(0, 1fr);
-}
-.fuseLine,
-.reviewLine,
-.fuseLine > div {
-  min-width: 0;
-}
 .lastBoard .light:before {
   display: none;
 }
 .lastBoard .light {
   color: #fffdf2;
 }
-.fusSlot .slotType {
-  position: absolute;
-  bottom: -0.55cqw;
-  left: -0.5cqw;
-  font-size: 2.75cqw;
-  border-radius: 0.75cqw;
-  background: #194f3c;
-  color: white;
-  line-height: 1;
-  font-style: normal;
-  padding: 0.35cqw;
-}
-
 /* 阵型手札 */
 .formationSheet {
   width: 94%;
