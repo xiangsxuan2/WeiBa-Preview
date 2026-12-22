@@ -5075,74 +5075,89 @@ function chooseLodge(i) {
     note("新旅程从" + INNS[i] + "出发，本局召唤仍在" + INNS[g.lodge]);
 }
 
-// 缩略图栏一屏五格。拖动时跟手，放开后吸附到最近一格，轻点仍能单独预览。
-function bindLodgeStrip(rail, flip, step, moved) {
-  const track = rail.querySelector(".lodgeTrack");
+// 手指按住时只更新预览。保留纸页和缩略图节点，松手后才重新排列首尾。
+function bindLodgeStrip(paper, flip, step, moved, preview) {
+  const track = paper.querySelector(".lodgeTrack");
   const visible = 5, buffer = (INNS.length - visible) / 2;
-  const stride = () => rail.clientWidth / visible;
-  const limit = dx => Math.sign(dx) * Math.min(buffer * stride(), Math.abs(dx));
+  const stride = () => paper.clientWidth / visible;
+  let drag, wheel, offset = 0, candidate = 0;
+  function slide(dx) {
+    const width = stride();
+    offset = Math.sign(dx) * Math.min(buffer * width, Math.abs(dx));
+    track.style.translate = offset ? -offset + "px" : "";
+    // 短划也能翻一格，长拖则按经过的缩略图数切换。
+    const distance = Math.abs(offset) / width;
+    const next = distance < .35 ? 0 : Math.sign(offset) * Math.max(1, Math.round(distance));
+    if (next !== candidate) {
+      candidate = next;
+      preview(next);
+    }
+  }
   function snap(dx) {
-    track.style.translate = "";
     if (dx && !reduce()) track.animate({ translate: [dx + "px", "0px"] }, { duration: 165, easing: "ease-out" });
   }
-  function settleStrip(dx) {
-    const steps = Math.round(Math.abs(dx) / stride());
-    if (steps) flip(Math.sign(dx) * steps, dx);
-    else snap(-dx);
+  function settleStrip(cancel = false) {
+    if (!cancel && candidate) return flip(candidate, offset);
+    const dx = -offset;
+    slide(0);
+    snap(dx);
   }
   snap(step * stride() - moved);
-  let drag, wheel, delta = 0;
-  rail.addEventListener("pointerdown", e => {
-    if (!e.isPrimary || e.button !== 0) return;
+  paper.addEventListener("pointerdown", e => {
+    if (!e.isPrimary || e.button !== 0 || e.target.closest(".lodgeChoose")) return;
     clearTimeout(wheel);
-    track.style.translate = "";
-    delta = 0;
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0 };
-    e.target.setPointerCapture(e.pointerId);
+    if (offset) slide(0);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    // 锁标、勾选标和缩略图共用按钮。其余区域由纸页捕获，换图时不会丢失触点。
+    (e.target.closest(".lodgeThumb") || paper).setPointerCapture(e.pointerId);
   });
-  rail.addEventListener("pointermove", e => {
+  function move(e) {
     if (drag?.id !== e.pointerId) return;
-    const dx = drag.x - e.clientX;
-    if (!drag.active && Math.abs(dx) < Math.max(6, Math.abs(drag.y - e.clientY))) return;
+    const dx = drag.x - e.clientX, dy = drag.y - e.clientY;
+    if (!drag.active && Math.abs(dx) < Math.max(6, Math.abs(dy))) return;
     drag.active = true;
-    drag.dx = limit(dx);
-    track.style.translate = -drag.dx + "px";
-  });
+    slide(dx);
+  }
   function end(e) {
     if (drag?.id !== e.pointerId) return;
-    const { active, dx } = drag;
+    // 快速划动时，最后一段位移可能只在抬手事件里出现。
+    if (e.type === "pointerup") move(e);
+    const { active } = drag;
     drag = null;
     if (!active) return;
     gateClick = performance.now() + 100;
-    if (e.type === "pointerup") settleStrip(dx);
-    else snap(-dx);
+    settleStrip(e.type !== "pointerup");
   }
-  rail.addEventListener("pointerup", end);
-  rail.addEventListener("pointercancel", end);
-  rail.addEventListener("lostpointercapture", end);
-  rail.addEventListener("wheel", e => {
+  paper.addEventListener("pointermove", move);
+  paper.addEventListener("pointerup", end);
+  paper.addEventListener("pointercancel", end);
+  paper.addEventListener("lostpointercapture", end);
+  paper.addEventListener("wheel", e => {
     if (drag || !e.deltaX || Math.abs(e.deltaX) < Math.abs(e.deltaY)) return;
     e.preventDefault();
-    delta = limit(delta + e.deltaX);
-    track.style.translate = -delta + "px";
+    slide(offset + e.deltaX);
     clearTimeout(wheel);
     wheel = setTimeout(() => {
-      // 关闭时旧弹层还会短暂留在转场里，不能再触发翻页。
-      if (layer.contains(rail)) settleStrip(delta);
-      delta = 0;
+      if (layer.contains(paper)) settleStrip();
     }, 110);
   }, { passive: false });
 }
 
 function lodgePicker() {
   const chosen = departureLodge(), count = INNS.length, middle = Math.floor(count / 2);
+  // 预先绑定确认操作，拖过同一家店时复用，不在移动事件中反复注册按钮。
+  actions.length = keep;
+  const choices = INNS.map((name, j) => unlockedInn(db, j)
+    ? btn(innTile("green") + (j === chosen ? "保留当前旅店" : "选用" + name), () => chooseLodge(j), "lodgeChoose")
+    : '<div class="lodgeLocked">' + svg("lock") + lodgeCondition(j) + '后解锁</div>');
+  const base = actions.length;
   function show(i, step = 0, moved = 0) {
-    actions.length = keep;
-    const current = i === chosen;
-    const flip = (n, dx = 0) => show((i + count + n) % count, n, dx);
+    actions.length = base;
+    const at = n => (i + count + n) % count;
+    const flip = (n, dx = 0) => show(at(n), n, dx);
     // 预览项始终在中央，首尾也能连续向两个方向滑动。
     const strip = INNS.map((_, k) => {
-      const j = (i + count + k - middle) % count;
+      const j = at(k - middle);
       const locked = !unlockedInn(db, j);
       const state = locked ? "，未解锁" : j === chosen ? "，当前旅店" : "";
       const mark = locked ? svg("lock") : j === chosen ? svg("check") : "";
@@ -5153,9 +5168,6 @@ function lodgePicker() {
         `aria-pressed="${i === j}" tabindex="${i === j ? 0 : -1}"`,
       );
     }).join("");
-    const action = unlockedInn(db, i)
-      ? btn(innTile("green") + (current ? "保留当前旅店" : "选用" + INNS[i]), () => chooseLodge(i), "lodgeChoose")
-      : '<div class="lodgeLocked">' + svg("lock") + lodgeCondition(i) + '后解锁</div>';
     modal("选择出发旅店", `
       <div class="lodgeLandscape">
         ${innArtwork(i, db.night)}
@@ -5164,23 +5176,33 @@ function lodgePicker() {
       </div>
       <span class="lodgeIndex">${i + 1} / ${count}</span>
       <div class="lodgePaper">
-        ${lodgeSummary(i, current)}
+        ${lodgeSummary(i, i === chosen)}
         <div class="lodgeStrip" style="--thumb-width:${count * 100}%"><div class="lodgeTrack">${strip}</div></div>
-        ${action}
+        ${choices[i]}
       </div>`, close, "lodgeSheet");
 
     const sheet = layer.querySelector(".lodgeSheet");
-    const rail = sheet.querySelector(".lodgeStrip");
-    const selected = rail.querySelector('[aria-pressed="true"]');
-    bindLodgeStrip(rail, flip, step, moved);
+    const paper = sheet.querySelector(".lodgePaper");
+    const track = paper.querySelector(".lodgeTrack");
+    let selected = track.querySelector('[aria-pressed="true"]');
     selected.focus?.({ preventScroll: true });
+    bindLodgeStrip(paper, flip, step, moved, n => {
+      const j = at(n);
+      selected.setAttribute("aria-pressed", "false");
+      selected = track.children[middle + n];
+      selected.setAttribute("aria-pressed", "true");
+      sheet.querySelector(".innScene").outerHTML = innArtwork(j, db.night);
+      sheet.querySelector(".lodgeIndex").textContent = (j + 1) + " / " + count;
+      paper.querySelector(".lodgeSummary").outerHTML = lodgeSummary(j, j === chosen);
+      paper.querySelector(".lodgeChoose, .lodgeLocked").outerHTML = choices[j];
+    });
     bindPostcardSwipe(sheet.querySelector(".lodgeLandscape"), flip);
     sheet.addEventListener("keydown", e => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault();
       flip(e.key === "ArrowLeft" ? -1 : 1);
     });
-    if (step) Transition.shift(sheet.querySelector(".innScene"), Math.sign(step));
+    if (step && !moved) Transition.shift(sheet.querySelector(".innScene"), Math.sign(step));
   }
   show(chosen);
 }

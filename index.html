@@ -320,15 +320,15 @@
         }
         const files = [
           "style.css", "stage.css", "review.css", "journey.css", "storybook.css",
-          "greetings.css", "settings.css", "inn.css", "cover.css", "story.css", "camp.css",
-          "atlas.js", "data.js?v=060e59f51300", "rules.js?v=2fd98f4fe7b6", "battle.js?v=373ff983863a", "lineShow.js?v=b1e2ebd16733", "app.js?v=a2be4268828e",
+          "greetings.css", "settings.css", "inn.css?v=76fbc178ba52", "cover.css", "story.css", "camp.css",
+          "atlas.js", "data.js?v=060e59f51300", "rules.js?v=2fd98f4fe7b6", "battle.js?v=373ff983863a", "lineShow.js?v=b1e2ebd16733", "app.js?v=8315f823dbe0",
         ];
         let loaded = 0;
         window.gameBoot = {};
         try {
           progress(0, "正在整理行囊");
           await Promise.all(files.map(file => new Promise((resolve, reject) => {
-            const css = file.endsWith(".css");
+            const css = file.split("?")[0].endsWith(".css");
             const node = document.createElement(css ? "link" : "script");
             if (css) {
               node.rel = "stylesheet";

@@ -595,6 +595,7 @@
   font-size: 6.2cqw;
 }
 .lodgePaper {
+  touch-action: pinch-zoom;
   position: absolute;
   inset: auto 0 0;
   height: var(--paper-height);
@@ -669,7 +670,7 @@
   margin-inline: -5cqw;
   padding-block: 1.8cqw;
   overflow: hidden;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pinch-zoom;
   cursor: grab;
 }
 .lodgeTrack {
@@ -687,6 +688,8 @@
   border-radius: 3cqw;
   box-shadow: 0 0 0 .32cqw #ad7942, 0 .6cqw .6cqw #7a431a53;
 }
+.lodgeThumb > *, .lodgeStamp { pointer-events: none; }
+.lodgeStrip .lodgeThumb:active { filter: none; scale: 1; }
 .lodgeThumb[aria-pressed=true] { box-shadow: 0 0 0 .8cqw var(--ink), 0 .8cqw .6cqw #7a431a53; }
 .lodgeThumb i {
   width: 100%;
