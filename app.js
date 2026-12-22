@@ -190,7 +190,7 @@ const inputSvg = {
 };
 /** 读取矢量图标。参数：id（图标键）。返回：HTML 字符串。 */
 function svg(id) {
-  return `<svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${id === "pause" ? 4 : 2.6}" aria-hidden="true"><path d="${inputSvg[id]}"/></svg>`;
+  return `<svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${id === "pause" ? 4 : 2.6}" aria-hidden="true"><path d="${inputSvg[id] ?? statusPaths[id]}"/></svg>`;
 }
 /** 关闭弹层。参数：无。返回：无。 */
 function close() {
@@ -2828,7 +2828,15 @@ function bag() {
       btn("收好", close),
   );
 }
-/** 按整备时的道具和队伍加成展示属性。 */
+const chanceText = value => statusNumber(value * 100) + "%";
+/** 转职和图鉴展示职业本身，便于跨路线对比。 */
+function jobStatsLine(id, rank) {
+  const s = jobStats(id, rank);
+  return `<div class="jobStats"><b>基础</b>
+    <span>普攻 ${s.dist}格</span><span>暴击 ${chanceText(s.crit)}</span>
+    <span>闪避 ${chanceText(s.dodge)}</span><span>移速 ${s.walk}格/秒</span></div>`;
+}
+/** 整备值含动物天赋、常驻道具和有效阵型，临时效果在战场上结算。 */
 function profileStats(p) {
   const s = stats(p, g);
   const rows = [
@@ -2837,6 +2845,9 @@ function profileStats(p) {
     ["护甲", s.arm, "shield"],
     ["魔抗", s.mr, "gem"],
     ["射程", s.dist + " 格", "aim"],
+    ["暴击率", chanceText(s.baseCrit), "star"],
+    ["闪避率", chanceText(s.dodge), "wing"],
+    ["移速", statusNumber(s.walk) + "<small> 格/秒</small>", "wind"],
   ];
   return `<section class="palStats"><h3>属性</h3>
     ${rows.map(([label, value, icon]) =>
@@ -3148,7 +3159,7 @@ function jobPage(p, id, rank, { confirm, back = null, choose }) {
     title,
     painting + jobInk +
       (rank === 1 ? "" : `<span class="jobOwner" style="--letters:${[...p.name].length + 4}">${esc(p.name)} · Lv.${p.lv}</span>`) +
-      jobCards(p, id, rank, choose) + jobNote(p, id, rank) +
+      jobCards(p, id, rank, choose) + jobStatsLine(id, rank) + jobNote(p, id, rank) +
       btn("", confirm, "artConfirm", "确认转职") +
       sceneOutline("M50 738Q55 691 108 692H321L354 700Q375 679 376 710Q402 717 403 744L371 760Q359 778 319 779H102Q53 777 50 738Z"),
     back,
@@ -6669,9 +6680,7 @@ function album() {
     ).join("") + "</div>"
   );
 }
-const jobKeys = Object.keys(SK).flatMap(/* 展开条目。参数：k。返回：各阶段职业编号。 */ (k) =>
-  SK[k].up ? [k, k + "-2", k + "-3"] : [k],
-);
+const jobKeys = Object.keys(JOB_STATS);
 const pageSize = 9;
 const formationIndex = new Map(FORMATIONS.map((form) => [form.id, form]));
 const signIds = Object.keys(statusSigns);
@@ -6799,6 +6808,7 @@ function catalogEntry(section, id) {
       /** 生成职业徽章。参数：h（高度）。返回：HTML 字符串。 */
       image = (h) => badge(id, h);
       description =
+        jobStatsLine(key, stage) +
         (stage
           ? `<p>${SK[key[0] + "0"].job} → ${skill.job} → ${skill.up} → ${skill.final}</p>
          <p>${skill.ai}</p><p class="soft">弱点 · ${skill.weak}</p>`
@@ -6806,7 +6816,7 @@ function catalogEntry(section, id) {
         (skill.passive
           ? `<h4>${skill.passive.name} · 被动</h4><p>${skill.passive.texts[stage - 1]}</p>`
           : "") +
-        `<h4>${skill.name} · ${skill.type}</h4><p>射程 · ${skillRange(key, stage)}</p><p>${skill.texts?.[stage - 1] || skill.desc}</p><p class="soft">${skill.note}</p>` +
+        `<h4>${skill.name} · ${skill.type}</h4><p>技能射程 · ${skillRange(key, stage)}</p><p>${skill.texts?.[stage - 1] || skill.desc}</p><p class="soft">${skill.note}</p>` +
         (skill.up
           ? `<h4>30 级 · ${skill.up}</h4><p>${skill.next}</p>
           <h4>50 级 · ${skill.final}</h4><p>${skill.last}</p>

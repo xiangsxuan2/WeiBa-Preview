@@ -864,7 +864,7 @@ function hit(
     rnd(b, "r") <
       Math.min(
         0.45,
-        racialRate(v, 1) + (v.itemDodge || 0) + (v.evade > b.t ? 0.15 : 0) +
+        (v.dodge ?? racialRate(v, 1) + (v.itemDodge || 0)) + (v.evade > b.t ? 0.15 : 0) +
           (intensity(v, "giftDodge", b.t) + intensity(u, "hexBlind", b.t)) / 2,
       );
   if (dodge) {
@@ -874,7 +874,7 @@ function hit(
   }
   if (v.tal === 1) v.oakUntil ??= b.t + 100;
   const crit = direct && rnd(b, "r") < Math.min(
-    0.75, (u.crit ?? 0.05) + intensity(u, "giftCrit", b.t) + intensity(v, "hexFlaw", b.t),
+    0.75, (u.crit ?? u.baseCrit ?? 0.05) + intensity(u, "giftCrit", b.t) + intensity(v, "hexFlaw", b.t),
   );
   // 赞歌与裁决光环加算伤害，不提高治疗、护盾和其他以攻击力为基数的效果。
   let extra = (u.damageAura || 0) + intensity(u, "chorus", b.t),
@@ -1069,7 +1069,8 @@ function update(b, u) {
   }
   const friends = live(b, false), k0 = aura(b, u, "K0", 2.5);
   if (k0) u.auras.push("lucky");
-  u.crit = 0.05 + (b.formation?.effect.crit || 0) / 100;
+  // 旧战场快照只存道具加成，继续按原规则回放。新战场每步从开场常驻值重算。
+  u.crit = u.baseCrit ?? 0.05 + (b.formation?.effect.crit || 0) / 100 + (u.itemCrit || 0);
   u.recv = b.boon.heal || 0;
   u.rate += racialRate(u, 2) + (u.chase > t ? 0.4 : 0);
   if (u.chase > t) u.v *= 1.4;
@@ -1102,7 +1103,6 @@ function openItems(b, u) {
 }
 
 function applyItemStats(b, u, friends) {
-  u.crit += u.itemCrit || 0;
   if (u.s === 3 && flags(b, 22) && friends.some((z) => z !== u && gap(z, u) <= 2)) {
     u.armor += 18;
     u.res += 18;

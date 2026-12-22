@@ -57,8 +57,10 @@ const copy = (v) => JSON.parse(JSON.stringify(v)),
 const idOf = (p) => p.path || p.base,
   /** 查找当前职业配置。参数：p（伙伴）。返回：职业技能记录。 */
   skillOf = (p) => SK[idOf(p)],
-  /** 确定攻击距离。参数：p（伙伴）。返回：职业射程。 */
-  range = (p) => skillOf(p).dist || BASE[p.base][4],
+  /** 职业只随本职路线和转职阶段变化，合成替换技能不改变属性。 */
+  jobStats = (id, stage) => JOB_STATS[stage > 1 ? id + "-" + stage : id],
+  profession = (p) => jobStats(idOf(p), tier(p)),
+  range = (p) => profession(p).dist,
   /** 判断是否属于前排职业。参数：p（伙伴）。返回：是否前排。 */
   front = (p) => "WPF".includes(p.base[0]),
   /** 检查等级和转职状态。参数：p（伙伴）。返回：能否首次转职。 */
@@ -969,8 +971,9 @@ function backInn(g, p) {
 }
 /** 汇总伙伴成长、道具与上阵加成。战斗开始时复用已校验的阵型。 */
 function stats(p, g, form = activeFormation(g)) {
-  const [hp, atk, arm, mr, , cd] = BASE[p.base];
-  const x = p.lv - 1, dist = range(p), item = itemStats(p, g);
+  const [hp, atk, arm, mr, cd] = BASE[p.base];
+  const { dist, crit, dodge, walk } = profession(p);
+  const x = p.lv - 1, item = itemStats(p, g);
   const effect = p.on && form ? form.effect : {};
   const growth = Math.floor(x / 4) + (effect.defense || 0);
   const power = (item.power + (effect.power || 0)) / 100 +
@@ -981,12 +984,11 @@ function stats(p, g, form = activeFormation(g)) {
     arm: arm + growth + item.arm,
     mr: mr + growth + item.mr,
     speed: (item.rate + (effect.rate || 0)) / 100 + (g.boon?.rate || 0),
-    walk: (dist >= 3 ? 2.2 : "SF".includes(p.base[0]) ? 3.2 : 2.5) *
-      (1 + item.walk / 100) * (1 + (effect.walk || 0) / 100),
+    walk: walk * (1 + item.walk / 100) * (1 + (effect.walk || 0) / 100),
     dist: Math.round((dist + item.reach + (dist >= 3 ? effect.reach || 0 : 0)) * 10) / 10,
     cd,
-    itemCrit: item.crit / 100,
-    itemDodge: item.dodge / 100,
+    baseCrit: Math.min(0.75, crit + (item.crit + (effect.crit || 0)) / 100),
+    dodge: Math.min(0.45, dodge + racialRate(p, 1) + item.dodge / 100),
     itemDrain: item.drain / 100,
     itemRecv: item.recv / 100,
   };
