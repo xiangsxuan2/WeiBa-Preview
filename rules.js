@@ -5,6 +5,12 @@
 // 提供带种子的随机抽取、队伍特性判断和技能查询函数。
 const SPEC = ["狗", "猫", "兔子", "狼", "狐狸", "猴子", "熊猫", "卡皮巴拉"],
   POOL = ["WP", "SF", "RS", "WF", "MH", "RM", "PH", "K"];
+// 按每一项治疗倍率取整。低于 1% 时保留折算后的小数，避免小额持续治疗归零。
+function healingPercent(percent, battle) {
+  if (battle && !(battle.balanceVersion >= 8)) return percent;
+  const reduced = percent * 9 / 10;
+  return reduced < 1 ? +reduced.toFixed(10) : Math.floor(reduced + 1e-9);
+}
 // 战斗和说明共用基础比例。梦幻只强化主天赋，副天赋保留基础效果。
 const RACIAL = [
   { name: "忠诚", rate: 0.2, desc: (n) => `为2格内生命比例最低的队友分担${n}%直接伤害` },
@@ -12,7 +18,7 @@ const RACIAL = [
   { name: "敏捷", rate: 0.16, desc: (n) => `攻速增加${n}%` },
   { name: "群猎", rate: 0.16, desc: (n) => `若上一次直接命中该敌人的是队友，且距今不到2秒，本次直接伤害提高${n}%` },
   { name: "聪慧", rate: 0.1, desc: (n) => `主动技能冷却缩短${n}%` },
-  { name: "模仿", rate: 0.4, desc: (n) => `队友施放主动技能时，以${n}%强度模仿首段伤害、治疗或护盾。冷却8秒` },
+  { name: "模仿", rate: 0.4, desc: (n) => `队友施放主动技能时，模仿首段效果，伤害和护盾强度为${n}%，治疗强度为${healingPercent(n)}%。冷却8秒` },
   { name: "厚实", rate: 0.12, desc: (n) => `受到的伤害降低${n}%` },
   { name: "情绪稳定", rate: 0.2, desc: (n) => `自己和3格内队友受到的异常状态持续时间缩短${n}%` },
 ];
@@ -192,7 +198,7 @@ function resolveBossItem(g, { id, replace, species = [], skip = false } = {}) {
 }
 
 // 整备和战斗共用的常驻加成。百分数以百分点计，护甲、魔抗和射程用实际增量。
-const itemBonuses = {
+const baseItemBonuses = {
   1: { hp: 12, arm: 8 }, 2: { power: 10, drain: 10, hp: 10 }, 3: { rate: 12, walk: 18 },
   4: { arm: 14, recv: 15 }, 5: { hp: 8, mr: 12 },
   7: { hp: 13, crit: 8, arm: 6 }, 8: { power: 8, crit: 9, drain: 6 }, 9: { walk: 20, dodge: 4 },
@@ -219,6 +225,14 @@ const itemBonuses = {
   92: { hp: 20 }, 93: { power: 8 }, 97: { hp: 10, arm: 6, mr: 6 },
   122: { power: 6, hp: 7 }, 123: { arm: 10, recv: 10 },
 };
+
+// 同次吸血或受疗加成合并之前，先按每件道具的倍率独立取整。
+const itemBonuses = Object.fromEntries(Object.entries(baseItemBonuses).map(([id, stats]) => {
+  const bonus = { ...stats };
+  if (bonus.recv) bonus.recv = healingPercent(bonus.recv);
+  if (bonus.drain) bonus.drain = healingPercent(bonus.drain);
+  return [id, bonus];
+}));
 
 // 物种只认本体。双人徽章检查上阵名单，阵亡不撤销开战时已生效的组合。
 function itemApplies(id, p, g, party) {
@@ -1234,7 +1248,7 @@ const FORMATIONS = [
   },
   {
     id: "firefly", name: "萤火阵", size: 5, icon: "H1",
-    need: { H0: 1, jobs: 3 }, effect: { interval: 6, targets: 1, heal: 18 },
+    need: { H0: 1, jobs: 3 }, effect: { interval: 6, targets: 1, heal: 16 },
   },
   {
     id: "farSight", name: "鹰眼阵", size: 5, icon: "R1p",
@@ -1266,8 +1280,8 @@ const FORMATIONS = [
   },
   {
     id: "rain", name: "春雨阵", size: 6, icon: "H1p",
-    need: { 6: 1, H0: 1 }, effect: { hp: 6, interval: 5, targets: 2, heal: 18 },
-    bossEffect: { heal: 6 },
+    need: { 6: 1, H0: 1 }, effect: { hp: 6, interval: 5, targets: 2, heal: 16 },
+    bossEffect: { heal: 5 },
   },
   {
     id: "thorns", name: "荆棘阵", size: 6, icon: "P3",
@@ -1300,11 +1314,11 @@ const FORMATIONS = [
   },
   {
     id: "bloom", name: "花海阵", size: 7, icon: "H3",
-    need: { H0: 1, P0: 1, jobs: 5 }, effect: { hp: 10, interval: 4, targets: 3, heal: 18 },
+    need: { H0: 1, P0: 1, jobs: 5 }, effect: { hp: 10, interval: 4, targets: 3, heal: 16 },
   },
   {
     id: "siphon", name: "饮月阵", size: 7, icon: "S2p",
-    need: { 1: 2, 3: 1, W0: 1 }, effect: { drain: 22 },
+    need: { 1: 2, 3: 1, W0: 1 }, effect: { drain: 19 },
   },
   {
     id: "echo", name: "回声阵", size: 7, icon: "W3p",
@@ -1333,7 +1347,7 @@ const FORMATIONS = [
   },
   {
     id: "phoenix", name: "不灭阵", size: 8, icon: "H2p",
-    need: { 7: 1, H0: 2 }, effect: { hp: 16, rescue: 60, rally: 25 },
+    need: { 7: 1, H0: 2 }, effect: { hp: 16, rescue: 60, rally: 22 },
   },
   {
     id: "wildfire", name: "星火阵", size: 8, icon: "M1",
@@ -1342,7 +1356,7 @@ const FORMATIONS = [
   },
   {
     id: "kindred", name: "连心阵", size: 8, icon: "H3p",
-    need: { 0: 1, 6: 1, H0: 2 }, effect: { relay: 70, targets: 2 },
+    need: { 0: 1, 6: 1, H0: 2 }, effect: { relay: 63, targets: 2 },
   },
   {
     id: "cycle", name: "轮转阵", size: 8, icon: "M2",

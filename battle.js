@@ -24,8 +24,9 @@ const seedGifts = giftPool.filter((key) => key !== "giftSeed");
 const PERMANENT = Number.MAX_SAFE_INTEGER;
 const ENEMY_GIFT_POWER = 0.15;
 const ENEMY_MIRROR_CAP = 0.75;
-// 只调整敌方永久版。临时新生（包括蒲公英转赠）仍按原比例回复。
-const giftRegenAmount = (maxHP, power, permanentEnemy) => maxHP * power / (permanentEnemy ? 20 : 10);
+// 新生先按临时或敌方永久状态换算成每秒最大生命百分比，再调整治疗倍率。
+const giftRegenPercent = (strength, permanentEnemy, b) =>
+  healingPercent(strength / (permanentEnemy ? 20 : 10), b);
 const GIFT_CYCLE = 100; // 永久回溯与蒲公英每 5 秒结算一次。
 
 // 固定项占用一个原有名额。巨盾长仅在巨盾存续时使用镜匣，破晓后停止回溯。
@@ -172,7 +173,7 @@ function tickEnchantments(b, u) {
     }
   }
   if (signPulse(u, "giftRegen", t)) {
-    const amount = giftRegenAmount(u.max, u.giftRegenBy, u.enemy && u.giftRegen === PERMANENT);
+    const amount = u.max * giftRegenPercent(u.giftRegenBy * 100, u.enemy && u.giftRegen === PERMANENT, b) / 100;
     healFrom(b, "giftRegen", fetchU(b, u.giftRegenSource), u, amount);
   }
   if (signPulse(u, "hexDecay", t)) {
@@ -332,7 +333,7 @@ function tickSpecialSigns(b, u) {
   if (giftDue(u, "giftRewind", t - delay)) {
     if (u.hp < u.rewindHp) {
       signTrail(b, "giftRewind", u);
-      healFrom(b, "giftRewind", u, u, (u.rewindHp - u.hp) * 2 * u.giftRewindBy);
+      healFrom(b, "giftRewind", u, u, (u.rewindHp - u.hp) * healRate(b, u.giftRewindBy * 200));
     }
     if (u.giftRewind === PERMANENT) u.rewindHp = u.hp;
   }
@@ -346,7 +347,7 @@ function tickSpecialSigns(b, u) {
   if (signPulse(u, "giftBell", t)) {
     if (clean(b, u, 1)) {
       signTrail(b, "giftBell", u);
-      healFrom(b, "giftBell", u, u, u.atk * u.giftBellBy);
+      healFrom(b, "giftBell", u, u, u.atk * healRate(b, u.giftBellBy * 100));
     } else {
       signHit(b, u, giftTarget(b, u), u.atk, u.giftBellBy / 2, "giftBell");
     }
@@ -452,7 +453,7 @@ function directSigns(b, u, v, lost, absorbed) {
   if (v.hexCandy > b.t) {
     if (v.candyLast != null && v.candyLast !== u.id) {
       const source = fetchU(b, v.hexCandySource);
-      if (healFrom(b, "hexCandy", source, u, v.hexCandyPower * v.hexCandyBy)) signTrail(b, "hexCandy", v, u);
+      if (healFrom(b, "hexCandy", source, u, v.hexCandyPower * healRate(b, v.hexCandyBy * 100))) signTrail(b, "hexCandy", v, u);
     }
     v.candyLast = u.id;
   }
@@ -499,10 +500,11 @@ function recordHealing(b, u, v, source, base, boosted, adjusted, effective, item
     delta(name, recoveryAmount(beforeRecv * Math.max(0, factor)));
   }
   if (v.recv) {
-    const spring = v.auras?.includes("spring") ? talentBonuses[v.tal]?.[1].spring / 100 : 0;
+    const spring = v.auras?.includes("spring") ? talentStatsFor(b, v.tal)?.spring / 100 : 0;
     if (spring) change("T" + v.tal, spring);
-    if (v.bambooRecv) change("I37", 0.08);
-    const rest = v.recv - (spring || 0) - (v.bambooRecv ? 0.08 : 0);
+    const bamboo = v.bambooRecv ? healRate(b, 8) : 0;
+    if (bamboo) change("I37", bamboo);
+    const rest = v.recv - (spring || 0) - bamboo;
     if (Math.abs(rest) > 1e-9) change(b.boon?.heal ? "奇遇受疗加成" : "受疗加成", rest);
   }
   for (const id in items) change("I" + id, items[id]);
@@ -605,7 +607,8 @@ const guard = (u) => u.sh.reduce(/* 累加。参数：n、x。返回：护盾总
   buff = (n) => 1 + 0.08 * (n - 1);
 // 旧回放没有保存概率上限。新战场连同后续波次和援军的普攻间隔一起保存。
 const legacyHitCaps = { crit: 0.75, dodge: 0.45 };
-const BALANCE_VERSION = 7;
+const BALANCE_VERSION = 8;
+const healRate = (b, percent) => healingPercent(percent, b) / 100;
 /** 根据阵容和遭遇配置创建战斗。参数：g（旅程）。返回：初始战场。 */
 function battle(g) {
   let stage = g.stage,
@@ -841,7 +844,7 @@ function shield(b, u, v, n, d, name, origin = name) {
     if (v.code === "E02") conditionalGift(b, v, "giftGuard", 0.1, true);
     v.sh.sort(/* 按到期时间升序比较。参数：a、b。返回：排序差值。 */ (a, b) => a.end - b.end);
     fx(b, "shield", v, null, "+" + n);
-    const mercy = passiveValue(u, "H3");
+    const mercy = passiveValue(u, "H3", b);
     if (mercy) healFrom(b, "H3p/" + origin, u, v, (n * mercy) / 100);
     return true;
   }
@@ -855,7 +858,7 @@ function healFrom(b, origin, u, v, n, canRelay = true, skill = "", overflowCap =
   if (!alive(v)) return;
   const base = n, items = b.sources ? {} : null;
   if (u.tal === 99 && n > 0 && ratio(v) < 0.4 && !(u["em" + v.id] > b.t)) {
-    n *= 1.5;
+    n *= 1 + healRate(b, 50);
     clean(b, v, 1);
     u["em" + v.id] = b.t + 80;
   }
@@ -980,12 +983,12 @@ function absorb(b, u, v, n, amp = 1, impact, direct = false, origin = "直接扣
     }
   } else if (!v.enemy) {
     if (lost > 0) emergencyItems(b, v);
-    if (nightWatch) healFrom(b, "T91", v, v, v.max * 0.25);
+    if (nightWatch) healFrom(b, "T91", v, v, v.max * healRate(b, 25));
     if (shattered && flags(b, 135) && !(v.umbrella > b.t)) {
       // 破盾时有护佑施予者存活，按较长间隔结算，避免一轮双盾再叠满回血。
       const guarded = live(b, false).some((z) => passiveLevel(z, "H3"));
       v.umbrella = b.t + (guarded ? 200 : 120);
-      healFrom(b, "I135", v, v, v.max * (guarded ? 0.03 : 0.06));
+      healFrom(b, "I135", v, v, v.max * healRate(b, guarded ? 3 : 6));
     }
   }
   return { shattered, lost, absorbed };
@@ -1181,7 +1184,7 @@ function hitFrom(
       fx(b, "venom", v, u);
       hitFrom(b, formationFor(b, v.enemy).name, v, u, defending.reflect / 100, true, false, lost);
     }
-    if (u.giftDrain > b.t) healFrom(b, u.drainOrigin || "giftDrain", u, u, lost * u.giftDrainBy);
+    if (u.giftDrain > b.t) healFrom(b, u.drainOrigin || "giftDrain", u, u, lost * healRate(b, u.giftDrainBy * 100));
     if (v.hexLink > b.t) {
       const other = within(v, 3, live(b, v.enemy)).filter((z) => z !== v);
       const next = near(v, other)[0];
@@ -1302,7 +1305,7 @@ function applyItemStats(b, u, friends) {
   if (u.s !== 6 && [37, 38, 39, 41].some((id) => flags(b, id)) &&
       friends.some((z) => z.s === 6 && gap(z, u) <= 3)) {
     if (flags(b, 37)) {
-      u.recv += 0.08;
+      u.recv += healRate(b, 8);
       u.bambooRecv = true;
     }
     if (flags(b, 38)) u.crit += 0.06;
@@ -1333,16 +1336,17 @@ function itemHealingBonus(b, u, items) {
   const low = ratio(u) < 0.5;
   let bonus = u.itemRecv || 0;
   if (items && bonus) for (const id of u.recoveryItems || []) {
-    if (itemBonuses[id].recv) items[id] = itemBonuses[id].recv / 100;
+    if (itemBonuses[id].recv) items[id] = healRate(b, baseItemBonuses[id].recv);
   }
-  function add(id, value) {
+  function add(id, percent) {
+    const value = healRate(b, percent);
     bonus += value;
     if (items) items[id] = value;
   }
-  if (low && u.s === 6 && flags(b, 40)) add(40, 0.2);
-  if (low && flags(b, 59)) add(59, 0.1);
-  if (flags(b, 102) && live(b, false).some((z) => z.base === "H0")) add(102, low ? 0.18 : 0.10);
-  if (flags(b, 112) && within(u, 4, live(b, false)).some((z) => z.s === 7)) add(112, 0.14);
+  if (low && u.s === 6 && flags(b, 40)) add(40, 20);
+  if (low && flags(b, 59)) add(59, 10);
+  if (flags(b, 102) && live(b, false).some((z) => z.base === "H0")) add(102, low ? 18 : 10);
+  if (flags(b, 112) && within(u, 4, live(b, false)).some((z) => z.s === 7)) add(112, 14);
   return bonus;
 }
 
@@ -1363,7 +1367,7 @@ function emergencyItems(b, u) {
     itemShield(b, u, u, 5, 0.15, 5);
   }
   if (u.s === 1 && first(12, 0.45)) {
-    healFrom(b, "I12", u, u, u.max * 0.16);
+    healFrom(b, "I12", u, u, u.max * healRate(b, 16));
     itemBuff(b, u, "giftDodge", 0.3, 3);
   }
   // 熊猫各自保留自救机会。每件道具另可援护三名不同的队友，多只熊猫共享名额。
@@ -1372,18 +1376,18 @@ function emergencyItems(b, u) {
     if (panda && (b.bambooHeals || 0) < 3 && first(42, 0.5)) {
       b.bambooHeals = (b.bambooHeals || 0) + 1;
       clean(b, u, 1);
-      healFrom(b, "I42", panda, u, u.max * 0.15);
+      healFrom(b, "I42", panda, u, u.max * healRate(b, 15));
     }
     if (panda && (b.bambooGuards || 0) < 3 && first(80, 0.55)) {
       b.bambooGuards = (b.bambooGuards || 0) + 1;
       clean(b, u, Infinity);
-      healFrom(b, "I80", panda, u, u.max * 0.1);
+      healFrom(b, "I80", panda, u, u.max * healRate(b, 10));
       itemShield(b, panda, u, 80, 0.3, 6);
     }
   }
   if (u.s === 6 && first(42, 0.6)) {
     clean(b, u, 1);
-    healFrom(b, "I42", u, u, u.max * 0.12);
+    healFrom(b, "I42", u, u, u.max * healRate(b, 12));
   }
   if (u.dist >= 3 && first(54, 0.5)) {
     itemShield(b, u, u, 54, 0.15, 4);
@@ -1402,11 +1406,11 @@ function emergencyItems(b, u) {
   if (!b.line && first(98, 0.45, b)) {
     clean(b, u, Infinity);
     itemShield(b, u, u, 98, 0.36, 7);
-    healFrom(b, "I98", u, u, missing * 0.35);
+    healFrom(b, "I98", u, u, missing * healRate(b, 35));
     const second = by(live(b, false).filter((z) => z !== u), ratio)[0];
     if (second) itemShield(b, u, second, 98, 0.25, 7);
   }
-  if (first(126, 0.4)) healFrom(b, "I126", u, u, missing * 0.16);
+  if (first(126, 0.4)) healFrom(b, "I126", u, u, missing * healRate(b, 16));
   if (hp < 0.35) rallyItems(b, u);
   if (first(134, 0.5)) {
     // 当下所有主动技都已就绪时，保留一次减冷却给下一次成功施法。
@@ -1417,10 +1421,10 @@ function emergencyItems(b, u) {
   }
   if (first(137, 0.4, b)) {
     for (const z of live(b, false)) clean(b, z, Infinity);
-    healFrom(b, "I137", u, u, u.max * 0.45);
+    healFrom(b, "I137", u, u, u.max * healRate(b, 45));
     itemShield(b, u, u, 137, 0.25, 5);
     const ally = by(live(b, false).filter((z) => z !== u), ratio)[0];
-    if (ally) healFrom(b, "I137", u, ally, ally.max * 0.12);
+    if (ally) healFrom(b, "I137", u, ally, ally.max * healRate(b, 12));
   }
 }
 
@@ -1430,7 +1434,7 @@ function rallyItems(b, u) {
     b.tea = true;
     for (const z of live(b, false)) {
       clean(b, z, 2);
-      healFrom(b, "I110", u, z, z.max * 0.21);
+      healFrom(b, "I110", u, z, z.max * healRate(b, 21));
     }
   }
   if (flags(b, 136) && !b.conch) {
@@ -1466,7 +1470,7 @@ function attackItems(b, u, v) {
     if (flags(b, 18) && !(n % 5)) {
       const team = live(b, false);
       const lamp = flags(b, 102) && team.some((z) => z.base === "H0");
-      healFrom(b, "I18", u, by(team, ratio)[0], u.atk * (lamp ? 0.22 : 0.28));
+      healFrom(b, "I18", u, by(team, ratio)[0], u.atk * healRate(b, lamp ? 22 : 28));
     }
     if (flags(b, 68) && !(n % 3)) talentStrike(b, u, near(u, live(b, true)).at(-1), 115, false, "I68");
   }
@@ -1502,7 +1506,7 @@ function castItems(b, u, first) {
       u.studyWard = u.atk * 1.8;
       studyWard(b, u);
     }
-    if (flags(b, 30)) healFrom(b, "I30", u, u, u.max * 0.05);
+    if (flags(b, 30)) healFrom(b, "I30", u, u, u.max * healRate(b, 5));
     if (flags(b, 74)) {
       const targets = near(u, live(b, true)).slice(0, 2);
       for (const z of targets) talentStrike(b, u, z, targets.length === 1 ? 280 : 140, true, "I74");
@@ -1514,7 +1518,7 @@ function castItems(b, u, first) {
   }
   if (first && flags(b, 128)) {
     u.violinUntil = b.t + 140;
-    u.violinHeal = u.atk * 1.1;
+    u.violinHeal = u.atk * healRate(b, 110);
     playViolin(b, u);
   }
   if (flags(b, 140)) {
@@ -1522,7 +1526,7 @@ function castItems(b, u, first) {
     if (!b.kiteCasts) {
       remember(b, ITEM[140].name + " · " + u.name);
       for (const z of live(b, true)) talentStrike(b, u, z, 100, true, "I140");
-      for (const z of live(b, false)) healFrom(b, "I140", u, z, z.max * 0.05);
+      for (const z of live(b, false)) healFrom(b, "I140", u, z, z.max * healRate(b, 5));
     }
   }
 }
@@ -1532,7 +1536,7 @@ function playViolin(b, u) {
   const ally = by(live(b, false).filter((z) => z !== u && z.hp < z.max), ratio)[0];
   if (!ally || b.t < u.violinUntil && ratio(ally) >= 0.7) return;
   u.violinUntil = 0;
-  healFrom(b, "I128", u, ally, u.violinHeal + (ally.max - ally.hp) * 0.1);
+  healFrom(b, "I128", u, ally, u.violinHeal + (ally.max - ally.hp) * healRate(b, 10));
 }
 
 // 狐狸先锁定施法时攻击，等到有人低于血线再提供护盾。
@@ -1559,14 +1563,14 @@ function pulseItems(b) {
   }
   if (b.t % 80 === 0 && flags(b, 121)) {
     const team = live(b, false), capy = team.find((z) => z.s === 7);
-    if (capy) healFrom(b, "I121", capy, by(within(capy, 4, team), ratio)[0], capy.atk * 0.85);
+    if (capy) healFrom(b, "I121", capy, by(within(capy, 4, team), ratio)[0], capy.atk * healRate(b, 85));
   }
   if (b.t % 120 === 0 && flags(b, 92)) {
     const team = live(b, false), capy = team.find((z) => z.s === 7);
     if (capy) for (const z of by(team, ratio).slice(0, 2)) itemShield(b, capy, z, 92, 0.18, 5);
   }
   if (b.t % 160 === 0 && flags(b, 130))
-    for (const z of by(live(b, false), ratio).slice(0, 2)) healFrom(b, "I130", z, z, z.max * 0.07);
+    for (const z of by(live(b, false), ratio).slice(0, 2)) healFrom(b, "I130", z, z, z.max * healRate(b, 7));
   if (b.t % 140 === 0 && flags(b, 139) && live(b, false).length) {
     for (const z of live(b, false)) itemShield(b, z, z, 139, 0.1, 4);
     for (const z of live(b, true)) slow(b, z, 0.3, 60);
@@ -1593,7 +1597,7 @@ function statusItemDamage(b, v, boosts) {
 function directItemEffects(b, u, v, lost, shattered, low) {
   if (u.enemy) {
     if (!alive(v) || v.dist >= 3) return;
-    if (v.taken === 4 && flags(b, 100)) healFrom(b, "I100", v, v, v.max * 0.18);
+    if (v.taken === 4 && flags(b, 100)) healFrom(b, "I100", v, v, v.max * healRate(b, 18));
     if (lost > 0 && flags(b, 46) && alive(u)) hitFrom(b, "I46", v, u, 0.28, true, false, lost);
     return;
   }
@@ -1601,7 +1605,7 @@ function directItemEffects(b, u, v, lost, shattered, low) {
   if (shattered && flags(b, 108)) shortenSkills(b, u, 20);
   if (lost > 0) {
     const wolf = low && u.s === 3 && flags(b, 71);
-    const drain = (u.itemDrain || 0) + (wolf ? 0.25 : 0);
+    const drain = (u.itemDrain || 0) + (wolf ? healRate(b, 25) : 0);
     if (drain) healFrom(b, drainLabel(u, wolf), u, u, lost * drain);
   }
   if (!alive(v)) defeatRewards(b, u);
@@ -1614,7 +1618,7 @@ function defeatRewards(b, u) {
     shortenSkills(b, u, 40);
   }
   if (u.s === 3 && flags(b, 24)) {
-    healFrom(b, "I24", u, u, u.max * 0.12);
+    healFrom(b, "I24", u, u, u.max * healRate(b, 12));
     shortenSkills(b, u, 20);
   }
 }
@@ -1652,7 +1656,7 @@ const talentConditions = {
   veteran: (b, u) => u.hits >= 5,
   battered: (b, u) => u.taken >= 4,
 };
-const talentBonuses = {
+const baseTalentBonuses = {
   1: ["oak", { wall: 12, stone: 9 }],
   2: ["fresh", { edge: 10, feather: 8 }],
   3: ["opening", { feather: 16, breeze: 15 }],
@@ -1715,6 +1719,9 @@ const talentBonuses = {
   60: ["veteran", { ember: 12, edge: 7 }],
 };
 
+const talentBonuses = Object.fromEntries(Object.entries(baseTalentBonuses).map(([id, [condition, stats]]) =>
+  [id, [condition, stats.spring ? { ...stats, spring: healingPercent(stats.spring) } : stats]]));
+const talentStatsFor = (b, id) => (b.balanceVersion >= 8 ? talentBonuses : baseTalentBonuses)[id]?.[1];
 const veilDuration = 240;
 function applyTalentStats(b, u, friends) {
   if (u.tal === 98 && !u.iron) {
@@ -1727,7 +1734,7 @@ function applyTalentStats(b, u, friends) {
   }
   const entry = talentBonuses[u.tal];
   if (!entry || !talentConditions[entry[0]](b, u, friends)) return;
-  const bonus = entry[1];
+  const bonus = talentStatsFor(b, u.tal);
   u.auras.push(...Object.keys(bonus));
   if (bonus.wall) addReduction(u, "T" + u.tal, bonus.wall / 100);
   u.atk *= 1 + (bonus.edge || 0) / 100;
@@ -1815,8 +1822,8 @@ function attackTalent(b, u, v) {
       if (!(n % 5) && !(u.fruitAt > b.t)) {
         u.fruitAt = b.t + 100;
         const [first, second] = by(live(b, false), ratio);
-        healFrom(b, "T" + u.tal, u, first, u.atk * 0.3);
-        if (second) healFrom(b, "T" + u.tal, u, second, u.atk * 0.2);
+        healFrom(b, "T" + u.tal, u, first, u.atk * healRate(b, 30));
+        if (second) healFrom(b, "T" + u.tal, u, second, u.atk * healRate(b, 20));
       }
       break;
     case 95:
@@ -1872,7 +1879,7 @@ function shellWard(b, u) {
   if (b.t < u.shellUntil && ratio(allies[0]) >= 0.75) return;
   for (const z of allies.slice(0, 3)) {
     talentShield(b, u, z, u.shellAmount, 7);
-    healFrom(b, "T" + u.tal, u, z, (z.max - z.hp) * 0.15);
+    healFrom(b, "T" + u.tal, u, z, (z.max - z.hp) * healRate(b, 15));
   }
   u.shellUntil = 0;
 }
@@ -1897,7 +1904,7 @@ function castTalent(b, u, k, events) {
     case 84:
       if (!(u.tideAt > b.t)) {
         u.tideAt = b.t + 80;
-        healFrom(b, "T" + u.tal, u, by(live(b, false), ratio)[0], u.atk * 0.38);
+        healFrom(b, "T" + u.tal, u, by(live(b, false), ratio)[0], u.atk * healRate(b, 38));
       }
       break;
     case 97:
@@ -1918,7 +1925,7 @@ function castTalent(b, u, k, events) {
         if (!mercy && !events.some((e) => e.kind === "heal") && u.cds[k] > b.t)
           u.cds[k] = Math.max(b.t, u.cds[k] - 20);
         b.jobs.push({ kind: "repeat", origin: "T102", at: b.t + 12, u: u.id, skill: k,
-          rank: Math.max(1, rank(u, k)), events, retarget: true, power: u.atk * (mercy ? 0.25 : 0.9) });
+          rank: Math.max(1, rank(u, k)), events, retarget: true, ...repeatPower(b, u.atk, mercy ? 25 : 90) });
       }
       break;
     case 119:
@@ -1926,7 +1933,7 @@ function castTalent(b, u, k, events) {
         const other = by(live(b, false).filter((z) => z !== u), ratio)[0];
         for (const z of other ? [u, other] : [u]) {
           enchant(b, z, 0.24, 6, false, u);
-          healFrom(b, "T" + u.tal, u, z, z.max * 0.06);
+          healFrom(b, "T" + u.tal, u, z, z.max * healRate(b, 6));
         }
       }
       break;
@@ -1940,7 +1947,7 @@ function tickTalent(b, u) {
   if (id <= 60) {
     if ((id === 8 || id === 12) && ratio(u) < 0.8) {
       u.proced = true;
-      if (id === 8) healFrom(b, "T" + u.tal, u, u, u.max * 0.16);
+      if (id === 8) healFrom(b, "T" + u.tal, u, u, u.max * healRate(b, 16));
       else talentShield(b, u, u, u.max * 0.16, 8);
     } else if (id === 19 && u.auras.includes("wall") && ratio(u) < 0.8) {
       u.proced = true;
@@ -1952,7 +1959,7 @@ function tickTalent(b, u) {
   const pal = () => by(live(b, false).filter((z) => z !== u), ratio)[0];
   const give = (v, key, amount, seconds) => applyEnchantment(b, v, key, amount, t + seconds * 20, u);
   const ward = (v, fraction, seconds) => talentShield(b, u, v, v.max * fraction, seconds);
-  const recover = (v, fraction) => healFrom(b, "T" + u.tal, u, v, v.max * fraction);
+  const recover = (v, percent) => healFrom(b, "T" + u.tal, u, v, v.max * healRate(b, percent));
   // 破盾类天赋只在没有外部护盾、尚未触发时提供一次启动机会。
   if (id >= 85 && id <= 87 && !u.broken && !u.budWard && !guard(u) && ratio(u) < 0.75) {
     u.budWard = true;
@@ -1963,17 +1970,17 @@ function tickTalent(b, u) {
       if (ratio(u) >= 0.5) return;
       clean(b, u, 1);
       ward(u, 0.2, 6);
-      recover(u, 0.15);
+      recover(u, 15);
       break;
     case 63:
       if (!live(b, false).some((z) => ratio(z) < 0.75)) return;
-      for (const z of lowest(3)) healFrom(b, "T" + u.tal, u, z, u.atk * 1.2 + (z.max - z.hp) * 0.1);
+      for (const z of lowest(3)) healFrom(b, "T" + u.tal, u, z, u.atk * healRate(b, 120) + (z.max - z.hp) * healRate(b, 10));
       break;
     case 64:
       if (ratio(u) >= 0.5) return;
       clean(b, u, 1);
       ward(u, 0.25, 7);
-      recover(u, 0.08);
+      recover(u, 8);
       break;
     case 65:
       if (ratio(u) >= 0.5) return;
@@ -1982,7 +1989,7 @@ function tickTalent(b, u) {
       break;
     case 66:
       if (ratio(u) >= 0.45) return;
-      healFrom(b, "T" + u.tal, u, u, (u.max - u.hp) * 48 / 100);
+      healFrom(b, "T" + u.tal, u, u, (u.max - u.hp) * healRate(b, 48));
       ward(u, 0.1, 5);
       break;
     case 67:
@@ -1999,7 +2006,7 @@ function tickTalent(b, u) {
       break;
     case 69:
       if (!b.fallen) return;
-      for (const z of live(b, false)) recover(z, 0.1);
+      for (const z of live(b, false)) recover(z, 10);
       break;
     case 70:
       if (!u.tookcrit && ratio(u) >= 0.55) return;
@@ -2014,7 +2021,7 @@ function tickTalent(b, u) {
     case 72:
       if (!u.tookcrit && ratio(u) >= 0.55) return;
       clean(b, u, 2);
-      recover(u, 0.21);
+      recover(u, 21);
       ward(u, 0.15, 6);
       break;
     case 73:
@@ -2025,7 +2032,7 @@ function tickTalent(b, u) {
       else {
         give(u, "giftRate", 0.4, 7);
         give(u, "giftPower", 0.2, 7);
-        recover(u, 0.2);
+        recover(u, 20);
         ward(u, 0.18, 6);
         const ally = pal();
         if (ally) ward(ally, 0.16, 6);
@@ -2035,7 +2042,7 @@ function tickTalent(b, u) {
       if (!u.controlled && ratio(u) >= 0.5) return;
       for (const z of talentPair(u, live(b, false))) {
         clean(b, z, 1);
-        healFrom(b, "T" + u.tal, u, z, u.atk * 1.3 + z.max * 0.06);
+        healFrom(b, "T" + u.tal, u, z, u.atk * healRate(b, 130) + z.max * healRate(b, 6));
       }
       break;
     case 79:
@@ -2052,7 +2059,7 @@ function tickTalent(b, u) {
       if (!u.critted) return;
       const [z] = lowest(1);
       clean(b, z, 1);
-      healFrom(b, "T" + u.tal, u, z, u.atk * 140 / 100);
+      healFrom(b, "T" + u.tal, u, z, u.atk * healRate(b, 140));
       break;
     }
     case 82:
@@ -2061,7 +2068,7 @@ function tickTalent(b, u) {
     case 85:
       if (!u.broken) return;
       ward(u, 0.12, 5);
-      recover(u, 0.06);
+      recover(u, 6);
       break;
     case 86:
       if (!u.broken) return;
@@ -2072,7 +2079,7 @@ function tickTalent(b, u) {
       break;
     case 87:
       if (!u.broken) return;
-      for (const z of lowest(2)) healFrom(b, "T" + u.tal, u, z, u.atk * 1.1);
+      for (const z of lowest(2)) healFrom(b, "T" + u.tal, u, z, u.atk * healRate(b, 110));
       break;
     case 88:
     case 89:
@@ -2086,14 +2093,14 @@ function tickTalent(b, u) {
       if (id === 90)
         for (const z of lowest(3)) {
           clean(b, z, 1);
-          recover(z, 0.15);
+          recover(z, 15);
         }
       break;
     case 93:
       if (t >= 120 && t <= 280 && !(t % 40)) {
-        recover(u, 0.05);
+        recover(u, 5);
         const other = talentPair(u, live(b, false))[1];
-        if (other) recover(other, 0.02);
+        if (other) recover(other, 2);
       }
       return;
     case 94: {
@@ -2102,7 +2109,7 @@ function tickTalent(b, u) {
       move(u, z, clamp(gap(u, z) - 0.5, 0, 2));
       clean(b, z, 1);
       talentShield(b, u, z, u.atk * 2.4, 7);
-      recover(z, 0.25);
+      recover(z, 25);
       ward(u, 0.16, 7);
       const other = by(live(b, false).filter((p) => p !== u && p !== z), ratio)[0];
       if (other) ward(other, 0.16, 7);
@@ -2112,7 +2119,7 @@ function tickTalent(b, u) {
       // 附加的防护不消耗首次免控，触发顺序与受控的先后无关。
       if (!u.iron && ratio(u) >= 0.6) return;
       ward(u, 0.25, 7);
-      recover(u, 0.14);
+      recover(u, 14);
       break;
     case 103:
       if (t !== 160) return;
@@ -2120,12 +2127,12 @@ function tickTalent(b, u) {
       break;
     case 105:
       if (u.taken < 3) return;
-      recover(u, 0.1);
+      recover(u, 10);
       break;
     case 107:
       if (ratio(u) >= 0.65) return;
       clean(b, u, 1);
-      recover(u, 0.07);
+      recover(u, 7);
       break;
     case 108:
     case 120: {
@@ -2133,18 +2140,18 @@ function tickTalent(b, u) {
       if (!z || ratio(z) >= (id === 108 ? 0.6 : 0.3)) return;
       if (id === 108) ward(z, 0.1, 4);
       else {
-        recover(z, 0.25);
+        recover(z, 25);
         ward(z, 0.25, 5);
       }
       break;
     }
     case 109:
-      if (!(t % 120)) healFrom(b, "T" + u.tal, u, lowest(1)[0], u.atk * 0.4);
+      if (!(t % 120)) healFrom(b, "T" + u.tal, u, lowest(1)[0], u.atk * healRate(b, 40));
       return;
     case 111:
       if (!clean(b, u, 1) && ratio(u) >= 0.5) return;
       ward(u, 0.14, 6);
-      recover(u, 0.08);
+      recover(u, 8);
       break;
     case 114:
       if (!(t % 140)) {
@@ -2155,7 +2162,7 @@ function tickTalent(b, u) {
       return;
     case 116:
       if (!(t % 120))
-        for (const z of lowest(2)) healFrom(b, "T" + u.tal, u, z, u.atk * 0.35);
+        for (const z of lowest(2)) healFrom(b, "T" + u.tal, u, z, u.atk * healRate(b, 35));
       return;
     case 117:
       if (t !== 100) return;
@@ -2166,7 +2173,7 @@ function tickTalent(b, u) {
       break;
     case 121:
       if (ratio(u) >= 0.45) return;
-      healFrom(b, "T" + u.tal, u, u, (u.max - u.hp) * 0.6);
+      healFrom(b, "T" + u.tal, u, u, (u.max - u.hp) * healRate(b, 60));
       ward(u, 0.15, 6);
       shortenSkills(b, u, Infinity);
       break;
@@ -2175,7 +2182,7 @@ function tickTalent(b, u) {
       b.talentChorus = true;
       for (const z of live(b, false)) {
         clean(b, z, Infinity);
-        recover(z, 0.18);
+        recover(z, 18);
         give(z, "giftRate", 0.25, 6);
       }
       break;
@@ -2207,6 +2214,14 @@ function enemyCooldown(b, ticks) {
 const trickCooldown = (b, boss) => enemyCooldown(b, boss ? 180 : 140);
 const artCooldown = (b) => enemyCooldown(b, 96);
 
+// 回声可以同时复制伤害、治疗和护盾。只调整治疗强度，模仿的额外加成单独取整。
+function repeatPower(b, attack, percent, bonus = 0) {
+  return {
+    power: attack * (percent + bonus) / 100,
+    healPower: attack * (healingPercent(percent, b) + healingPercent(bonus, b)) / 100,
+  };
+}
+
 // 敌方战技和首领招式复用技能回声队列，记录原目标与施法时的数值。
 // 普攻特长、场地、持续伤害和回声本身不经过这三个入口。
 function echoEnemySkill(b, u, v, amount, event, skill) {
@@ -2214,7 +2229,7 @@ function echoEnemySkill(b, u, v, amount, event, skill) {
   if (!effect?.repeat || !alive(v)) return;
   b.jobs.push({
     kind: "repeat", origin: "回声阵/" + skill, at: b.t + 20 * effect.delay, u: u.id,
-    power: amount * effect.repeat / 100,
+    ...repeatPower(b, amount, effect.repeat),
     events: [{ target: v.id, w: 1, ...event }],
   });
 }
@@ -2366,8 +2381,18 @@ function passiveLevel(u, k) {
   return passiveId(u) === k + "p" ? u.passiveLv || 1 : knows(u, k + "p");
 }
 /** 读取对应转职阶段的技能数值。参数：u（单位）、k（路线编号）。返回：参数对象。 */
-function tuning(u, k) {
-  return SK[k].tuning[Math.max(0, rank(u, k) - 1)];
+// 旧战斗按原始职业倍率重放。无战场参数的整备和图鉴读取当前配置。
+function tuning(u, k, b) {
+  const i = Math.max(0, rank(u, k) - 1), d = SK[k].tuning[i];
+  if (!b || b.balanceVersion >= 8) return d;
+  switch (k) {
+    case "H1": return { ...d, p: [40.5, 50.4, 63][i], a: [37.8, 44.1, 52.2][i] };
+    case "H3": return { ...d, p: [36, 38, 50][i] };
+    case "P2": return { ...d, heal: [110, 145, 180][i], splitHeal: 135 };
+    case "P3": return { ...d, refund: 50 };
+    case "M3": return { ...d, heal: d.a };
+    default: return d;
+  }
 }
 /** 便签与战斗使用相同的被动升级倍率。 */
 function passiveScale(k, lv) {
@@ -2375,9 +2400,9 @@ function passiveScale(k, lv) {
     ? buff(lv) : boost(lv);
 }
 /** 计算被动技能的实际强度。参数：u（单位）、k（路线编号）。返回：生效数值。 */
-function passiveValue(u, k) {
+function passiveValue(u, k, b) {
   const lv = passiveLevel(u, k);
-  return lv ? tuning(u, k).p * passiveScale(k, lv) : 0;
+  return lv ? tuning(u, k, b).p * passiveScale(k, lv) : 0;
 }
 /** 汇总职业光环。参数：u（单位）、all（单位集合）、k（路线编号）。返回：光环强度。 */
 function classAura(u, all, k) {
@@ -2512,7 +2537,7 @@ function afterAttack(b, u, v, aim) {
     const first = b.fx.length;
 
     const d = tuning(u, k),
-      p = passiveValue(u, k) / 100;
+      p = passiveValue(u, k, b) / 100;
     switch (k) {
       case "W1":
         if (careerStage(b,u,k)===3) {
@@ -2768,7 +2793,7 @@ function randomCurses(b,u,enemies,stage,power,secs) {
 const regionTricks = [
   null,
   ["E16", "叶锋横扫", "横扫最前排，对沿线伙伴各造成65%物伤。前排可错开站位"],
-  ["E07", "雾铃泉", "治疗水圈内生命比例最低的1名友军，回复量为施法者攻击的80%。可打断"],
+  ["E07", "雾铃泉", "治疗水圈内生命比例最低的1名友军，回复量为施法者攻击的72%。可打断"],
   ["E03", "双沙坑", "在最近和最远的伙伴脚下先后形成沙坑，每个沙坑对1.25格内的伙伴各造成35%物伤"],
   ["E21", "冰棱", "向最远的伙伴发射冰棱，沿线伙伴受到55%法伤，攻速降低10%，持续1.5秒"],
   ["E22", "磁轨", "在相距最远的2名伙伴之间放电，对沿线伙伴各造成60%法伤"],
@@ -2818,7 +2843,7 @@ function startRegionalTrick(b,u,v) {
       add({x:9,y},0.65,0,1.2,{x:0,y});
       break;
     }
-    case 2: add(ally,0.8,1.6); break;
+    case 2: add(ally,healRate(b, 80),1.6); break;
     case 3:
       add(ranked[0],0.35,1.25);
       if (far !== ranked[0]) add(far,0.35,1.25,0,spot(u),26);
@@ -3375,7 +3400,7 @@ function resolveWarning(b, w, u) {
     const fraction = giantShieldPercent(b.balanceVersion ? b.stage : 0) / 100;
     enemySkillShield(b, u, u, u.max * fraction, 80, "巨盾");
   }
-  if (k === "S4") enemySkillHeal(b, u, u, u.max * 0.06, Omen[k]);
+  if (k === "S4") enemySkillHeal(b, u, u, u.max * healRate(b, 6), Omen[k]);
   if (k === "S5" || k === "B2") {
     let big = k === "B2";
     for (let i = 0; i < (big ? 2 : 1); i++)
@@ -3442,7 +3467,7 @@ function hazards(b) {
       poseCue(b, u, ally, "医治", "support");
       cueSound(b, "impact_ward");
       if (ally !== u) fx(b, "grace", u, ally, "", 10);
-      if (enemySkillHeal(b, u, ally, 1.4 * u.atk, "游医/医治")) grantSign(b, u, ally, "giftRegen", 0.1, 2);
+      if (enemySkillHeal(b, u, ally, healRate(b, 140) * u.atk, "游医/医治")) grantSign(b, u, ally, "giftRegen", 0.1, 2);
       countFormationCast(b, u, "游医/医治");
     }
     if (k === "E08" && enemyPeriodDue(b, u, 120, 20))
@@ -3696,15 +3721,15 @@ const TRICKS = {
   鼓舞: "3格内的友军攻速提高15%，持续3秒",
   授旗: "为3格内生命比例最低的最多3名友军加盾3秒，盾值为施法者攻击的65%",
   追刃: "造成65%物伤。若目标生命低于50%，改为105%物伤",
-  净泉: "为4格内生命比例最低的友军解除1项异常，并回复相当于施法者攻击70%的生命",
-  回春: "治疗4格内生命比例最低的2名友军，每人回复施法者攻击80%的生命",
+  净泉: "为4格内生命比例最低的友军解除1项异常，并回复相当于施法者攻击63%的生命",
+  回春: "治疗4格内生命比例最低的2名友军，每人回复施法者攻击72%的生命",
   火油: "点燃目标及其周围1.6格内的伙伴，每秒造成20%法伤，持续3秒",
   绊索: "造成50%物伤，并使目标无法移动0.7秒",
   破甲: "造成65%物伤，本次攻击无视目标50%的护甲",
   凿击: "造成70%物伤。若目标有护盾，改为115%物伤",
   震地: "对周围2格内的伙伴各造成60%物伤，使其移速降低25%，持续1.4秒",
   雷弧: "向目标2.4格内最近的另一名伙伴弹射，最多命中3名不同伙伴，各造成50%法伤",
-  汲能: "造成75%法伤。命中后，施法者回复自身攻击60%的生命",
+  汲能: "造成75%法伤。命中后，施法者回复自身攻击54%的生命",
   贯穿: "贯穿前方直线上的伙伴，各造成65%物伤",
   旋斩: "对周围1.8格内的伙伴各造成75%物伤",
   拖钩: "对4格内的目标造成55%物伤，并将其拉近最多1.8格",
@@ -3786,10 +3811,10 @@ function tryTrick(b, u, v) {
       break;
     case "净泉":
       clean(b, friends[0], 1);
-      enemySkillHeal(b, u, friends[0], 0.7 * u.atk);
+      enemySkillHeal(b, u, friends[0], healRate(b, 70) * u.atk);
       break;
     case "回春":
-      for (const z of friends.slice(0, 2)) enemySkillHeal(b, u, z, 0.8 * u.atk);
+      for (const z of friends.slice(0, 2)) enemySkillHeal(b, u, z, healRate(b, 80) * u.atk);
       break;
     case "盾推":
       if (strike(v, 0.6) && alive(v) && !(v.immune > t)) move(v, u, -1);
@@ -3831,7 +3856,7 @@ function tryTrick(b, u, v) {
         if (u.code === "E22") grantSign(b, u, v, "hexLink", 0.1, 3);
       }
       break;
-    case "汲能": if (strike(v, 0.75)) enemySkillHeal(b, u, u, 0.6 * u.atk); break;
+    case "汲能": if (strike(v, 0.75)) enemySkillHeal(b, u, u, healRate(b, 60) * u.atk); break;
     case "雷弧": {
       const seen = new Set();
       let from = u, z = v;
@@ -3888,7 +3913,7 @@ const bossArts = {
   S1: ["回马枪", "沿直线贯穿伙伴，造成80%物伤，使其移速降低30%，持续1.75秒。"],
   S2: ["盾墙反震", "震退周围2格内的伙伴1.15格，造成65%物伤。首领起手时有护盾则改为95%物伤。"],
   S3: ["影缚钉", "瞄准最后排的伙伴，对落点1.25格内的伙伴各造成70%物伤，并禁锢0.8秒。"],
-  S4: ["引灯渡火", "瞄准攻击最高的伙伴，对落点1.45格内的伙伴各造成75%法伤。命中后，敌方生命比例最低者回复首领攻击100%的生命，每次施放限1次。"],
+  S4: ["引灯渡火", "瞄准攻击最高的伙伴，对落点1.45格内的伙伴各造成75%法伤。命中后，敌方生命比例最低者回复首领攻击90%的生命，每次施放限1次。"],
   S5: ["合围猎哨", "标记范围内生命比例最低的伙伴，使其受到的伤害提高15%。首领和随从攻速提高15%，优先攻击该伙伴。效果持续3秒。"],
   B1: ["剪锋", "从两侧斜向攻击伙伴最密集处，每道攻击造成60%物伤。"],
   B2: ["铁索围城", "对伙伴密集处2.6格内的伙伴各造成65%物伤，并将其向中心拉近最多1.55格。"],
@@ -3897,7 +3922,7 @@ const bossArts = {
 const regionArts = [
   null,
   ["疾风叶刃", "横扫最前排，对沿线伙伴各造成70%物伤。"],
-  ["雾铃汲水", "对伙伴密集处1.8格内的伙伴各造成65%法伤。每命中1人，首领回复自身攻击35%的生命。"],
+  ["雾铃汲水", "对伙伴密集处1.8格内的伙伴各造成65%法伤。每命中1人，首领回复自身攻击31%的生命。"],
   ["双生流沙", "最近和最远的伙伴脚下先后塌陷。每处对1.35格内的伙伴各造成55%物伤，使其移速降低30%，持续1.75秒。"],
   ["霜脊冰棱", "向最远的伙伴射出冰棱，沿线伙伴受到70%法伤，攻速降低20%，持续2秒。"],
   ["磁轨弹射", "在相距最远的2名伙伴之间放电，对沿线伙伴各造成75%法伤，并将其推开1.15格。"],
@@ -4017,9 +4042,9 @@ function resolveArt(b, w, u, victims) {
   for (const v of victims) {
     const factor = effect === "share" ? power / victims.length : power;
     if (!enemySkillHit(b, u, v, factor, magic, 0, w.code)) continue;
-    if (effect === "drain") enemySkillHeal(b, u, u, u.atk * 0.35, w.code);
+    if (effect === "drain") enemySkillHeal(b, u, u, u.atk * healRate(b, 35), w.code);
     if (effect === "lamp" && !lit && alive(u)) {
-      enemySkillHeal(b, u, by(live(b, true), ratio)[0], u.atk, w.code);
+      enemySkillHeal(b, u, by(live(b, true), ratio)[0], u.atk * healRate(b, 100), w.code);
       lit = true;
     }
     if (!alive(v) || v.immune > b.t) continue;
@@ -4142,7 +4167,7 @@ function basic(b, u, v) {
     swing.kind = "support";
     u.hexReverse = 0;
     signTrail(b, "hexReverse", u, v);
-    healFrom(b, "hexReverse", fetchU(b, u.hexReverseSource), v, u.atk * u.hexReverseBy);
+    healFrom(b, "hexReverse", fetchU(b, u.hexReverseSource), v, u.atk * healRate(b, u.hexReverseBy * 100));
     return;
   }
   if (u.giftReach > b.t && gap(u, v) > u.dist) signTrail(b, "giftReach", u, v);
@@ -4313,7 +4338,7 @@ function cast(b, u) {
   const start = b.fx.length;
   remember(b, u.name + "施放" + SK[k].name);
   const stage = careerStage(b,u,k);
-  const d = SK[k].tuning ? tuning(u, k) : null,
+  const d = SK[k].tuning ? tuning(u, k, b) : null,
     // 旧战斗保留三转同心誓的250%盾量，以及春潮祷告原来的分段治疗倍率。
     a = k === "P1" && rank(u,k) === 3 && !(b.balanceVersion >= 3) ? 2.5 :
       k === "H1" && !(b.balanceVersion >= 4) ? [42,49,58][Math.max(0,rank(u,k)-1)] / 100 : (d?.a || 0) / 100;
@@ -4403,7 +4428,7 @@ function cast(b, u) {
       for (const z of within(p, 1.5, E).slice(0, 4)) doHit(z, 1.6, true);
       break;
     case "H0":
-      doHeal(v, b.balanceVersion >= 4 ? 1.62 : 1.8);
+      doHeal(v, b.balanceVersion >= 4 ? healRate(b, 162) : 1.8);
       break;
     case "W1": {
       fx(b, "whirl", u, null, d.radius, 14);
@@ -4514,9 +4539,9 @@ function cast(b, u) {
           (z) => z.hp,
         )[0];
         if (ally) {
-          const part = stage===3 && struck>=2 && !dispelled ? d.heal/400 : 0;
-          doHeal(ally,d.heal/100-part);
-          if (part) doShield(ally,part,40);
+          const split = stage === 3 && struck >= 2 && !dispelled;
+          doHeal(ally, (split ? d.splitHeal : d.heal) / 100);
+          if (split) doShield(ally, d.splitShield / 100, 40);
         }
       }
       break;
@@ -4650,7 +4675,7 @@ function cast(b, u) {
         pose.dx = target.x;
         pose.dy = target.y;
         pose.target = target.id;
-        doHeal(target, a);
+        doHeal(target, d.heal / 100);
       }
       const pool = harm ? cursePool(b, target, E) : injured.length ? giftPool
         : ["giftMirror", "giftEcho", "giftRelay", "giftPower", "giftRate"];
@@ -4716,7 +4741,7 @@ function cast(b, u) {
   if (!events.length) return;
   const form = b.formation?.effect;
   if (form?.repeat)
-    job("repeat", 20 * form.delay, { origin: "回声阵", events, power: u.atk * form.repeat / 100 });
+    job("repeat", 20 * form.delay, { origin: "回声阵", events, ...repeatPower(b, u.atk, form.repeat) });
   for (let monkey of F.filter(
     /* 筛选可触发天赋的友军。参数：z。返回：是否匹配。 */
     (z) => z !== u && bonus(z, 5) && !(z.mimic > t),
@@ -4738,8 +4763,8 @@ function cast(b, u) {
       itemShield(b, monkey, by(F, ratio)[0], 76, 0.12, 6);
     if (monkey.s === 5 && flags(b, 36)) {
       const pal = u.hp < u.max ? u : by(F.filter((z) => z !== monkey), ratio)[0];
-      healFrom(b, "I36", monkey, monkey, monkey.max * 0.13);
-      if (pal) healFrom(b, "I36", monkey, pal, pal.max * 0.13);
+      healFrom(b, "I36", monkey, monkey, monkey.max * healRate(b, 13));
+      if (pal) healFrom(b, "I36", monkey, pal, pal.max * healRate(b, 13));
     }
     const kind = valid[0].kind ? "support" : valid[0].magic ? "magic" : "physical";
     fx(b, "cast", monkey, null, "模仿").skillType = kind;
@@ -4750,7 +4775,7 @@ function cast(b, u) {
       rank: 1,
       at: t + 1,
       u: monkey.id,
-      power: monkey.atk * (racialRate(monkey, 5) + (boosted ? 0.5 : 0)),
+      ...repeatPower(b, monkey.atk, Math.round(racialRate(monkey, 5) * 100), boosted ? 50 : 0),
       events: valid,
     });
   }
@@ -4758,7 +4783,7 @@ function cast(b, u) {
   if (flags(b, 119)) {
     const repeats = events.filter((e) => !(e.kind ? u.echoHelpAt > t : u.echoHitAt > t));
     if (repeats.length) {
-      job("repeat", 1, { origin: "I119", events: repeats, retarget: true, power: u.atk * 0.65 });
+      job("repeat", 1, { origin: "I119", events: repeats, retarget: true, ...repeatPower(b, u.atk, 65) });
       if (repeats.some((e) => e.kind)) u.echoHelpAt = t + 160;
       if (repeats.some((e) => !e.kind)) u.echoHitAt = t + 160;
     }
@@ -4809,7 +4834,7 @@ function pending(b) {
         if (!alive(z)) continue;
         if (!e.kind) fx(b, e.magic ? "spark" : gap(u, z) > 2 ? "arrow" : "slash", u, z, "", 6);
         if (e.kind === "heal" || e.kind === "shield") {
-          const applied = e.kind === "heal" ? healFrom(b, origin, u, z, e.w * j.power)
+          const applied = e.kind === "heal" ? healFrom(b, origin, u, z, e.w * (j.healPower ?? j.power))
             : shield(b, u, z, e.w * j.power, e.d, "回声", origin);
           if (applied) cueSound(b, "impact_ward");
           impact(applied);

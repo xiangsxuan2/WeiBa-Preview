@@ -3416,8 +3416,8 @@ function formationEffect({ effect: e }, enemy = false, { brief = false } = {}) {
   if (e.drain)
     describe(`直接攻击命中后，攻击者回复${target}本次损失生命的${e.drain}%`, `直接攻击吸血${e.drain}%`);
   if (e.repeat)
-    describe(`主动技能的${enemy ? "即时" : "首段"}伤害、治疗和护盾在${e.delay}秒后以${e.repeat}%强度再生效一次`,
-      `伤害、治疗和护盾以${e.repeat}%强度重复`);
+    describe(`主动技能的${enemy ? "即时" : "首段"}效果在${e.delay}秒后再生效一次，伤害和护盾强度为${e.repeat}%，治疗强度为${healingPercent(e.repeat)}%`,
+      `重复伤害和护盾${e.repeat}%，治疗${healingPercent(e.repeat)}%`);
   if (e.shred)
     describe(`每次直接命中使目标的护甲和魔抗各降低${e.shred}%，最多叠${e.stacks}层。本次攻击就能受益`,
       `直接命中降低${e.shred}%双防，最多${e.stacks}层`);
@@ -4038,7 +4038,7 @@ function itemHint(n, replace, choice) {
     return "当前可回响 " + party.filter((p) => echoSkills(p).length).length + " 人 · 原目标倒下可改选";
   if (((n === 18 && items.includes(102)) || (n === 102 && items.includes(18))) &&
       party.some((p) => p.base === "H0"))
-    return "两件同带 · 牧师在场时快递壶的基础回复为攻击的22%，再计算治疗加成";
+    return "两件同带 · 牧师在场时快递壶的基础回复为攻击的19%，再计算治疗加成";
   if (n === 102) return party.some((p) => p.base === "H0") ? "已有牧师上阵" : "当前缺少牧师";
   const group = choice || (n >= 61 && n <= 88 && (n - 61) % 3 === 0 ? GROUPS[(n - 61) / 3]
     : n === 92 || n === 112 ? [7] : n === 93 ? g.room : n === 113 && g.star != null ? [g.star] : null);
@@ -5078,7 +5078,7 @@ const battleTips = {
   S1: ["向最远的伙伴冲锋。", "后排错开站位，避开直线。", "lane"],
   S2: ["举起护盾，持续4秒。", "集中火力，尽快破盾。", "focus"],
   S3: ["跳到最远的伙伴身旁。", "留人护住后排，分开站位。", "jump"],
-  S4: ["回复生命上限的6%。", "留好控制，打断治疗。", "focus"],
+  S4: ["回复生命上限的5%。", "留好控制，打断治疗。", "focus"],
   S5: ["召来1名斥候，最多3次。", "先清随从，别让后排被围。", "adds"],
   B1: ["冲向伙伴最密集处。", "前后排错开，趁停顿反击。", "lane"],
   B2: ["召来2名投石手，最多3次。", "每5秒震击，远程别靠近。", "adds"],
@@ -6057,11 +6057,11 @@ const statusSigns = {
   giftMirror: ["镜匣", "mirror", (q, permanent, enemy) =>
     (enemy ? "受到直接攻击时，储存所损失生命的" : "受到直接攻击时，储存本次伤害的") + q + "%，下次普攻命中时" +
     (permanent ? "追加法伤，最多为当前攻击力的" + statusNumber(ENEMY_MIRROR_CAP * 100) + "%，释放后清空" : "全部化为追加法伤") + (enemy ? "" : "。伤害包括损失的生命和护盾实际抵挡的部分")],
-  giftRewind: ["回溯", "rewind", (q, permanent) => (permanent ? "每" + GIFT_CYCLE / 20 + "秒比较一次生命值，" : "记下当前生命，到期时") + "回复这段时间净损失生命的" + statusNumber(2*q) + "%"],
+  giftRewind: ["回溯", "rewind", (q, permanent, enemy, b) => (permanent ? "每" + GIFT_CYCLE / 20 + "秒比较一次生命值，" : "记下当前生命，到期时") + "回复这段时间净损失生命的" + healingPercent(2*q, b) + "%"],
   giftReach: ["长臂", "reach", (q) => "普攻距离延长" + statusNumber(q/20) + "格，技能范围不变"],
   giftEcho: ["留影", "echo", (q) => "普攻命中0.4秒后，残影追击造成攻击" + q + "%的法伤。目标倒下则追击离它最近的敌人"],
   giftComet: ["星步", "comet", (q) => "每主动移动1.5格，就向最近的敌人发射星弹，造成自身攻击" + statusNumber(q*1.5) + "%的法伤"],
-  giftBell: ["净铃", "bell", (q) => "每秒解除自身1项异常，并回复自身攻击" + q + "%的生命。若没有可解除的异常，改为对最近的敌人造成自身攻击" + statusNumber(q/2) + "%的法伤"],
+  giftBell: ["净铃", "bell", (q, permanent, enemy, b) => "每秒解除自身1项异常，并回复自身攻击" + healingPercent(q, b) + "%的生命。若没有可解除的异常，改为对最近的敌人造成自身攻击" + statusNumber(q/2) + "%的法伤"],
   giftRelay: ["合奏", "duet", (q) => "施放主动技能后，攻击最高的队友追击离施法者最近的敌人，造成自身攻击" + statusNumber(2*q) + "%的法伤。独自作战时由自己追击"],
   giftSeed: ["蒲公英", "seed", (q, permanent) => (permanent ? "每" + GIFT_CYCLE / 20 + "秒" : "到期时") + "送给最近的队友1项随机增益，强度" + q + "%，持续2秒。独自作战时送给自己。不会抽到蒲公英"],
   giftTwins: ["孪星", "twins", (q) => "每次实际回复生命时，向最近的敌人发射星弹，造成实际回复量" + q + "%的法伤"],
@@ -6069,10 +6069,10 @@ const statusSigns = {
   hexRecoil: ["走火", "recoil", (q) => "普攻命中后误伤3格内最近的同伴，造成自身攻击" + q + "%的法伤。附近无同伴则反噬自身"],
   hexMagnet: ["磁心", "magnet", (q) => "每秒吸引3格内最近两名同伴靠近至多1格，各受施法者攻击" + statusNumber(q/2) + "%的法伤。首领不移动"],
   hexLeash: ["牵线", "leash", (q) => "首次离开初始位置达到2格时被拉回并受到施法者攻击" + statusNumber(2*q) + "%的法伤，首领只受伤害"],
-  hexCandy: ["糖罐", "candy", (q) => "连续两次直接命中来自不同伙伴时，后一次攻击者回复施法者攻击" + q + "%的生命"],
+  hexCandy: ["糖罐", "candy", (q, permanent, enemy, b) => "连续两次直接命中来自不同伙伴时，后一次攻击者回复施法者攻击" + healingPercent(q, b) + "%的生命"],
   hexHive: ["蜂巢", "hive", (q) => "每受到3次直接命中，蜂群追加施法者攻击" + statusNumber(2*q) + "%的法伤"],
   hexCompass: ["迷途", "compass", (q) => "选敌范围比普攻射程远" + statusNumber(q/20) + "格，优先追击范围内最远的目标。被嘲讽时仍优先攻击嘲讽者"],
-  hexReverse: ["逆转", "reverse", (q) => "下次普攻改为给攻击目标回复自身攻击" + q + "%的生命，随后消失"],
+  hexReverse: ["逆转", "reverse", (q, permanent, enemy, b) => "下次普攻改为给攻击目标回复自身攻击" + healingPercent(q, b) + "%的生命，随后消失"],
   hexLonely: ["孤岛", "island", (q) => "每秒检查一次，2格内没有同伴时受到施法者攻击" + statusNumber(2*q) + "%的法伤"],
   hexKnell: ["丧钟", "knell", (q) => "同伴倒下时受到施法者攻击" + statusNumber(2*q) + "%的法伤，每0.5秒至多一次"],
   giftPower: ["强攻", "blade", (q) => "攻击提高" + q + "%"],
@@ -6082,8 +6082,8 @@ const statusSigns = {
   giftCrit: ["会心", "star", (q) => "直接攻击暴击率增加" + q + "个百分点"],
   giftDodge: ["轻盈", "wing", (q) => "闪避率增加" + statusNumber(q / 2) + "个百分点"],
   giftWard: ["坚韧", "ward", (q) => "减伤增加" + q + "个百分点"],
-  giftDrain: ["汲取", "drop", (q) => "直接攻击命中后，自身回复目标本次损失生命的" + q + "%"],
-  giftRegen: ["新生", "plus", (q, permanent) => "每秒回复最大生命的" + statusNumber(giftRegenAmount(100, q / 100, permanent)) + "%"],
+  giftDrain: ["汲取", "drop", (q, permanent, enemy, b) => "直接攻击命中后，自身回复目标本次损失生命的" + healingPercent(q, b) + "%"],
+  giftRegen: ["新生", "plus", (q, permanent, enemy, b) => "每秒回复最大生命的" + giftRegenPercent(q, permanent, b) + "%"],
   giftPierce: ["穿透", "arrow", (q) => "无视目标" + statusNumber(Math.min(80, q * 2)) + "%的护甲和魔抗"],
   giftTempo: ["蓄能", "clock", (q) => "主动技能冷却恢复速度提高" + q + "%"],
   hexPower: ["衰弱", "down", (q) => "攻击降低" + q + "%"],
@@ -6210,9 +6210,9 @@ function signIcon(key) {
   return `<svg class="signIcon" viewBox="-5 -5 34 35" aria-hidden="true"><path d="${signShape(key)}" fill="${signBackground(key)}"/>
     <path d="${statusPaths[icon]}" stroke="#fffbe1" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
-function signDescription(key, q = 0, permanent = false, enemy = permanent) {
+function signDescription(key, q = 0, permanent = false, enemy = permanent, b) {
   const describe = statusSigns[key][2];
-  return typeof describe === "function" ? describe(statusNumber(q), permanent, enemy) : describe;
+  return typeof describe === "function" ? describe(statusNumber(q), permanent, enemy, b) : describe;
 }
 const signatureRules = {
   S1: "每主动移动1.5格发射1颗星弹。错开站位，避免奔袭贯穿多人。",
@@ -6222,15 +6222,15 @@ const signatureRules = {
   S5: "每5秒送出1项强度15%的随机增益，持续2秒，优先给召来的斥候。尽快清理随从。",
   B1: "破阵冲锋沿途最多发射3颗星弹，每颗造成首领攻击22.5%的法伤。前后排应错开站位。",
   B2: "首领施法后，攻击最高的随从追击，造成自身攻击30%的法伤。清除随从可阻止追击。",
-  B3: "每5秒回复本周期净损失生命的30%。半血破晓后停止回溯。",
+  B3: "每5秒回复本周期净损失生命的27%。半血破晓后停止回溯。",
 };
-function signRow(key, q, duration = "", permanent = false, code = "") {
-  let description = signDescription(key, q, permanent, permanent || !!code);
+function signRow(key, q, duration = "", permanent = false, code = "", b) {
+  let description = signDescription(key, q, permanent, permanent || !!code, b);
   if (signatureGift[code] === key && permanent) {
     if (code === "S2") description = "巨盾吸收直接伤害的15%化为下次普攻追加法伤，最多为自身攻击的75%，巨盾消失时清空";
     if (code === "B2") description = "施法后攻击最高的随从追击，造成其攻击30%的法伤，独自作战时无效";
     if (code === "S5") description = "每5秒转赠一项15%随机增益，持续2秒，优先给召来的斥候，其次最近同伴，独自作战时给自己";
-    if (code === "B3") description = signatureRules.B3;
+    if (code === "B3" && (!b || b.balanceVersion >= 8)) description = signatureRules.B3;
   }
   if (code === "E30" && key === "giftMirror" && !permanent)
     description += "，每次最多为自身攻击的50%";
@@ -6359,8 +6359,8 @@ function statusReport(b) {
           const info = progress ? `<span class="signProgress">${progress}<br>${time}</span>` : time;
           const value = k === "drum" ? Math.min(6, u.hits) * 4 :
             k === "roarGuard" ? u.roarGuardBy :
-            talentBonuses[u.tal]?.[1][k] ?? (u[k + "By"] || 0) * 100;
-          return signRow(k, value, info, end === PERMANENT, u.code);
+            talentStatsFor(b, u.tal)?.[k] ?? (u[k + "By"] || 0) * 100;
+          return signRow(k, value, info, end === PERMANENT, u.code, b);
         }).join("");
       }).join("");
     return rows ? "<h3>" + (enemy ? "敌人" : "伙伴") + "</h3>" + rows : "";
@@ -6613,6 +6613,10 @@ function currentSkillText(id, lv, rank) {
       case "haste": case "defense": case "effect": return strength(value);
       case "secs": return id === "W2" ? tauntSeconds(value, lv) : value;
       case "chance": return value.replace(d.p + "%", strength(d.p) + "%");
+      case "feature":
+        return id === "P2" && d.splitHeal
+          ? value.replace(d.splitHeal + "%", amount(d.splitHeal) + "%").replace(d.splitShield + "%", amount(d.splitShield) + "%")
+          : value;
       case "extra": return d.rescue ? value.replace(d.rescue + "%", amount(d.rescue) + "%") : value;
       default: return value;
     }
@@ -6665,7 +6669,7 @@ function baseSkillEffects(id, lv, rank) {
     case "F0": return skillMechanic("追加物伤", `普攻每命中3次，对第3次的目标追加攻击${amount(100)}%的物伤。一次普攻只计一次`);
     case "R0": return skillMechanic("连射物伤", `每箭造成攻击${amount(95)}%的物伤，两箭合计${amount(190)}%。首箭击败目标后取消第二箭`);
     case "M0": return skillMechanic("范围法伤", `落点周围1.5格内最多命中4人，每人受到攻击${amount(160)}%的法伤。各自按魔抗减伤`);
-    case "H0": return skillMechanic("单体治疗", `为范围内生命比例最低且低于85%的友军回复施法者攻击${amount(162)}%的生命。回复量不超过已损失的生命`);
+    case "H0": return skillMechanic("单体治疗", `为范围内生命比例最低且低于85%的友军回复施法者攻击${amount(145)}%的生命。回复量不超过已损失的生命`);
     case "W1p": return skillMechanic("剑气物伤", `普攻每命中3次放出剑气。${d.reach}格内沿途每名敌人受到攻击${amount(d.p)}%的物伤`);
     case "W3p": return skillMechanic("双相伤害", `普攻分为攻击${amount(d.p / 2)}%的物伤和${amount(d.p / 2)}%的法伤。物伤受护甲影响，法伤受魔抗影响`);
     case "P3p": return skillMechanic("追加法伤", `普攻命中后，额外造成攻击${amount(d.p)}%的法伤。追加伤害按目标魔抗减伤`);
