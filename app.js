@@ -2648,6 +2648,33 @@ const pawPrint = `<svg viewBox="8 9 24 24" aria-hidden="true" fill="currentColor
   <path d="M12 25Q20 12 28 25C31 33 23 29 20 29S9 33 12 25"/>
 </svg>`;
 
+// 取营地原画中间的格纹，沿同一条轮廓裁出布面、包边和针脚。布面不参与伙伴翻页。
+const picnicEdge = "M28 4 Q77 1 172 5 T325 4 Q338 4 338 14 L349 100 Q351 114 336 112 Q260 114 179 111 T17 112 Q0 114 2 100 L15 14 Q17 4 28 4Z";
+const picnicMat = `<svg class="picnicMat" aria-hidden="true" viewBox="0 0 351 116" preserveAspectRatio="none">
+  <defs>
+    <clipPath id="campCloth"><path d="${picnicEdge}"/></clipPath>
+    <linearGradient id="clothLight" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fffbe0" stop-opacity=".42"/>
+      <stop offset=".15" stop-color="white" stop-opacity=".08"/>
+      <stop offset=".85" stop-color="#fff6a9" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#be6316" stop-opacity=".22"/>
+    </linearGradient>
+  </defs>
+  <path d="${picnicEdge}" transform="translate(0 2)" fill="#b67934"/>
+  <image href="assets/camp.webp" x="-76.5" y="-584" width="504" height="900"
+    preserveAspectRatio="none" clip-path="url(#campCloth)"/>
+  <path d="${picnicEdge}" fill="url(#clothLight)" stroke="#fff8d2" stroke-width="1.5"/>
+  <path d="${picnicEdge}" transform="translate(5 5) scale(.9715 .914)" fill="none"
+    stroke="#d98137" stroke-opacity=".86" stroke-dasharray="4 4" stroke-linecap="round" stroke-width="1.55"/>
+</svg>`;
+
+const dragHand = `<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="#76401b"
+    stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M10 3l-4 4m4-4 4 4m-4-4v12" stroke="#0a7358" stroke-width="2.6"/>
+  <path d="M14 28c-1-3-3-4-6-7-3-4 0-6 3-4l3 2V9c0-4 5-4 5 0v5q2-3 4 0 3-1 4 2 4 0 2 6l-2 6Z" fill="#fff8da"/>
+  <path d="M14 27h13v3H14Z" fill="#e9a93d"/>
+</svg>`;
+
 // 备战临时超员只改变当前页和整备入口，开战仍由 beginFight 检查整队。
 let campPage = 0;
 function campBench(wait, summon) {
@@ -2665,13 +2692,20 @@ function campBench(wait, summon) {
   };
   const paging = last ? `<div class="benchPages">${arrow(-1)}<small>${campPage + 1}/${last + 1} 页</small>${arrow(1)}</div>` : "";
   const bell = summon || g.lucky ? btn(icon(8, "7cqw") + (summon ? "摇铃" : "保底"), openBell, "bellLink") : "";
-  const empty = last ? "" : `<span class="empty" aria-hidden="true">${pawPrint}</span>`.repeat(BENCH_LIMIT - page.length);
+  const tip = campTip(wait, summon);
+  const count = `${wait.length}/${BENCH_LIMIT}`;
+  const empty = `<span class="empty" aria-hidden="true">${pawPrint}</span>`.repeat(BENCH_LIMIT - page.length);
   return `<div class="benchHead${last ? " overLimit" : ""}">
-      <div class="reserveTag">备战 ${wait.length}/${BENCH_LIMIT}</div>
-      <div class="campHelp" aria-live="polite">${campTip(wait, summon)}</div>
+      <div class="benchHint${tip.length > 11 ? " detailed" : ""}">
+        ${last || bell ? "" : dragHand}<span class="campHelp" aria-live="polite">${tip}</span>
+      </div>
       ${paging}${bell}
     </div>
-    <div id="blanket" class="region">${page.map(campToken).join("")}${empty}</div>`;
+    <div class="benchRow" role="group" aria-label="备战 ${count}">
+      <div class="reserveTag" aria-hidden="true">备战<b>${count}</b></div>
+      ${picnicMat}
+      <div id="blanket" class="region">${page.map(campToken).join("")}${empty}</div>
+    </div>`;
 }
 
 function campTip(wait, summon) {
@@ -2721,6 +2755,7 @@ function camp() {
   const density = team.length >= 8 ? " fullParty" : team.length >= 5 ? " compact" : "";
   const plus = team.some(p => p.s === 7) ? `<span class="campExtra">${art("p7", "6cqw", "卡皮巴拉")}+1</span>` : "";
   return `${air()}
+    <div class="campMeadow" aria-hidden="true"></div>
     <div class="campHead">
       ${btn(svg("back"), hub, "campBack", g.singleStage ? "返回选关" : "返回旅店")}
       <h2>${innTile("maple")}${g.singleStage ? "单关整备" : "行前整备"}</h2>
@@ -13988,7 +14023,7 @@ function campDrop(p, x, y) {
   }
   if (target.id !== "grass" && target.id !== "blanket") return;
   const on = target.id === "grass";
-  // 单人备战时始终居中，拖回原区不应覆盖上一次可撤销的操作。
+  // 单人备战时无需重排，拖回原区不应覆盖上一次可撤销的操作。
   if (!on && !p.on && bench(g).length === 1) return;
   if (on && !p.on && !capable(g, p))
     return { target, hint: "上阵已满 · 松手选择替换伙伴", apply: () => toggle(p) };
