@@ -5709,18 +5709,24 @@ function signPoolTable(pool, name, q) {
 function talentPoolDetails(id) {
   return id === 119 ? signPoolTable(giftPool, "增益", 20) : "";
 }
-/** 技能说明直接按当前转数和等级展示，不另维护各级数值表。 */
-function poolDetails(id, lv, tier) {
-  if (!["K1", "K2", "H2p", "M3"].includes(id)) return "";
-  const q = poolStrength(id, lv, tier);
+/** 图鉴、技能便签和效果小窗共用候选状态及抽取规则。 */
+function skillPools(id) {
   const tips = {
     K1: "首份祝福　盾卫与圣骑士系抽镜匣、铁壁或坚韧，牧师和吉祥物系抽蓄能、纸鹤或合奏，法师系抽蓄能、合奏或穿透，其他伙伴抽迅击、会心或留影。",
     K2: "密集时更容易抽到传导、磁心、焰种，远离同伴时更容易抽到孤岛。对治盾型敌人更容易抽到枯萎。",
     M3: "全员满血时仅抽镜匣、留影、合奏、强攻或迅击。孤身且无援军的敌人不抽传导、磁心或丧钟。",
   };
-  return (tips[id] ? "<small>" + tips[id] + "</small>" : "") +
-    (id === "K2" ? "" : signPoolTable(giftPool, "增益", q)) +
-    (id === "K2" || id === "M3" ? signPoolTable(hexPool, "减益", q) : "");
+  const pools = [];
+  if (["K1", "H2p", "M3"].includes(id)) pools.push([giftPool, "增益"]);
+  if (["K2", "M3"].includes(id)) pools.push([hexPool, "减益"]);
+  return { pools, tip: tips[id] };
+}
+function poolDetails(id, lv, tier) {
+  const { pools, tip } = skillPools(id);
+  if (!pools.length) return "";
+  const q = poolStrength(id, lv, tier);
+  return (tip ? "<small>" + tip + "</small>" : "") +
+    pools.map(([pool, name]) => signPoolTable(pool, name, q)).join("");
 }
 // 常规状态的数值沿用战场说明。补充典型来源，方便从图标追溯到技能、天赋和道具。
 const signSources = {
@@ -6042,6 +6048,181 @@ function statusRenderer(c, calm, layout) {
 }
 
 
+// ui/skillEffects.js
+// 展示技能本身的数值。图标、状态名和指定强度的换算沿用战斗图例。
+function skillSign(key, seconds, trigger, effect) {
+  const kind = negativeSigns.has(key) ? "减益" : "增益";
+  const time = typeof seconds === "number" ? seconds + " 秒" : seconds;
+  const text = typeof effect === "string" ? effect : signDescription(key, effect);
+  return `<section class="effectRow">
+    <h4>${signIcon(key)}${statusSigns[key][0]}<span>${kind} · ${time}</span></h4>
+    <p>${trigger}${text}。</p>
+  </section>`;
+}
+
+// 没有附加状态的伤害、治疗和联动技能只解释自身机制，不为它们添加战场标记。
+function skillMechanic(title, text) {
+  return `<section class="effectRow"><h4>${title}</h4><p>${text}。</p></section>`;
+}
+
+function skillEffectRows(id, lv, rank) {
+  const d = SK[id.slice(0, 2)].tuning?.[rank - 1];
+  const amount = n => statusNumber(n * boost(lv));
+  const strength = n => statusNumber(n * buff(lv));
+  const shieldInfo = (n, seconds, target, extra = "") =>
+    skillSign("shield", seconds, target,
+      `获得施法者攻击${amount(n)}%的护盾${extra}。护盾先于生命抵挡伤害，同名取高，总量不超过受盾者最大生命的65%`);
+  const dot = (key, n, trigger, extra = "") =>
+    skillSign(key, 3, trigger, `每秒受到施法者攻击${amount(n)}%的法伤，共3次。同源刷新次数，不推迟下次伤害${extra}`);
+  switch (id) {
+    case "W0": return skillMechanic("扇形物伤", `正面120度内最多命中3人，每人受到攻击${amount(145)}%的物伤。各自按护甲减伤`);
+    case "S0": return skillMechanic("单体物伤", `对范围内生命上限最低的敌人造成攻击${amount(185)}%的物伤。选敌时只看生命上限`);
+    case "F0": return skillMechanic("追加物伤", `普攻每命中3次，对第3次的目标追加攻击${amount(100)}%的物伤。一次普攻只计一次`);
+    case "R0": return skillMechanic("连射物伤", `每箭造成攻击${amount(95)}%的物伤，两箭合计${amount(190)}%。首箭击败目标后取消第二箭`);
+    case "M0": return skillMechanic("范围法伤", `落点周围1.5格内最多命中4人，每人受到攻击${amount(160)}%的法伤。各自按魔抗减伤`);
+    case "H0": return skillMechanic("单体治疗", `为范围内生命比例最低且低于85%的友军回复施法者攻击${amount(180)}%的生命。回复量不超过已损失的生命`);
+    case "W1p": return skillMechanic("剑气物伤", `每次普攻命中累计到3次时，沿攻击方向放出剑气。${d.reach}格内沿途每名敌人受到攻击${amount(d.p)}%的物伤`);
+    case "W3p": return skillMechanic("双相伤害", `普攻分为攻击${amount(d.p / 2)}%的物伤和${amount(d.p / 2)}%的法伤。物伤受护甲影响，法伤受魔抗影响`);
+    case "P3p": return skillMechanic("追加法伤", `普攻命中后，额外造成攻击${amount(d.p)}%的法伤。追加伤害按目标魔抗减伤`);
+    case "F1p": return skillMechanic("追加物伤", `普攻每命中3次，对第3次的目标追加攻击${amount(d.p)}%的物伤。主动技能的三拳不计入普攻次数`);
+    case "R1p": return skillMechanic("分裂箭", `每次普攻另发${d.n - 1}支副箭，每支造成攻击${amount(d.p)}%的物伤。副箭可被路径上其他敌人挡下`);
+    case "R2p": return skillMechanic("贯穿物伤", `主目标身后宽${d.width}格的箭路上，最多再命中${d.n}人。每人受到攻击${amount(d.p)}%的物伤`);
+    case "R3p": return skillMechanic("弹射物伤", `每次在4格内寻找下一名敌人，最多再命中${d.n}人，每次造成攻击${amount(d.p)}%的物伤。同一支箭不会弹回已命中的目标`);
+    case "H1p": return skillMechanic("普攻治疗", `普攻命中后，随机一名受伤友军回复施法者攻击${amount(d.p)}%的生命。全员满血时不触发`);
+    case "K1": case "K2": case "H2p": case "M3": return skillRandomEffects(id, lv, rank);
+    case "P0": return shieldInfo(190, 4, "生命低于85%或被至少两名敌人锁定的友军中，生命比例最低者");
+    case "K0": return skillSign("lucky", "光环", "自身及2.5格内友军", `受到的伤害降低${strength(6)}%，同名只取最高值`);
+    case "W1": return skillSign("giftRate", 3, "一次旋斩命中至少3人时，", 20);
+    case "W2":
+      return skillSign("taunt", Math.round(20 * d.secs * buff(lv)) / 20, `${d.radius}格内的敌人`, "优先攻击施法者。小首领持续时间减半，大首领免疫") +
+        skillSign("roarGuard", 4, "有敌人抵抗嘲讽时，", `自身${signDescription("roarGuard", strength(d.defense))}。多人抵抗也只生效一次`) +
+        skillSign("giftMirror", 3, "施法后自身获得镜匣。", d.mirror);
+    case "W2p": return skillSign("focus", "被瞄准时", "每有一名敌人瞄准自己，", `护甲和魔抗各增加${strength(d.p)}点。敌人转移目标后失去这份加成`);
+    case "W3":
+      return dot("burn", d.burn, "火焰剑命中后，") +
+        skillSign("hexFuse", 3, "火焰剑命中主目标后，", 12) +
+        skillSign("stun", d.secs, "冰冻剑冻结主目标，", "使其无法移动、普攻或施法。小首领持续时间减半，大首领的冻结时间缩短至25%") +
+        skillSign("hexRate", 3, "冰冻剑命中主目标后，", 12) +
+        skillSign("hexLink", 3, "闪电剑命中主目标后，", 12);
+    case "P1":
+      return shieldInfo(d.a, d.secs, `自身及生命比例最低的${d.n}名队友`) +
+        skillSign("giftMirror", d.secs, "成功受盾后，", d.mirror) +
+        skillSign("giftRewind", 3, "仅对受盾的队友生效。", 12);
+    case "P1p":
+      return skillSign("oath", "光环", `${d.reach}格内的其他友军`,
+        `受到的伤害降低${strength(d.p)}%。自身和范围内的友军用盾挡下直接攻击且存活时，反击造成实际抵挡量${d.counter}%的法伤。同类反击只取最高值`);
+    case "P2": return skillMechanic("驱散增益", "命中后，最多从两名敌人身上各移除一项临时祝福或号角。护盾、光环和永久增益都会保留");
+    case "P2p": return skillSign("judgment", "光环", `${d.reach}格内的其他友军`, `伤害提高${strength(d.p)}%，可与赞歌相加。治疗量和护盾量不变`);
+    case "P3": return skillSign("giftDrain", 3, "献血后立即生效。", signDescription("giftDrain", 15) + "。本次挥剑也能回血");
+    case "S1": return skillMechanic("减益增伤", "刺击时按目标身上的不同减益计数，中毒、灼烧、击飞和薄暮也算。每种使本次伤害提高6%，最多提高18%");
+    case "S1p": return skillMechanic("伤害提高", `目标生命低于50%时，对其造成的伤害提高${strength(d.p)}%。生命正好一半时不生效`);
+    case "S2":
+      return dot("poison", d.burn, "飞刀命中后，", "。三把飞刀分别计毒") +
+        skillSign("hexWither", 3, "命中已中毒的敌人时，", 10);
+    case "S2p": return dot("poison", d.p, "普攻命中后，");
+    case "S3":
+      return skillSign("stealth", 1, "清除仇恨后，", "自身不会被敌人选中，仍可能受到范围伤害") +
+        skillSign("ambush", "下次普攻", "普攻命中后，", `追加自身攻击${amount(d.a)}%的物伤`) +
+        skillSign("hexBlind", 3, "伏击命中后，", 15);
+    case "S3p": return skillSign("flank", "开局", "沿侧翼接近最后排敌人时，", `以正常移速的${strength(d.p)}倍移动。接近到1.2格内或开局满2.75秒后结束`);
+    case "F1":
+      return skillSign("combo", d.secs, "出拳时，", `自身攻速提高${strength(d.haste)}%`) +
+        skillSign("hexHive", 3, "首拳命中后，", signDescription("hexHive", 10) + "。首拳计入三击");
+    case "F2":
+      return skillSign("airborne", 0.5, "命中后，", `将目标向外摔出${d.reach}格，碰到边界时停止。首领只受伤害`) +
+        skillSign("hexLonely", 3, "目标被摔出后，", 15);
+    case "F2p": return skillMechanic("伤害提高", `目标生命高于50%时，对其造成的伤害提高${strength(d.p)}%。生命正好一半时不生效`);
+    case "F3": return skillSign("giftPierce", 2, "施法时自身有盾，", signDescription("giftPierce", 10) + "。本次气功波立即生效");
+    case "F3p": return shieldInfo(d.p, 4, "普攻每命中3次，自身");
+    case "R1": return skillSign("hexFlaw", 3, "箭雨命中的敌人", 10);
+    case "R2":
+      return skillMechanic("优先选敌", "每箭优先从射程内已有蜂巢或暴露的敌人中选择。乱射本身不施加这两种减益") +
+        skillSign("hexHive", "已有状态", "", "每受到3次直接命中，蜂群追加法伤。每支命中的箭都计数，伤害由施加蜂巢的技能决定") +
+        skillSign("exposed", "已有状态", "", "受到的伤害提高，幅度由施加暴露的技能决定");
+    case "R3": return skillSign("hexLink", 3, "只对首箭命中的第一个目标生效。", 10);
+    case "M1":
+      return dot("burn", d.burn, "流星命中后，") +
+        skillSign("hexFuse", 2, "第二波最多给一名已灼烧的敌人附加焰种。", 12);
+    case "M1p": return dot("burn", d.p, "普攻命中后，");
+    case "M2":
+      return skillSign("slow", d.secs, "命中后，", `目标移速降低${d.slow}%。寒意降低的是攻速，两者可同时生效`) +
+        skillSign("hexBlunt", 3, "命中已有寒意的敌人时，", 15);
+    case "M2p": return skillSign("chill", 3, "普攻命中后，", `目标攻速降低${strength(d.p)}%。再次命中刷新时间，减速幅度取最高值`);
+    case "M3p": return skillMechanic("缩短冷却", "普攻命中后，所有正在冷却的主动技能各减少0.5秒" +
+      (d.p ? `，有${strength(d.p)}%概率再减少0.5秒` : ""));
+    case "H1":
+      return skillSign("prayer", 4, `生命比例最低的${d.n}名友军`, `立即回复施法者攻击${amount(d.a)}%的生命，之后每秒再回复一次，共4次`) +
+        skillSign("giftTwins", 4, "首次治疗前，生命比例最低的友军获得孪星。", 10);
+    case "H2":
+      return skillSign("chorus", d.secs, `范围内攻击最高的至多${d.n}名友军`, `伤害提高${strength(d.a)}%，护甲和魔抗各增加${strength(d.defense)}点。治疗量和护盾量不变`) +
+        skillSign("giftRelay", 4, "受益者中攻击最高的另一名队友获得合奏。", 10);
+    case "H3":
+      return shieldInfo(d.a, d.secs, "优先保护受伤或前排的两名友军，每人",
+        d.rescue ? `。另为生命低于70%且没有双生圣盾的其他友军中生命比例最低者补上${amount(d.rescue)}%的护盾` : "") +
+        skillSign("giftBell", 2, "成功受盾者中生命比例最低者获得净铃。", 12);
+    case "H3p": return skillMechanic("施盾治疗", `成功施加护盾时，受盾者回复本次实际盾值${strength(d.p)}%的生命。护盾没有生效时不触发`);
+    case "K1p": return skillSign("sun", "光环", "自身及全体队友", `攻速提高${strength(d.p)}%，同名只取最高值`);
+    case "K2p": return skillSign("dusk", "光环", "全体敌人", `移速降低${strength(d.p)}%，同名只取最高值`);
+  }
+}
+
+// 命运双面两张表分开翻看，切换时从表头开始读。
+function skillRandomEffects(id, lv, rank) {
+  const { pools, tip } = skillPools(id);
+  const q = poolStrength(id, lv, rank);
+  const seconds = id === "H2p" ? 3 : SK[id].tuning[rank - 1].secs;
+  const choices = pools.map(([pool, name], i) => {
+    const label = `随机${name} · ${pool.length}种`;
+    return pools.length === 1 ? `<span>${label}</span>`
+      : `<button aria-pressed="${!i}">${label}</button>`;
+  });
+  return `<div class="effectChoices">${choices.join("")}</div>` +
+    pools.map(([pool], i) => `<div class="effectPool"${i ? " hidden" : ""}>
+      <p>强度 ${statusNumber(q)}% · 持续 ${seconds} 秒</p>
+      ${tip ? `<small>${tip}</small>` : ""}
+      <small>同名取强，等强刷新。</small>
+      ${pool.map(key => signRow(key, q)).join("")}
+    </div>`).join("");
+}
+
+function showSkillEffects(id, lv, rank, stage) {
+  const dialog = layer.querySelector(".skillEffects");
+  dialog.innerHTML = `<div class="effectPaper">
+    <div class="detailTitle"><h3 class="inkHeadline">${SK[id].name}</h3></div>
+    <div class="effectStage">${stage} · Lv.${lv}</div>
+    <form method="dialog"><button class="effectClose" aria-label="关闭效果详解">${svg("close")}</button></form>
+    <div class="effectBody">${skillEffectRows(id, lv, rank)}</div>
+    <span class="effectMore" aria-hidden="true"></span>
+  </div>`;
+  const body = dialog.querySelector(".effectBody");
+  const tabs = body.querySelectorAll(".effectChoices button");
+  const lists = body.querySelectorAll(".effectPool");
+  function scrollHint() {
+    body.classList.toggle("moreBelow", body.scrollHeight > body.clientHeight + body.scrollTop + 1);
+  }
+  body.onscroll = scrollHint;
+  tabs.forEach((tab, i) => {
+    tab.onclick = () => {
+      tabs.forEach((button, index) => {
+        button.setAttribute("aria-pressed", String(index === i));
+        lists[index].hidden = index !== i;
+      });
+      body.scrollTop = 0;
+      scrollHint();
+    };
+  });
+  // 点击纸面外关闭，浏览器负责焦点限制、Esc 和关闭后的焦点恢复。
+  dialog.onclick = e => {
+    if (e.target === dialog) dialog.close();
+  };
+  dialog.onclose = () => sound("close");
+  dialog.showModal();
+  if (body.scrollHeight > body.clientHeight) body.tabIndex = 0;
+  scrollHint();
+  Transition.shift(dialog);
+}
+
+
 // ui/album.js
 // 展示图鉴、技能详情、伙伴档案和旅程记录。
 /** 伙伴资料中的技能按本职、继承顺序排列。 */
@@ -6073,6 +6254,12 @@ function skillDetail(k, lv, back, t = 1) {
   const s = SK[k];
   const jobs = [s.job, s.up, s.final];
   const stages = ["一转", "二转", "三转"];
+  let shown = t;
+  // 切换转职预览时复用同一个按钮动作，打开时才读取当前便签。
+  const effects = cb(() => {
+    const stage = s.texts ? stages[shown - 1] + (shown === t ? "" : "预览") : "基础";
+    showSkillEffects(k, lv, shown, stage);
+  });
   function facts(rank) {
     const trigger = s.type.startsWith("主动") ? "射程 " + skillRange(k, rank) + " 格" : "自动触发";
     return `<b>${jobs[rank - 1]}</b><span>${s.type}</span><span>${trigger}</span><b>Lv.${lv}</b>`;
@@ -6082,14 +6269,16 @@ function skillDetail(k, lv, back, t = 1) {
       ? stages[rank - 1] + (rank === t ? "效果" : "预览")
       : "技能效果";
     const pools = poolDetails(k, lv, rank);
-    return `<section class="skillNote">
-      <h3>${heading}</h3>
-      <p>${s.texts ? s.texts[rank - 1] : s.desc}</p>
-      <div class="skillLimit">${s.note}</div>
-    </section>
+    return `<button class="skillNote" data-do="${effects}" aria-haspopup="dialog">
+      <span class="skillNoteHead">
+        <span class="inkHeadline">${heading}</span>
+        <span class="effectLink">效果详解${svg("back")}</span>
+      </span>
+      <span class="skillDesc">${s.texts ? s.texts[rank - 1] : s.desc}</span>
+      <span class="skillLimit">${s.note}</span>
+    </button>
     ${pools ? `<div class="skillPools">${pools}</div>` : ""}`;
   }
-  let shown = t;
   function preview(rank) {
     layer.querySelectorAll(".skillRanks button").forEach((button, i) =>
       button.setAttribute("aria-pressed", String(i + 1 === rank)));
@@ -6122,7 +6311,9 @@ function skillDetail(k, lv, back, t = 1) {
         <p>每级伤害、治疗和护盾量 +15%，原有增益强度 +8%。指定附加状态的强度固定。</p>
         ${ranks ? "<p>二转、三转仅限本职，继承只取一转效果。</p>" : ""}
       </div>
-    </div>` + btn("返回", back, "paint skillBack"),
+    </div>
+    <dialog class="skillEffects" aria-label="${s.name} · 效果详解"></dialog>` +
+      btn("返回", back, "paint skillBack"),
     back,
     "folio skillFolio",
   );
@@ -13235,7 +13426,8 @@ document.addEventListener("visibilitychange", /* 隐藏时暂停存档。参数�
 });
 window.addEventListener("pagehide", save);
 document.addEventListener("keydown", /* 处理退出键。参数：e。返回：无。 */ (e) => {
-  if (e.key === "Escape") {
+  // 原生小窗自行处理退出键，不同时退回伙伴页。
+  if (e.key === "Escape" && !layer.querySelector("dialog[open]")) {
     if (layer.innerHTML) layer.querySelector("header button")?.click();
     else if (mode === "battle") pauseArena();
     else if (mode === "camp") paint();
