@@ -182,33 +182,33 @@ function resolveBossItem(g, { id, replace, species = [], skip = false } = {}) {
   return true;
 }
 
-// 整备和战斗共用的常驻加成。百分数用整数，护甲、魔抗和射程用实际增量。
+// 整备和战斗共用的常驻加成。百分数以百分点计，护甲、魔抗和射程用实际增量。
 const itemBonuses = {
-  1: { hp: 12, arm: 8 }, 2: { power: 10, drain: 6 }, 3: { rate: 12, walk: 18 },
-  4: { arm: 14, recv: 15 }, 5: { mr: 12 },
-  7: { hp: 9, crit: 6 }, 8: { power: 8, crit: 9 }, 9: { walk: 20 },
-  10: { arm: 9, mr: 9, dodge: 4 },
+  1: { hp: 12, arm: 8 }, 2: { power: 10, drain: 10, hp: 10 }, 3: { rate: 12, walk: 18 },
+  4: { arm: 14, recv: 15 }, 5: { hp: 8, mr: 12 },
+  7: { hp: 13, crit: 8, arm: 6 }, 8: { power: 8, crit: 9, drain: 6 }, 9: { walk: 20, dodge: 4 },
+  10: { arm: 9, mr: 9, dodge: 4 }, 11: { dodge: 5, hp: 9 },
   13: { hp: 10, walk: 16 }, 14: { power: 9, rate: 8 },
   16: { crit: 7, rate: 10 }, 17: { mr: 15, walk: 20 },
-  19: { hp: 10, drain: 7 }, 20: { power: 7 }, 21: { rate: 11, crit: 6 }, 23: { walk: 18 },
-  25: { hp: 8, mr: 14 }, 26: { power: 11, recv: 10 }, 28: { arm: 12, crit: 7 },
-  31: { hp: 9, arm: 6, mr: 6 }, 32: { power: 9, walk: 15 }, 33: { rate: 10 },
-  34: { crit: 8, dodge: 4 }, 35: { mr: 10, reach: 0.5 },
-  37: { hp: 11, recv: 14 }, 38: { power: 10, arm: 9 }, 39: { rate: 14, mr: 8 },
-  41: { arm: 8, mr: 16 },
-  43: { hp: 8, arm: 9 }, 44: { power: 8, drain: 5 }, 45: { walk: 15, rate: 9 },
-  47: { mr: 12, recv: 12 },
-  49: { hp: 8, dodge: 3 }, 50: { power: 7, crit: 5 }, 51: { rate: 8, reach: 0.4 },
+  19: { hp: 12, drain: 9 }, 20: { power: 7 }, 21: { power: 8, crit: 6 }, 23: { walk: 18 },
+  25: { hp: 8, mr: 14 }, 26: { power: 8, recv: 8 }, 28: { arm: 12, crit: 7 },
+  31: { hp: 12, arm: 9, mr: 9 }, 32: { power: 10, walk: 15, rate: 10 }, 33: { rate: 10 },
+  34: { crit: 9, dodge: 4, power: 5 }, 35: { mr: 14, reach: 0.5, rate: 12, power: 7 },
+  37: { hp: 11, recv: 14, rate: 10 }, 38: { power: 10, arm: 9 }, 39: { rate: 14, mr: 8 },
+  41: { arm: 8, mr: 16, rate: 10 },
+  43: { hp: 6, arm: 7 }, 44: { power: 6, drain: 4 }, 45: { walk: 15, rate: 9 },
+  47: { mr: 10, recv: 8 },
+  49: { hp: 8, dodge: 3 }, 50: { power: 4, crit: 3 }, 51: { rate: 8, reach: 0.4 },
   53: { arm: 10, mr: 8 },
-  55: { hp: 5, recv: 6 }, 56: { power: 4, crit: 3 }, 57: { rate: 5, walk: 8 },
+  55: { hp: 4, recv: 5 }, 56: { power: 4, crit: 3 }, 57: { rate: 5, walk: 8 },
   58: { arm: 6, mr: 4 }, 59: { mr: 6 },
-  61: { hp: 8 }, 64: { crit: 6 }, 67: { rate: 9 }, 70: { power: 7 },
-  73: { mr: 12 }, 76: { reach: 0.4 }, 79: { recv: 14 },
-  82: { arm: 8 }, 83: { hp: 15, drain: 12 },
-  85: { walk: 15 }, 86: { rate: 18, reach: 0.6 },
-  88: { mr: 8 }, 89: { power: 12, recv: 25 },
-  92: { hp: 20 }, 93: { power: 8 }, 97: { hp: 10, arm: 7, mr: 7 },
-  122: { power: 8, hp: 7 }, 123: { arm: 10, recv: 10 },
+  61: { hp: 14, arm: 8, recv: 12 }, 64: { crit: 8, hp: 14, power: 12, dodge: 4, drain: 6 }, 65: { dodge: 6 }, 67: { rate: 9, power: 8, hp: 8 }, 70: { power: 10, drain: 7, hp: 5 },
+  73: { mr: 12, power: 6 }, 76: { reach: 0.4, power: 14, rate: 14, hp: 12 }, 79: { recv: 18, power: 14, rate: 14, hp: 12 },
+  82: { arm: 10, mr: 8, hp: 6 }, 83: { hp: 12, drain: 8 },
+  85: { walk: 15, rate: 8, power: 5, hp: 5 }, 86: { rate: 24, reach: 0.6, power: 9 },
+  88: { mr: 10, power: 9, hp: 10 }, 89: { power: 13, recv: 18, rate: 10 },
+  92: { hp: 20 }, 93: { power: 8 }, 97: { hp: 10, arm: 6, mr: 6 },
+  122: { power: 6, hp: 7 }, 123: { arm: 10, recv: 10 },
 };
 
 // 物种只认本体。双人徽章检查上阵名单，阵亡不撤销开战时已生效的组合。
@@ -232,6 +232,12 @@ function itemApplies(id, p, g, party) {
   }
 }
 
+// 预览和实战使用相同的计数与上限，常规位不含卡皮巴拉。
+function ensembleBonus(g) {
+  const count = new Set(regular(g).map((z) => z.s)).size;
+  return { count, bonus: Math.min(9, count * 1.5) };
+}
+
 function itemStats(p, g) {
   const party = field(g);
   const mods = { hp: 0, power: 0, arm: 0, mr: 0, crit: 0, rate: 0, walk: 0,
@@ -250,13 +256,13 @@ function itemStats(p, g) {
     if (jobs >= 5) mods.crit += 6;
   }
   if (flags(g, 109) && p.q <= 2) {
-    mods.hp += p.q === 2 ? 9 : 18;
-    mods.power += p.q === 2 ? 6 : 12;
+    mods.hp += p.q === 2 ? 6 : 12;
+    mods.power += p.q === 2 ? 4 : 8;
   }
   if (flags(g, 117)) {
-    const species = new Set(regular(g).map((z) => z.s)).size;
-    mods.power += species * 3;
-    mods.rate += species * 3;
+    const { bonus } = ensembleBonus(g);
+    mods.power += bonus;
+    mods.rate += bonus;
   }
   return mods;
 }
@@ -275,13 +281,14 @@ function fusionItemLevels(g, a, b) {
       case 75: levels = Math.min(3, b.skills[0].lv); break;
       case 78: if (a.base === b.base) levels = 3; break;
       case 81: if (["H0", "P0"].includes(a.base)) levels = 3; break;
-      case 84: if (a.s !== b.s && group.includes(a.s)) levels = 3; break;
+      case 84: if (!g.mergeUsed && a.s !== b.s && group.includes(a.s)) levels = 3; break;
       case 87: if (b.q >= 1) levels = 2; break;
-      case 90: if (a.s !== b.s) levels = 2; break;
+      case 90: if (!g.mergeUsed && a.s !== b.s) levels = 2; break;
     }
     n = Math.max(n, levels);
   }
-  return n + (!g.mergeUsed && flags(g, 120) ? (b.q ? 4 : 2) : 0);
+  const first = !g.mergeUsed && flags(g, 120) ? (b.q ? 2 : 1) : 0;
+  return Math.min(5, n + first);
 }
 
 
@@ -550,7 +557,7 @@ function win(g, units) {
   }
   if (g.innGuest) {
     if (flags(g, 125)) gold++;
-    const rest = (flags(g, 99) ? 100 : 0) + (flags(g, 125) ? 60 : 0);
+    const rest = (flags(g, 99) ? 100 : 0) + (flags(g, 125) ? 40 : 0);
     if (rest) gain(g.innGuest, rest);
   }
   g.clear = g.stage;
@@ -1567,7 +1574,8 @@ function roll(g, bonus = false) {
   let got = res.awards.map(
     /* 应用召唤加成并创建伙伴。参数：{ s, q, lv, pair }（物种、品质、等级和配对标志）、i（奖励下标）。返回：新伙伴。 */
     ({ s, q, lv, pair }, i) => {
-    if (!res.jackpot && kind === "free") lv += 4;
+    // 补线是独立的道具奖励，不占自然成线、风铃补摇和保底资格。
+    if (!res.jackpot && (kind === "free" || (pair && flags(g, 91)))) lv += 4;
     if (!res.jackpot && nat && !pair) {
       if (s === 2 && flags(g, 69)) lv += 3;
       if (s === g.star && flags(g, 113)) lv += 3;
@@ -1609,7 +1617,7 @@ function roll(g, bonus = false) {
   }
   if (nat) {
     g.left--;
-    if (got.length) g.wins++;
+    if (got.length && !res.awards[0].pair) g.wins++;
     if (g.mod) {
       // A choice made after the automatic draw still applies to three natural summons.
       g.modLeft = (g.modLeft ?? g.left + 1) - 1;
@@ -1745,6 +1753,7 @@ function acquire(g, id, replace, star) {
     g.items.splice(index, 1);
   }
   g.items.push(id);
+  if (id === 115) g.tickets++;
   if (id === 113) g.star = star;
   return true;
 }

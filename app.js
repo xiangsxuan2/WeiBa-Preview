@@ -2909,17 +2909,24 @@ function animalTalentRows(p) {
       <small>${racialText(s, p)}</small></div></div>`
   ).join("");
 }
+// 纯增益、诅咒、隐身和嘲讽没有可供回响的即时伤害、治疗或护盾记录。
+function echoSkills(p) {
+  return p.skills.filter(({ id }) => SK[id].type.startsWith("主动") &&
+    !["W2", "S3", "H2", "K1", "K2"].includes(id)).map(({ id }) => SK[id].name);
+}
 function talentInfo(id) {
   const { q, name, desc } = TAL[id];
   return rarityRow(talentTier(id), talentIcon(id, "12cqw", false), q + " · " + name, desc);
 }
 /** 保留完整的天赋说明和旅程记录，长记录可独立滚动。 */
 function palJournal(p, back) {
+  const echo = p.tal === 102 || flags(g, 119)
+    ? "<small>可回响首段 · " + (echoSkills(p).join("、") || "暂无") + "。原目标倒下可改选。</small>" : "";
   modal(
     "天赋与旅程",
     `<div class="profile">${hero(p, "18cqw")}<div>${sn(p)} · ${role(p)}<small>${SPEC[p.s]}　编号 ${p.id}</small></div></div>
      <h4>动物天赋</h4>${animalTalentRows(p)}
-     <h4>随机天赋</h4>${talentInfo(p.tal)}${talentPoolDetails(p.tal)}
+     <h4>随机天赋</h4>${talentInfo(p.tal)}${echo}${talentPoolDetails(p.tal)}
      <h4>旅程</h4>${p.log.map(announce).join("")}`,
     back,
   );
@@ -3670,12 +3677,14 @@ function fusion(a, c, back = close) {
         .filter(/* 筛选含图标项。参数：v。返回：是否匹配。 */ (v) => v.img)
         .map(/* 生成预览槽位。参数：v。返回：HTML字符串。 */ (v) => slot(v, true))
         .join("");
+    const duplicate = p.tal === 123 && field(g).some((z) => z !== a && z !== c && z.tal === 123);
+    const hint = duplicate ? "风铃大合奏重复上阵也只触发一次" : "素材回店 · 点图标查看详情";
     const details = `<div class="fusReview">
       <div class="reviewTitle">合成预览　${Q[a.q]} → ${Q[p.q]}</div>
       <div class="reviewLine"><strong>随机天赋</strong>${icons(top.left)}${dreamNotice(a, c, p)}</div>
       <div class="reviewLine"><strong>最终技能</strong>${icons(top.right)}</div>
       <div class="reviewLine notKept"><strong>不保留</strong>${icons(lost) || "无"}</div>
-      </div><div class="fusHint">${overflow ? "溢出" + overflow + "级 · " : ""}素材回店 · 点图标查看详情</div>`;
+      </div><div class="fusHint">${overflow ? "溢出" + overflow + "级 · " : ""}${hint}</div>`;
     /** 取消当前合成选择。参数：无。返回：无。 */
     const cancel = () => {
       if (token === revision) edit();
@@ -3880,15 +3889,54 @@ function bindFusionDrag(cells, previewDrop, drop) {
 
 // ui/market.js
 // 展示商店、道具和奇遇选项，处理玩家选择。
+// 召唤只比较普通盘。使用临时行囊，预览和换物确认都不修改旅程或随机流。
+function itemHint(n, replace, choice) {
+  if (!g?.team) return "";
+  const party = field(g);
+  const items = g.items.filter((id) => id !== replace && id !== n);
+  if ((n === 91 && items.includes(111)) || (n === 111 && items.includes(91)))
+    return "两件同带 · 补线伙伴初始等级加4，保留免费补摇与原有保底资格";
+  if (n === 107) return "当前常规空位 " + (g.max - regular(g).length) + " 个";
+  if (n === 109) {
+    const full = party.filter((p) => p.q < 2).length, half = party.filter((p) => p.q === 2).length;
+    return `当前上阵 · 全额${full}人 · 半额${half}人 · 无加成${party.length - full - half}人`;
+  }
+  if (n === 117) {
+    const { count, bonus } = ensembleBonus(g);
+    return `当前上阵${count}种 · 攻击和攻速各提高${bonus}%`;
+  }
+  if (n === 119)
+    return "当前可回响 " + party.filter((p) => echoSkills(p).length).length + " 人 · 原目标倒下可改选";
+  if (((n === 18 && items.includes(102)) || (n === 102 && items.includes(18))) &&
+      party.some((p) => p.base === "H0"))
+    return "两件同带 · 牧师在场时快递壶的基础回复为攻击的22%，再计算治疗加成";
+  if (n === 102) return party.some((p) => p.base === "H0") ? "已有牧师上阵" : "当前缺少牧师";
+  const group = choice || (n >= 61 && n <= 88 && (n - 61) % 3 === 0 ? GROUPS[(n - 61) / 3]
+    : n === 92 || n === 112 ? [7] : n === 93 ? g.room : n === 113 && g.star != null ? [g.star] : null);
+  if (group?.length) {
+    const before = weights({ ...g, items });
+    const after = weights({ ...g, items: [...items, n],
+      room: n === 93 ? group : g.room, star: n === 113 ? group[0] : g.star });
+    const pct = (x) => +(x * 100).toFixed(2) + "%";
+    return "普通单格 · " + group.map((s) => SPEC[s] + pct(before[s]) + " → " + pct(after[s])).join("、");
+  }
+  if (n <= 54 || [62, 65, 68, 71, 74, 77, 80, 83, 86, 89, 122, 123].includes(n))
+    return "当前适用 " + party.filter((p) => itemApplies(n, p, g, party)).length + " 人";
+  return "";
+}
+
 /** 显示道具详情。参数：n（道具编号）。返回：HTML 字符串。 */
-function itemInfo(n) {
+function itemInfo(n, replace) {
   const { q, name, desc } = ITEM[n];
-  const chosen = n === 93 ? g.room : n === 113 && g.star != null ? [g.star] : null;
+  const chosen = n === 93 ? g?.room : n === 113 && g?.star != null ? [g.star] : null;
   const selection = chosen?.length ? "<small>已选 · " + chosen.map((s) => SPEC[s]).join("、") + "</small>" : "";
-  return rarityRow(q, itemIcon(n, "12cqw", false), IQ[q] + " · " + name, desc, selection);
+  const hint = itemHint(n, replace);
+  return rarityRow(q, itemIcon(n, "12cqw", false), IQ[q] + " · " + name, desc,
+    selection + (hint ? "<small>" + hint + "</small>" : ""));
 }
 /** 打开物种多选面板。参数：count（需要数量）、done（完成回调）、selected（已选物种）。返回：无。 */
-function chooseSpecies(count, done, selected = [], back = close) {
+function chooseSpecies(count, done, selected = [], back = close, replace) {
+  const hint = selected.length === count ? itemHint(count === 2 ? 93 : 113, replace, selected) : "";
   modal(
     "选取 " + count + " 种动物",
     `<div class="grid4">${seq(7)
@@ -3900,13 +3948,14 @@ function chooseSpecies(count, done, selected = [], back = close) {
             let s = selected.filter(/* 筛选非当前物种。参数：v。返回：是否匹配。 */ (v) => v !== i);
             if (s.length === selected.length)
               s = [...s.slice(1 - count || s.length), i];
-            chooseSpecies(count, done, s, back);
+            chooseSpecies(count, done, s, back, replace);
           },
           "choice " + (selected.includes(i) ? "active" : ""),
           SPEC[i],
         ),
       )
       .join("")}</div>` +
+      (hint ? "<p>" + hint + "</p>" : "") +
       btn("确定", selected.length === count ? /* 提交物种。参数：无。返回：完成回调的结果。 */ () => done(selected) : null),
     back,
   );
@@ -3928,7 +3977,7 @@ function chooseItem(id, done, back) {
   const again = () => chooseItem(id, done, back);
   function collect(replace) {
     const count = itemSpeciesCount(id);
-    if (count) return chooseSpecies(count, ss => done(replace, ss), [], replace ? again : back);
+    if (count) return chooseSpecies(count, ss => done(replace, ss), [], replace ? again : back, replace);
     done(replace, []);
   }
   if (g.items.length < BAG_LIMIT) return collect();
@@ -3945,7 +3994,7 @@ function chooseItem(id, done, back) {
               () =>
                 ask(
                   "换下" + ITEM[n].name,
-                  itemInfo(n) + "<h4>替换后，原道具效果消失</h4>" + itemInfo(id),
+                  itemInfo(n) + "<h4>替换后，原道具效果消失</h4>" + itemInfo(id, n),
                   "替换",
                   /* 领取并替换。参数：无。返回：无。 */
                   () => collect(n),
@@ -5736,7 +5785,7 @@ const statusSigns = {
   immune: ["免疫", "ward", "免疫控制和异常"],
   chorus: ["赞歌", "note", "伤害和双防提高，治疗量与护盾量不变"],
   frenzy: ["狂热", "flame", "直接伤害提高25%"],
-  chase: ["顺风", "wind", "攻速和移速各提高30%"],
+  chase: ["顺风", "wind", "攻速和移速各提高40%"],
   horn: ["号角", "note", "攻速提高15%"],
   bondEnd: ["分担", "link", "由伙伴分担直接伤害"],
   evade: ["闪避", "wing", "闪避率增加15个百分点"],
@@ -5753,8 +5802,9 @@ const statusSigns = {
   sun: ["暖阳", "sun", "暖阳光环提高攻速"],
   steady: ["安定", "ward", "异常持续时间缩短"],
   banner: ["护旗", "flag", "护甲增加15点"],
-  lamp: ["问诊", "flame", "受到的治疗提高20%，低于半血时改为提高40%"],
-  bath: ["柚子汤", "drop", "受到的伤害降低10%，受到的治疗提高15%"],
+  lamp: ["问诊", "flame", ITEM[102].desc],
+  bamboo: ["竹林", "ward", "低于半血时，受到的伤害降低9%"],
+  bath: ["柚子汤", "drop", ITEM[112].desc],
   wall: ["护身", "ward", (q) => q ? `减伤增加${q}个百分点` : "减少受到的伤害"],
   retinue: ["众志成城", "guard", bossPassives.B2[1]],
   daybreak: ["破晓", "sun", bossPassives.B3[1]],
@@ -5766,8 +5816,8 @@ const statusSigns = {
   breeze: ["轻步", "wind", (q) => q ? `移速提高${q}%` : "提高移速"],
   drum: ["鼓点", "note", (q) => q ? `攻速提高${q}%（${q / 4}/6层）` : TAL[112].desc],
   veil: ["云团", "moon", TAL[96].desc],
-  plank: ["圆盾", "guard", "前4次直接受击减伤30%，第4次后若存活回复生命上限的10%"],
-  alarm: ["早铃", "clock", "首次主动技冷却缩短25%，施放后攻速提高25%，持续5秒"],
+  plank: ["圆盾", "guard", ITEM[100].desc],
+  alarm: ["早铃", "clock", ITEM[104].desc],
 };
 const negativeSigns = new Set([...impairments, "poison", "burn", "marked", "airborne", "dusk"]);
 const timedSigns = [
@@ -5786,7 +5836,7 @@ function activeSigns(b, u) {
   if (u.tal === 96 && b.t < veilDuration) keys.push("veil");
   if (!u.enemy) {
     if (b.jobs.some((j) => j.kind === "prayer" && j.v === u.id)) keys.push("prayer");
-    if (flags(b, 100) && u.dist < 3 && u.taken < 4) keys.push("plank");
+    if (flags(b, 100) && u.dist < 3 && u.taken < 6) keys.push("plank");
     if (flags(b, 104) && !u.hasCast) keys.push("alarm");
   }
   return keys.concat(u.auras || []);
@@ -5860,7 +5910,7 @@ function signPoolTable(pool, name, q) {
     <small>暴击率上限 75%，闪避率上限 45%，减伤上限 65%。</small></details>`;
 }
 function talentPoolDetails(id) {
-  return id === 119 ? signPoolTable(giftPool, "增益", 20) : "";
+  return id === 119 ? signPoolTable(giftPool, "增益", 24) : "";
 }
 /** 图鉴、技能便签和效果小窗共用候选状态及抽取规则。 */
 function skillPools(id) {
@@ -5902,7 +5952,7 @@ const signSources = {
   focus: "盾卫的众矢之盾", sun: "暖阳使的暖阳光环", steady: "卡皮巴拉的动物天赋「情绪稳定」",
   banner: "敌方旗手周围 2 格内的友军", retinue: "第二位大首领的被动「众志成城」",
   daybreak: "第三位大首领的被动「破晓」",
-  lamp: itemLabel(102), bath: itemLabel(112), plank: itemLabel(100), alarm: itemLabel(104),
+  bamboo: itemLabel(40), lamp: itemLabel(102), bath: itemLabel(112), plank: itemLabel(100), alarm: itemLabel(104),
   veil: talentLabel(96), drum: talentLabel(112),
   ...Object.fromEntries(["wall", "edge", "feather", "stone", "spring", "ember", "breeze"].map((key) =>
     [key, Object.entries(talentBonuses).filter(([, entry]) => entry[1][key])
