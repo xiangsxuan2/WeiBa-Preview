@@ -6531,14 +6531,17 @@ function statusRenderer(c, calm, layout) {
     const row = top < field.header + 30 ? 31 * battleScale : top - y;
     const first = list[0];
     // 同时登场的永久增益并排展示，最多五项。新施加的短时状态仍优先显示名称。
+    let width;
     const capacity = u.enemy ? Math.max(2, list.filter((s) => s.permanent).length) : 2;
     if (!first.quiet && t - first.start < 16 && !(first.permanent && list[1]?.permanent)) {
+      width = (42 + first.label.length * 25) * (calm ? 1 : 1.14);
       badge(first, -3 - 12.5 * first.label.length, row, true, t - first.start);
     } else {
       // 常驻光环只占一个位置，短时状态优先。全部状态仍可从暂停面板查看。
       const firstAura = list.findIndex((s) => s.quiet);
       const total = firstAura <= 0 ? list.length : firstAura;
       const count = first.quiet ? 1 : Math.min(capacity, total);
+      width = (count - 1) * 35 + 40;
       const start = calm || total <= count ? 0 : Math.floor(t / 26) % total;
       for (let i = 0; i < count; i++) {
         const s = list[(start + i) % total];
@@ -6546,6 +6549,7 @@ function statusRenderer(c, calm, layout) {
       }
     }
     c.restore();
+    return { w: width, h: 43, y: y + row };
   }
   // 额外触发时沿弧线显示对应徽记。减少动态效果时只在落点短暂显示。
   draw.trail = (key, x, y, xx, yy, p) => {
@@ -12387,82 +12391,364 @@ const brushTip = [
   [5, 0.89], [-12, 0.85], [-22, 0.98],
 ];
 
-// 按字形实际边界排版，飘字避让时一并计入底纸或描边。
-function battleLabels(c) {
-  const paper = picture("effects/parchment"), cache = new Map();
-  function backing(w, h, size) {
-    if (!paper.naturalWidth) return null;
-    const key = [w, h, size].join("/");
-    if (cache.has(key)) return cache.get(key);
-    const tile = document.createElement("canvas");
-    tile.width = w;
-    tile.height = h;
-    const ctx = tile.getContext("2d");
-    ctx.imageSmoothingQuality = "high";
-    // 单独缩放两端和上沿的纸纤维，长短技能名共用同一笔触。
-    const cap = Math.min(Math.floor(w / 2), Math.round(size * 0.78) + Math.round(size / 8));
-    const sx = [0, 242, 1013, 1286], sy = [0, 58, 278];
-    const tx = [0, cap, w - cap, w], ty = [0, Math.round(0.091 * size), h];
-    for (let i = 0; i < 3; i++) {
-      for (let j = 0; j < 2; j++) {
-        ctx.drawImage(paper, sx[i], sy[j], sx[i + 1] - sx[i], sy[j + 1] - sy[j],
-          tx[i], ty[j], tx[i + 1] - tx[i], ty[j + 1] - ty[j]);
+// 在屏幕坐标排版。已画出的血条、状态、面部和技能牌优先占位。
+// 只比较两条斜带在相交区间内的高度，允许拖尾和描边在连击时相叠。
+function positionBattleLabel(label, x, y, occupied, header, previous, elapsed) {
+  const { w, h, slope = 0, number, cast } = label;
+  const margin = w / 2 + (number ? 13 : 9), half = (h + Math.abs(slope) * w) / 2;
+  const top = header + half + 3, bottom = 1440 - half;
+  x = clamp(x, margin, 900 - margin);
+  y = clamp(y, top, bottom);
+  const prior = previous && elapsed >= 0 && elapsed < 4 ? previous : null;
+  if (prior && !elapsed) {
+    label.x = prior.x;
+    label.baseY = prior.baseY;
+    return;
+  }
+  const oldX = prior?.x ?? x, oldY = prior ? prior.baseY - (label.rise || 0) * elapsed : y;
+  let best = Infinity;
+  function consider(cx, cy) {
+    if (cx < margin || cx > 900 - margin || cy < top || cy > bottom) return;
+    // 减少动态时已让开的数字保持原位，避免反复往同一个命中点聚拢。
+    let cost = prior && number && label.rise === 0 ? 0 : (cx - x) ** 2 + (cy - y) ** 2;
+    if (prior) cost += (number ? 5 : 1.5) * ((cx - oldX) ** 2 + (cy - oldY) ** 2);
+    if (cost >= best) return;
+    for (const r of occupied) {
+      const dx = cx - r.x, overlap = (w + r.w) / 2 - Math.abs(dx);
+      if (overlap <= 0) continue;
+      const left = Math.max(cx - w/2, r.x - r.w/2), right = Math.min(cx + w/2, r.x + r.w/2);
+      const mid = (left + right) / 2, tilt = r.slope || 0;
+      const gap = Math.abs(cy - r.baseY + slope * (mid - cx) - tilt * (mid - r.x));
+      const height = (h + r.h + Math.abs(slope - tilt) * (right - left)) / 2;
+      const depth = Math.min(overlap / Math.min(w, r.w), (height - gap) / Math.min(h, r.h));
+      if (depth <= 0) continue;
+      if (r.pending) {
+        // 技能牌出现前已在移动的数字只影响初始选位，不压过血条与头像。
+        cost += 18000 * depth * depth;
+      } else if (number && r.number) {
+        // 同一受击者的连击可压住上一组边缘，仍留出数字及正负号的空间。
+        const allowance = label.source === r.source ? 0.13 : 0.07;
+        cost += 360 * depth + 1150000 * Math.max(0, depth - allowance) ** 2;
+      } else {
+        cost += (r.face ? 130000 : 520000) * depth;
+      }
+      if (cost >= best) return;
+    }
+    best = cost;
+    label.x = cx;
+    label.baseY = cy;
+  }
+  // 数值出现后只在本帧能到达的位置内择优。绕开正在移动的邻字，
+  // 避免向远处的空位插值时反而从另一组数字中间穿过。
+  if (number && prior) {
+    const radius = elapsed * 22;
+    consider(clamp(oldX, margin, 900 - margin), clamp(oldY, top, bottom));
+    consider(prior.x, clamp(prior.baseY, top, bottom));
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      consider(prior.x + radius * Math.cos(angle), clamp(prior.baseY + radius * Math.sin(angle), top, bottom));
+    }
+    return;
+  }
+  consider(x, y);
+  if (prior) {
+    consider(oldX, oldY);
+    if (best > 0) {
+      // 细调一小步就能避开的遮挡，不挪到远处的空位。
+      for (const delta of [-8, 8]) {
+        consider(oldX + delta, oldY);
+        consider(oldX, oldY + delta);
       }
     }
-    cache.set(key, tile);
+  }
+  if (best > 0) {
+    const dx = cast ? 32 : Math.max(26, w / 2);
+    const dy = cast ? 22 : h * 0.46;
+    // 由近及远向四周试探。数值斜向错位，尽量让连续命中排在一起。
+    for (let row = 0; row <= 12; row++) {
+      if ((row * dy) ** 2 > best * (1 + slope * slope)) break;
+      for (let col = 0; col <= 18; col++) {
+        const side = col % 2 ? (col+1)/2 : -col/2;
+        if ((side * dx) ** 2 > best) break;
+        const px = x + side * dx;
+        const offset = number ? Math.max(top - y, slope * (px - x)) : 0;
+        consider(px, y - row * dy + offset);
+        if (row) consider(px, y + row * dy + offset);
+      }
+    }
+  }
+  if (prior) {
+    // 移动的血条或新出现的状态不能让已有飘字突然跳到另一行。
+    const dx = label.x - prior.x, dy = label.baseY - prior.baseY;
+    const step = Math.min(1, elapsed * (cast ? 38 : 22) / Math.max(1, Math.hypot(dx, dy)));
+    label.x = clamp(prior.x + dx * step, margin, 900 - margin);
+    label.baseY = clamp(prior.baseY + dy * step, top, bottom);
+  }
+}
+
+
+// ui/battleLabels.js
+// 技能牌和飘字按 900 宽的屏幕坐标绘制，不跟随战斗镜头缩放。
+const castInks = {
+  physical: { light: "#ffba6e", mid: "#fc492a", hot: "#ff7652", main: "#b72117", deep: "#5c1215" },
+  magic: { light: "#b2f5ff", mid: "#269aff", hot: "#4ad4ff", main: "#1557bd", deep: "#142e69" },
+  support: { light: "#fff7b0", mid: "#ffc226", hot: "#ffe576", main: "#c57508", deep: "#754006" },
+};
+const numberStyles = {
+  hit:  { sign: "-", scale: 0.96, top: "#ffffff", face: "#fffdf8", edge: "#c5e6f4", flash: "#e8fcff", line: "#80dcff", color: "#409ecd", ink: "#130f1b" },
+  crit: { sign: "-", scale: 1.34, top: "#ffe596", face: "#ff5633", edge: "#fa1e22", flash: "#fff39b", line: "#ffb623", color: "#ff421a", ink: "#240e18" },
+  heal: { sign: "+", scale: 0.94, top: "#ffffe1", face: "#ffdd3d", edge: "#ffad17", flash: "#fffccc", line: "#ffed48", color: "#eb9e0a", ink: "#2f1c14" },
+};
+
+function combatLabel(z) {
+  const value = z.text;
+  if (z.k === "cast") {
+    const scale = 0.72 * (z.enemy ? 0.77 : value.length <= 3 ? 0.92 : value === SK.H1.name ? 0.815 : 0.86);
+    const span = 65 + Math.min(6, value.length) * 55;
+    return { value, cast: true, ink: castInks[z.skillType] || castInks.support, enemy: z.enemy,
+      scale, span, w: (span + 177) * scale, h: 112 * scale, slope: -0.15 };
+  }
+  // 仅对纯数值补符号，保留“归队”“分担”等文字及护盾的独立样式。
+  const numeric = /^[+-]?\d+$/.test(value);
+  if (numeric && numberStyles[z.k]) {
+    const ink = numberStyles[z.k], digits = value.replace(/^[+-]/, "");
+    const width = digits.length * 21 - (digits.match(/1/g) || []).length * 4;
+    const scale = ink.scale, span = Math.min(width, 132 / scale - 13);
+    return { value: ink.sign + digits, number: true, ink, scale, span,
+      w: (span + 32) * scale, h: 43 * scale, slope: -0.21 };
+  }
+  if (numeric && z.k === "shield")
+    return { value: "+" + value.replace(/^[+-]/, ""), fill: "#1475ed", outline: "#fff", size: 35 };
+  const colors = { heal: "#208852", shield: "#2a739f", miss: "#356e40" };
+  return { value, fill: colors[z.k] || "#50346e", size: 28 };
+}
+
+// 取景点为立绘宽高的比例。长耳、武器及偏身姿势会使脸部偏离原图中心。
+function castPortrait(key) {
+  const crops = {
+    "heroes/2R1-1": [0.54, 0.316, 150], "heroes/5M1-1": [0.574, 0.293, 159],
+    "story/4H1": [0.537, 0.269, 155], "heroes/0W2-1": [0.607, 0.273, 160],
+    "heroes/3F2-1": [0.722, 0.268, 161], "foes/1-E25": [0.642, 0.374, 149],
+    "foes/1-E26": [0.576, 0.404, 163], e26: [0.611, 0.322, 159],
+  };
+  if (crops[key]) return crops[key];
+  const species = /^(?:heroes|story)\/(\d)/.exec(key)?.[1] ?? (/^p\d+$/.test(key) ? Number(key.slice(1)) % 8 : -1);
+  if (species < 0) return [0.53, 0.36, 125];
+  const x = [0.56, 0.54, 0.53, 0.62, 0.54, 0.51, 0.55, 0.48][species];
+  const y = [0.28, 0.28, 0.36, 0.32, 0.31, 0.33, 0.28, 0.30][species];
+  return [x, y, 148];
+}
+
+function battleLabels(c, calm) {
+  const dark = "#130f12", cache = new Map();
+  const unit = t => clamp(t, 0, 1);
+  const ease = t => 1 - (1 - unit(t)) ** 3;
+  // 固定笔锋纹理，不消耗战斗随机数。
+  function noise(i) {
+    const n = Math.sin(i * 173.2 + 317.8) * 44428.9;
+    return n - Math.floor(n);
+  }
+  function ramp(ctx, x, y, xx, yy, first, mid, last) {
+    const g = ctx.createLinearGradient(x, y, xx, yy);
+    g.addColorStop(0, first);
+    g.addColorStop(0.45, mid);
+    g.addColorStop(1, last);
+    return g;
+  }
+  function ink(ctx, points, fill, edge, width) {
+    ctx.beginPath();
+    ctx.moveTo(points[0], points[1]);
+    for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+    ctx.closePath();
+    if (edge) {
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+  }
+  function glint(x, y, h, w, color) {
+    ink(c, [x, y-h, x+w*.22, y-h*.19, x+w, y, x+w*.22, y+h*.19,
+      x, y+h, x-w*.22, y+h*.19, x-w, y, x-w*.22, y-h*.19], color);
+  }
+  // 按可见笔画居中。数字统一字宽，长技能名只在超出牌面时压缩。
+  function lettering(ctx, value, x, width, fill, edge, line, cast) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.lineJoin = "round";
+    ctx.font = cast ? "60px TrailInk, TrailKai, KaiTi, serif" : "48px Bangers, TrailKai, sans-serif";
+    if (!cast) ctx.letterSpacing = "1.25px";
+    const m = ctx.measureText(value);
+    const left = m.actualBoundingBoxLeft ?? m.width / 2, right = m.actualBoundingBoxRight ?? m.width / 2;
+    const dx = (left - right) / 2, dy = ((m.actualBoundingBoxAscent ?? 38) - (m.actualBoundingBoxDescent ?? 7)) / 2;
+    const ratio = width / Math.max(1, left + right);
+    ctx.translate(x, cast ? -1 : 0);
+    ctx.scale(cast ? Math.min(1, ratio) : ratio, 1);
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = line;
+    ctx.strokeText(value, dx, dy);
+    ctx.fillStyle = fill;
+    ctx.fillText(value, dx, dy);
+    ctx.strokeStyle = fill;
+    ctx.lineWidth = cast ? 1.2 : 0.4;
+    ctx.strokeText(value, dx, dy);
+    ctx.restore();
+  }
+  function portraitCut(ctx, key, image, p) {
+    ctx.save();
+    ctx.translate(-40, -1);
+    ink(ctx, [-74,48,-55,11,-73,21,-45,-28,-69,-24,-33,-45,58,-46,32,44], dark);
+    ink(ctx, [-79,52,-46,-31,0,-36,-34,44], p.mid);
+    ink(ctx, [-88,48,-48,-38,-65,27], p.hot);
+    ink(ctx, [-71,47,-62,32,-70,35,-45,-47,65,-48,27,43], dark, dark, 3.6);
+    const cut = [-67,43,-57,30,-63,29,-42,-43,59,-44,20,39];
+    ink(ctx, cut, ramp(ctx, -45,-37,26,44, p.main,p.mid,p.deep), ramp(ctx, 0,-40,0,40, p.hot,p.light,p.mid), 3);
+    ctx.save();
+    ctx.clip();
+    for (let j = 0; j < 21; j++) {
+      const y = noise(11*j+2)*95-39;
+      ink(ctx, [-81,y,64,y-19,-66,y+4], j % 3 ? "#ffefb745" : p.main);
+    }
+    if (image?.naturalWidth) {
+      const [cx, cy, h] = castPortrait(key), w = h * image.naturalWidth / image.naturalHeight;
+      ctx.rotate(0.068);
+      ctx.imageSmoothingQuality = "high";
+      ctx.shadowColor = "#190709e6";
+      ctx.shadowBlur = 4;
+      ctx.drawImage(image, -w*cx, -h*cy, w, h);
+    }
+    ctx.restore();
+    ink(ctx, [-67,42,34,36,-43,48,-80,54], dark);
+    ink(ctx, [-75,49,-24,40,83,36,-55,51], p.mid);
+    ink(ctx, [-68,48,20,37,-34,46], p.light);
+    ink(ctx, [-72,44,-57,9,-54,15], p.light);
+    ink(ctx, [12,47,55,-52,79,-53,37,37], dark);
+    for (let j = 0; j < 3; j++) {
+      const x = 39 + j * 10;
+      ink(ctx, [x-25,44-j*7,x+13,-30,x+34,-55+j*6,x-6,19], p.mid);
+      ink(ctx, [x-26,45-j*7,x+12,-28,x+17,-30], p.light);
+    }
+    ctx.restore();
+  }
+  // 同一场战斗中重复施放只合成一次。头像直接取自该单位当前使用的立绘。
+  function card(label, key) {
+    const { value, span, ink: p } = label, id = [key, value, p.main].join("/");
+    if (cache.has(id)) return cache.get(id);
+    const image = key && picture(key);
+    const tile = document.createElement("canvas");
+    tile.width = span + 208;
+    tile.height = 148;
+    const ctx = tile.getContext("2d"), l = -span / 2, r = span / 2;
+    ctx.translate(tile.width / 2 + 40, tile.height / 2);
+    ink(ctx, [l-8,24,l+9,-40,l+40,-35,r+42,-54,r+19,-39,r+38,-44,r-6,-19,r+23,0,r-14,18,l-12,52,l+5,36,l-38,46], p.deep);
+    ink(ctx, [l-24,35,l+3,-22,l+84,-26,r+53,-55,r+21,-30,r+7,-27,r-16,11,l+28,51,l+46,41,l-36,55], p.mid);
+    ink(ctx, [l-5,-31,r-37,-40,r-22,-35,r+25,-37,r+5,-18,r+16,-23,r-5,-8,r+1,13,r-32,21,r+15,25,r-35,30,r-88,32,l-11,39,l+9,26,l-30,30,l-1,7,l-15,6,l+2,-10,l-22,-17,l+9,-19], dark);
+    for (let i = 0; i < 89; i++) {
+      const s = i % 2 ? 1 : -1;
+      const x = (span-28)*(.52-noise(i+33)), y = s*(22+noise(7*i)*19)-x*.048;
+      const len = (4+53*noise(i*21+6))*(x>0 ? 1 : -1), dy = (.6+noise(i+1)*3)*s;
+      ink(ctx, [x,y-dy,x+len,y-len*.116,x-.32*len,y+dy], Math.abs(y)>30 && i%3===2 ? p.mid : i%9 ? dark : p.hot);
+    }
+    for (let j = 0; j < 210; j++) {
+      ctx.fillStyle = j % 3 ? "#07030a32" : "#fff2b82e";
+      ctx.fillRect(l+4+noise(j+8)*(span-12), -28+noise(j+621)*58, .5+noise(j*77)*2, 1+noise(j*14));
+    }
+    ink(ctx, [l-3,42,r+32,19,r-31,33], p.mid);
+    ink(ctx, [l+4,42,r-13,25,l+29,44], p.light);
+    ink(ctx, [l-14,-34,r+33,-50,r-5,-43], p.hot);
+    for (let j = 0; j < 22; j++) {
+      const x = j%2 ? l-5-noise(j+97)*30 : r+10+noise(j+11)*28, y = (noise(j+234)-.64)*91;
+      ink(ctx, [x,y,x+5*noise(j+92),y-7,x+1,y+4], j%3 ? dark : p.mid);
+    }
+    ctx.save();
+    ctx.translate(l, 0);
+    portraitCut(ctx, key, image, p);
+    ctx.restore();
+    ctx.transform(1, 0, -0.11, 1, 0, 0);
+    lettering(ctx, value, 6, span-45, ramp(ctx, 0,-22,0,35, "#fffdf1","#fffaf1",p.light), dark, 6, true);
+    if (image?.naturalWidth) cache.set(id, tile);
     return tile;
   }
-  function measure(label, cast, damage) {
-    const { value, size } = label;
-    c.textAlign = "center";
-    c.textBaseline = "alphabetic";
+  function drawCard(label, t, key) {
+    const tile = card(label, key), p = label.ink;
+    const enter = 1 - ease(t / 0.115), exit = unit((t - 0.73) / 0.27) ** 2;
+    const scale = label.scale * (1 + 0.055 * Math.sin(Math.PI * unit(t / 0.255)));
+    c.globalAlpha *= unit(t / 0.055) * (1 - exit);
+    c.scale(scale, scale);
+    c.translate((label.enemy ? -1 : 1) * (13 * exit - 37 * enter), 10 * enter - 20 * exit);
+    c.rotate(-0.095);
+    c.drawImage(tile, -tile.width / 2, -tile.height / 2);
+    if (t >= 0.39) return;
+    const q = ease(t / 0.32);
+    c.save();
+    c.translate(40 - label.span / 2 + (label.span + 39) * q, 13 - 32 * q);
+    c.rotate(-0.61);
+    c.globalAlpha *= 1 - q;
+    glint(0, 0, 30, 139, "#fffbe3");
+    c.restore();
+    c.globalAlpha *= unit((0.39 - t) * 4) * unit(t * 13);
+    for (let j = 0; j < 12; j++) {
+      const k = ease(t * 1.65) * (0.4 + noise(j+5)*0.65);
+      const x = 31 + label.span / 2 + (24+66*noise(j+31))*k, dy = 85*(noise(j+76)-0.5)*k;
+      ink(c, [x,dy-19,x-13*(1-k),dy*.87-16.5,x-34*(1-k),dy*.6-19], j%2 ? p.hot : p.light);
+    }
+  }
+  function drawNumber(label, t) {
+    const { value, span, ink: p } = label, digits = value.slice(1);
+    const enter = 1 - ease(t / 0.19), end = unit((t - 0.7) / 0.3);
+    const pop = 1 - 0.16 * enter + 0.12 * Math.sin(Math.PI * unit(t / 0.27)) - end * end * 0.08;
+    c.globalAlpha *= (1 - end * end) * (1 - 0.44 * enter);
+    c.scale(label.scale, label.scale);
+    c.translate(-14 * enter, 8 * enter);
+    c.scale(pop, pop);
+    c.rotate(-0.21 - 0.16 * enter);
+    c.transform(1, 0, -0.095, 1, 0, 0);
+    const l = -span / 2 - 13, r = span / 2 + 13;
+    const flash = 1 - ease(t / 0.36), taper = flash * 28 + end * 10;
+    for (let j = 0; j < 3; j++) {
+      const y = -6 + j * 9, x = l + 11, len = [17, 33, 24][j] + taper;
+      ink(c, [x-len,y+1,x+15,y-3,x+9,y+4], p.ink);
+      ink(c, [x-len+3,y+1,x+9,y-1,x+5,y+2], j === 1 ? p.line : p.flash);
+    }
+    ink(c, [l-15-taper,25,l+14,18,r+13,17,r-9,21,l-9,26], p.ink);
+    ink(c, [l-16-taper,24,r+9,17,r-10,20], p.line);
+    ink(c, [l+6,27,r-7,21,r-20,24], p.color);
+    c.save();
+    c.translate(-2.4, 3.2);
+    lettering(c, digits, 12, span, p.color, p.ink, 7.3, false);
+    c.restore();
+    lettering(c, digits, 12, span, ramp(c, 0,-19,0,19, p.top,p.face,p.edge), p.ink, 6.4, false);
+    // 正负号独立绘制，避免压缩长数字时一起变窄。
+    c.save();
+    c.translate(l+6, 0);
     c.lineJoin = "round";
-    c.font = size + (damage ? "px Bangers, TrailKai, sans-serif" : "px TrailKai, KaiTi, serif");
-    if (damage) c.letterSpacing = size * 0.044 + "px";
-    const m = c.measureText(value);
-    if (!cast && !damage) return { w: m.width + 14, h: size + 7 };
-    const left = m.actualBoundingBoxLeft ?? m.width / 2, right = m.actualBoundingBoxRight ?? m.width / 2;
-    const ascent = m.actualBoundingBoxAscent ?? size * 0.8, descent = m.actualBoundingBoxDescent ?? size * 0.2;
-    const dx = (left - right) / 2, dy = (ascent - descent) / 2;
-    if (damage) {
-      const width = Math.max(1, left + right);
-      const scale = Math.min(1, (size > 55 ? 165 : 125) / width);
-      return { damage, dx, dy, scale, w: width * scale + 14, h: size + 9 };
+    const sign = p.sign === "+" ? [-4,-12,4,-12,4,-4,12,-4,12,4,4,4,4,12,-4,12,-4,4,-12,4,-12,-4,-4,-4]
+      : [-11,-4,10,-4,10,4,-11,4];
+    ink(c, sign, p === numberStyles.crit ? p.line : p.face, p.ink, 5);
+    c.restore();
+    if (p !== numberStyles.hit) {
+      glint(r+5, -17, 10, 6, p.ink);
+      glint(r+5, -17, 7, 4, p.flash);
     }
-    const outline = size * 0.093;
-    const w = Math.ceil(left + right + outline + 0.98 * size) + 2 * Math.round(size / 8);
-    const h = Math.ceil(ascent + descent + outline + 0.24 * size) + 2 * Math.round(size / 12);
-    return { cast, dx, dy, tile: backing(w, h, size), w: w + 4, h: h + 4 };
-  }
-  function draw({ value, fill, outline, size, x, baseY, dx, dy, cast, damage, scale, tile }) {
-    if (tile) {
-      c.save();
-      c.globalAlpha *= 0.8;
-      c.drawImage(tile, Math.round(x - tile.width / 2), Math.round(baseY - tile.height / 2 - 1));
-      c.restore();
-    }
-    c.translate(x, baseY);
-    if (damage) {
-      c.scale(scale, 1);
-      c.lineWidth = size * 0.145;
-    } else {
-      c.shadowColor = "#63310048";
-      c.shadowBlur = 2;
-      c.shadowOffsetY = 1.7;
-      c.lineWidth = size * 0.106;
-    }
-    c.strokeStyle = outline;
-    c.strokeText(value, dx, dy);
-    c.shadowColor = "transparent";
-    c.fillStyle = fill;
-    c.fillText(value, dx, dy);
-    if (cast) {
-      c.strokeStyle = fill;
-      c.lineWidth = size * (size < 40 ? 0.024 : 0.027);
-      c.strokeText(value, dx, dy);
+    if (flash > 0) {
+      c.globalAlpha *= flash;
+      ink(c, [l-26,21,r+18,-21,r-6,-3], p.flash);
+      glint(r+10, -17, 13, 22, p.flash);
     }
   }
-  return { paper, measure, draw };
+  return (label, progress, key) => {
+    c.save();
+    c.translate(label.x, label.baseY);
+    const t = calm ? 0.5 : progress;
+    if (calm) c.globalAlpha *= unit((1 - progress) * 4);
+    if (label.cast) drawCard(label, t, key);
+    else drawNumber(label, t);
+    c.restore();
+  };
 }
 
 
@@ -12497,7 +12783,7 @@ const actorPicture = (fight, u) => u.enemy ? enemyPicture(fight.map, u.code, u.v
 function battleArt(fight) {
   const keys = waveArt(fight.map, fight.waves, fight.trickSeed ?? fight.stage);
   for (const u of fight.units) keys.add(actorPicture(fight, u));
-  return [...keys, "map" + fight.map, "effects/parchment", ...effectSheets, "leaves"];
+  return [...keys, "map" + fight.map, ...effectSheets, "leaves"];
 }
 function screenPainter(canvas, b, g, calm) {
   const { fit, ramp, jointClock } = BattleCamera;
@@ -12532,7 +12818,7 @@ function screenPainter(canvas, b, g, calm) {
     c.fillText(s, x, y);
     c.restore();
   };
-  const labels = battleLabels(c);
+  const drawLabel = battleLabels(c, calm);
 
   /** 绘制战斗单位。参数：u（单位）、t（当前时间）。返回：无。 */
   function actor(u, t) {
@@ -12582,7 +12868,7 @@ function screenPainter(canvas, b, g, calm) {
     drawHealthGauge(c, x, h, len, shownHP(b, u, t), u.enemy, guard(u) / u.max, pose.chip);
     // 飘字先避开血条、爪印和金冠，再与其他飘字错开。
     const crown = u.elite ? 30 : 0;
-    occupied.push({ x: x - crown / 2, baseY: h - 2, w: len + 30 + crown, h: 40 });
+    occupied.push({ owner: u.id, x: x - crown / 2, baseY: h - 2, w: len + 30 + crown, h: 40 });
     if (u.elite) {
       // 金冠紧贴血条，不占用轮换状态图标的位置。
       c.save();
@@ -12608,54 +12894,51 @@ function screenPainter(canvas, b, g, calm) {
     }
   }
 
-  // 在屏幕坐标排布飘字，避免特写放大字号。
-  const rise = 4.5;
-  function placeLabel(z) {
-    const label = combatLabel(z);
-    const cast = z.k === "cast",
-      damage = (z.k === "hit" || z.k === "crit") && !!label.sign;
-    Object.assign(label, labels.measure(label, cast, damage));
-    const { w, h } = label;
-    const margin = w / 2 + 8;
-    const u = fetchU(b, z.source);
-    const height = u ? battleHeight(u) : 132 * battleScale;
-    const side = Math.min(height * 0.4, 84);
-    const origin = layout.actorX(X(z), u);
-    const x = clamp(lens.X(origin, Y(z)) + (cast ? 0 : damage ? side : -side), margin, canvas.width - margin);
-    const top = (b.warnings.length ? 295 + (b.enemyFormation ? 70 : 0) : layout.header) + h / 2;
-    const y = Math.max(
-      top,
-      lens.Y(Y(z), origin) - (height + (cast ? 105 : damage ? 76 : 80)) * lens.zoom - rise * (tick - z.t),
-    );
-    let best = Infinity;
-    for (const row of [0, -1, 1, -2, 2, -3, 3]) {
-      for (const col of [0, -1, 1, -2, 2]) {
-        const cx = x + col * w,
-          cy = y + row * h;
-        const distance = Math.abs(col * w) + Math.abs(row * h);
-        if (distance >= best || cx < margin || cx > canvas.width - margin || cy < top || cy > 1400) continue;
-        const baseY = cy;
-        if (occupied.some((r) => Math.abs(cx - r.x) * 2 < w + r.w && Math.abs(baseY - r.baseY) * 2 < h + r.h))
-          continue;
-        Object.assign(label, { x: cx, baseY });
-        best = distance;
-      }
-    }
-    label.x ??= x;
-    label.baseY ??= y;
-
-    return label;
-  }
-  function floatingText(z, t) {
-    const screenX = lens.X(X(z), Y(z));
-    if (t < contactTime(z) || screenX < -30 || screenX > 930) return;
+  // 技能牌跟随实际施法姿势。数字从命中点升起，避免冲刺后追着受击者跑。
+  const positions = new WeakMap();
+  function floatingText(z, t, pending) {
+    const label = combatLabel(z), u = fetchU(b, z.source);
+    const pose = label.cast && hud.find(([actor]) => actor === u)?.[1];
+    const origin = pose ? pose.x : layout.actorX(X(z), u);
+    const foot = pose ? pose.y - pose.lift : Y(z);
+    const screenX = lens.X(origin, foot);
+    if (screenX < -30 || screenX > 930) return;
+    const height = (pose ? pose.h : u ? battleHeight(u) : 132 * battleScale) * lens.zoom;
+    const head = lens.Y(foot, origin) - height;
+    const start = contactTime(z), age = t - start;
+    const progress = clamp(age / Math.max(1, z.t + z.len - start), 0, 1);
+    const header = b.warnings.length ? 295 + (b.enemyFormation ? 70 : 0) : layout.header;
+    let x = screenX, y = head;
     c.save();
-    const label = placeLabel(z);
+    if (label.cast) {
+      for (const r of occupied) {
+        if (r.owner === z.source && r.baseY < head) y = Math.min(y, r.baseY - r.h / 2);
+      }
+      y -= label.h / 2 + 11;
+    } else {
+      if (!label.number) {
+        c.font = font(label.size);
+        label.w = c.measureText(label.value).width + 14;
+        label.h = label.size + 7;
+      }
+      const side = label.ink?.sign === "-" ? 1 : -1;
+      label.rise = calm ? 0 : label.number ? 7 : 4.5;
+      x += side * Math.min(height * 0.4, 84);
+      y -= 71 + label.rise * age;
+    }
+    const event = z.original || z, prior = positions.get(event);
+    label.source = z.source;
+    const blockers = label.cast && !prior && pending.length ? occupied.concat(pending) : occupied;
+    positionBattleLabel(label, x, y, blockers, header, prior, prior ? t - prior.t : 0);
+    positions.set(event, { x: label.x, baseY: label.baseY, w: label.w, h: label.h, slope: label.slope, pending: label.number, t });
     occupied.push(label);
-    const { value, fill, outline, size, x, baseY } = label;
-    c.globalAlpha = textAlpha(z) * clamp((1 - (t - z.t) / z.len) * 2, 0, 1);
-    if (label.cast || label.damage) labels.draw(label);
-    else text(value, x, baseY + size * 0.35, fill, size, outline);
+    c.globalAlpha = textAlpha(z);
+    if (label.cast || label.number) {
+      drawLabel(label, progress, label.cast && u && actorArt(u));
+    } else {
+      c.globalAlpha *= clamp((1 - progress) * 2, 0, 1);
+      text(label.value, label.x, label.baseY + label.size * 0.35, label.fill, label.size, label.outline);
+    }
     c.restore();
   }
 
@@ -12748,16 +13031,16 @@ function screenPainter(canvas, b, g, calm) {
         if (slots.has(key)) {
           const i = slots.get(key),
             prev = out[i];
-          out[i] = { ...prev, text: String(+prev.text + +z.text) };
+          out[i] = { ...prev, original: prev.original || prev, text: String(+prev.text + +z.text) };
           continue;
         }
         slots.set(key, out.length);
       }
       out.push(z);
     }
-    return out.sort(
-      (a, b) => textAlpha(b) - textAlpha(a) || Number(b.k === "crit") - Number(a.k === "crit") || b.t - a.t,
-    );
+    // 先给技能牌留位，再排提示和数字。新伤害绘制在较早的数字之上。
+    const layer = z => z.k === "cast" ? 0 : ["crit", "hit", "heal"].includes(z.k) ? 2 : 1;
+    return out.sort((a, b) => layer(a) - layer(b) || contactTime(a) - contactTime(b));
   }
   function lighting() {
     const e = lens.active;
@@ -12857,6 +13140,7 @@ function screenPainter(canvas, b, g, calm) {
     const lo = Math.min(e.a.y, e.d.y),
       hi = Math.max(e.a.y, e.d.y);
     const y = lo > 560 ? (b.enemyFormation ? 385 : 321) : hi < 1110 ? 1260 : (lo + hi) / 2;
+    occupied.push({ x: 450, baseY: y, w: 900, h: 140 });
     const pulse = Math.exp(-Math.max(lens.age, 0) * 1.4) * (lens.age >= 0 ? 1 : 0);
     function wedge(points, color) {
       c.fillStyle = color;
@@ -13028,7 +13312,11 @@ function screenPainter(canvas, b, g, calm) {
     for (const [u, p] of hud)
       if (alive(u) && !clear) {
         if (duel || (e && e.grade >= 4 && lens.lead > 0.65 && !featured(u.id))) continue;
-        drawSigns(b, u, t, p.x, p.y - p.lift, p.h);
+        const signs = drawSigns(b, u, t, p.x, p.y - p.lift, p.h);
+        if (signs) occupied.push({
+          owner: u.id, x: lens.X(p.x, signs.y), baseY: lens.Y(signs.y, p.x),
+          w: signs.w * lens.zoom, h: signs.h * lens.zoom,
+        });
       }
     c.restore();
     speedLines(drift);
@@ -13042,11 +13330,18 @@ function screenPainter(canvas, b, g, calm) {
       if (clear && b.result === "win") continue;
       c.save();
       c.globalAlpha = featured(u.id) ? 1 : Math.max(0.28, 1 - lens.tint * 1.65);
+      const faceY = p.y - p.lift - p.h * 0.65;
+      occupied.push({ face: true, x: lens.X(p.x, faceY), baseY: lens.Y(faceY, p.x),
+        w: p.h * lens.zoom * 0.6, h: p.h * lens.zoom * 0.68 });
       if (lens.Y(p.y - p.lift - p.h, p.x) > layout.header + 21) healthBar(u, p, t);
       c.restore();
     }
     ribbon();
-    if (!clear || t - b.t < 8) for (const z of cleanWords()) floatingText(z, t);
+    if (!clear || t - b.t < 8) {
+      const words = cleanWords();
+      const pending = words.map(z => positions.get(z.original || z)).filter(r => r?.pending && t - r.t < 2);
+      for (const z of words) floatingText(z, t, pending);
+    }
     // 阵型和首领血条会各占一行，预警名始终显示在它们下方。
     if (b.warnings.length && !clear) {
       const names = b.warnings.map(({ art, code }) =>
@@ -13279,25 +13574,6 @@ function currentReport() {
   const team = b.units.filter((u) => !u.enemy);
   modal("当前战报", lite("双方数据", () => reviewPanel(1)) + charts(team, currentReport), pauseArena);
 }
-const numberStyles = {
-  hit:    { sign: "-", fill: "#fff",    outline: "#160d14", size: 35 * 1.25 },
-  crit:   { sign: "-", fill: "#ff3434", outline: "#160d14", size: 50 * 1.25 },
-  heal:   { sign: "+", fill: "#ffbf00", outline: "#fff", size: 35 },
-  shield: { sign: "+", fill: "#1475ed", outline: "#fff", size: 35 },
-};
-const skillColors = { physical: "#e2242e", magic: "#1169df", support: "#f4b800" };
-
-/** 只为数值补正负号，保留“归队”“分担”等文字提示。 */
-function combatLabel(z) {
-  if (z.k === "cast")
-    return { value: z.text, fill: skillColors[z.skillType] || skillColors.support, outline: "#fffdf2", size: z.enemy ? 36 : 48 };
-  const style = numberStyles[z.k];
-  if (style && /^[+-]?\d+$/.test(z.text))
-    return { ...style, value: style.sign + z.text.replace(/^[+-]/, "") };
-  const ink = { heal: "#208852", shield: "#2a739f", miss: "#356e40" };
-  return { value: z.text, fill: ink[z.k] || "#50346e", size: 28 };
-}
-
 // 首领登场时根据名称剩余空间分配画布，随后只在显示血量变化时重绘。
 function bossGauge(bar) {
   let current, canvas, lastHP;
@@ -14577,7 +14853,7 @@ function warmNextScene() {
       ...campBackgrounds, "assets/icons.webp", "assets/boss.webp", "assets/brush.webp", "assets/inn-ui.webp",
     ]);
   if (mode === "camp")
-    warmArtwork(["map" + g.map, ...encounterArt(g), "effects/parchment", ...effectSheets, "story/profile"]);
+    warmArtwork(["map" + g.map, ...encounterArt(g), ...effectSheets, "story/profile"]);
   if (mode === "battle") warmArtwork(["score"]);
 }
 
