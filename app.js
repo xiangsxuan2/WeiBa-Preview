@@ -2542,20 +2542,78 @@ function rewardState() {
   }
   return db;
 }
+const itemAds = {
+  bossGift: { title: "大首领赠礼", watch: "看广告获取全部", direct: "直接获取全部", benefit: "领取全部 3 件赠礼" },
+  shop: { title: "旅行商人", watch: "看广告白嫖一个", direct: "直接领免单", benefit: "本店下一次购买免费" },
+};
+function adLabel(kind) {
+  const left = Math.ceil((rewardState().until - Date.now()) / 1000);
+  const offer = itemAds[kind];
+  if (offer) return left > 0 ? offer.direct + " · " + left + "秒" : offer.watch;
+  return left > 0 ? "保护中 · " + left + "秒" : "模拟激励";
+}
 /** 生成领奖按钮。参数：kind（奖励类型）、title（按钮标题）、cls（按钮样式）。返回：HTML 字符串。 */
 function rewardBtn(kind, title, cls = "light bonus") {
-  let left = Math.ceil((rewardState().until - Date.now()) / 1000);
   return btn(
     title +
       '<small class="adtime" data-label="' +
       kind +
       '">' +
-      (left > 0 ? "保护中 · " + left + "秒" : "模拟激励") +
+      adLabel(kind) +
       "</small>",
     /* 申请奖励。参数：无。返回：无。 */
     () => reward(kind),
     cls,
   );
+}
+function itemAdButton(kind, cls, back = close) {
+  const source = kind === "shop" ? g.stock : g.last;
+  return btn(adLabel(kind), () => {
+    if (source !== (kind === "shop" ? g.stock : g.last)) return;
+    // 倒计时每秒更新。点击瞬间刚过期时只更新文案，等玩家再次同意。
+    const button = game.querySelector(`button[data-label="${kind}"]`);
+    if (button?.textContent.startsWith(itemAds[kind].direct) && rewardState().until <= Date.now()) {
+      button.textContent = adLabel(kind);
+      return;
+    }
+    reward(kind, back);
+  }, "paint itemAd adtime " + cls, "", `data-label="${kind}"`);
+}
+
+// 测试版播放本地旅店广告，也保留其他激励入口的模拟完播操作。
+function showItemAd(offer, confirm, back) {
+  let active = true;
+  function finish(completed) {
+    if (!active) return;
+    active = false;
+    if (completed) confirm();
+    else back();
+  }
+  const cancel = () => finish(false);
+  modal(
+    "模拟激励 · " + offer.title,
+    `<div class="adScene">${art("inn1", "100%", INNS[1])}
+      <div><h3>${INNS[1]}</h3>想遇见更多小狗？下次从这里出发吧！</div>
+    </div><progress class="adProgress" aria-label="广告播放进度" max="5000" value="0"></progress>
+    <p class="center">${offer.benefit}，30 秒内免广告</p>` +
+      line(lite("取消", cancel), btn("模拟完播", () => finish(true))),
+    cancel,
+  );
+  afterArtwork(() => {
+    const progress = layer.querySelector(".adProgress");
+    const picture = layer.querySelector(".adScene img");
+    let last = performance.now();
+    function play(now) {
+      if (!active || !layer.contains(progress)) return;
+      // 只累计前台播放时间，切到后台再回来不能直接完播。
+      if (!document.hidden) progress.value += clamp(now - last, 0, 100);
+      last = now;
+      if (!reduce()) picture.style.objectPosition = `center ${10 + 65 * progress.position}%`;
+      if (progress.position === 1) return finish(true);
+      requestAnimationFrame(play);
+    }
+    requestAnimationFrame(play);
+  });
 }
 // 卡皮巴拉的约定。两种领取状态共用同一张便笺，确认时由 reward 再次校验资格。
 const luckyPortrait = "summon/lucky-capybara";
@@ -2586,21 +2644,23 @@ function showLuckyOffer(direct, skip, confirm) {
   </div>`);
 }
 
-/** 启动激励流程。参数：kind（奖励类型）。返回：无。 */
-function reward(kind) {
+/** 启动激励流程。取消赠礼广告时恢复原先选中的卡片。 */
+function reward(kind, back = close) {
   if (!eligible(kind)) return;
   const lucky = kind === "lucky";
+  const { last, stock, board } = g;
   const direct = rewardState().until > Date.now();
   // 结果页会主动询问，即使免广告也要等玩家确认才摇铃。
   if (direct && (!lucky || mode === "inn")) return give(kind);
-  const board = g.board;
   function confirm() {
-    if (!eligible(kind) || (lucky && g.board !== board)) return;
+    if (!eligible(kind) || (lucky && g.board !== board) ||
+        (kind === "bossGift" && g.last !== last) || (kind === "shop" && g.stock !== stock)) return;
     // 保护在弹窗期间到期时，重新询问，不能把直接领取当作同意看广告。
     if (direct && rewardState().until <= Date.now()) return reward(kind);
     if (!direct) rewardState().until = Date.now() + 30000;
     give(kind);
   }
+  if (itemAds[kind]) return showItemAd(itemAds[kind], confirm, back);
   if (lucky) {
     function skip() {
       if (g.board === board && eligible("lucky")) afterSummons();
@@ -2632,11 +2692,15 @@ function declineRetry() {
 }
 /** 检查奖励领取条件。参数：k（奖励类型）。返回：是否可领取。 */
 function eligible(k) {
+  if (k === "bossGift") return mode === "win" && !g.singleStage && !g.reportOnly &&
+    g.clear > 0 && g.clear % 10 === 0 && pendingBossItems(g)?.length === 3 && !g.last.bossAll;
+  if (k === "shop") return mode === "shop" && g.pending === "shop" && !g.singleStage &&
+    !g.reportOnly && !g.shopGift && g.stock?.some(Boolean);
   return k === "lucky"
     ? g.lucky && ["inn", "roll"].includes(mode) && !nextRoll(g)
     : k === "retry"
       ? mode === "fail" && g.phase === "fail" && defeatAction() === "reward"
-      : mode === "end" && !g.ending.doubled;
+      : k === "double" && mode === "end" && !g.ending.doubled;
 }
 /** 战败不改变战前队伍。最后一境的无尽重试不消耗普通旅程的重试次数。 */
 function retryBattle() {
@@ -2655,6 +2719,16 @@ function retryBattle() {
 /** 再次校验并发放奖励。参数：k（奖励类型）。返回：无。 */
 function give(k) {
   if (!eligible(k)) return;
+  if (k === "bossGift") {
+    g.last.bossAll = true;
+    save();
+    return showBossItem();
+  }
+  if (k === "shop") {
+    g.shopGift = "ready";
+    g.undo = null;
+    return paint();
+  }
   close();
   if (k === "lucky") return ring(true);
   if (k === "retry") return retryBattle();
@@ -2667,8 +2741,7 @@ function give(k) {
 }
 setInterval(/* 更新奖励控件。参数：无。返回：无。 */ () => {
   document.querySelectorAll(".adtime").forEach(/* 刷新奖励倒计时。参数：o。返回：无。 */ (o) => {
-    let t = Math.ceil((rewardState().until - Date.now()) / 1000);
-    o.textContent = t > 0 ? "保护中 · " + t + "秒" : "模拟激励";
+    o.textContent = adLabel(o.dataset.label);
   });
 }, 1000);
 
@@ -2964,7 +3037,7 @@ function bag() {
     `<p>${gold(g.gold)}　金币　${retry}</p>` +
       (g.items.length
         ? g.items.map(/* 生成道具说明。参数：n。返回：HTML 字符串。 */ (n) => itemInfo(n)).join("")
-        : "<p>行囊还是空的。可以在商店或奇遇中获得道具。战胜大首领后，还能从三件稀有或以上道具中免费选一件。</p>") +
+        : "<p>行囊还是空的。可以在商店或奇遇中获得道具。战胜大首领后，三件赠礼可以免费选一件，也可以看广告全部领取。</p>") +
       btn("收好", close),
   );
 }
@@ -4157,7 +4230,8 @@ function bindFusionDrag(cells, previewDrop, drop) {
 function itemHint(n, replace, choice) {
   if (!g?.team) return "";
   const party = field(g);
-  const items = g.items.filter((id) => id !== replace && id !== n);
+  const removed = Array.isArray(replace) ? replace : [replace];
+  const items = g.items.filter(id => !removed.includes(id) && id !== n);
   if ((n === 91 && items.includes(111)) || (n === 111 && items.includes(91)))
     return "两件同带 · 补线伙伴初始等级加4，保留免费补摇与原有保底资格";
   if (n === 107) return "当前常规空位 " + (g.max - regular(g).length) + " 个";
@@ -4200,9 +4274,10 @@ function itemInfo(n, replace) {
 }
 /** 打开物种多选面板。参数：count（需要数量）、done（完成回调）、selected（已选物种）。返回：无。 */
 function chooseSpecies(count, done, selected = [], back = close, replace) {
-  const hint = selected.length === count ? itemHint(count === 2 ? 93 : 113, replace, selected) : "";
+  const id = count === 2 ? 93 : 113;
+  const hint = selected.length === count ? itemHint(id, replace, selected) : "";
   modal(
-    "选取 " + count + " 种动物",
+    ITEM[id].name + " · 选取 " + count + " 种动物",
     `<div class="grid4">${seq(7)
       .map(/* 生成物种按钮。参数：i。返回：HTML 字符串。 */ (i) =>
         btn(
@@ -4227,8 +4302,10 @@ function chooseSpecies(count, done, selected = [], back = close, replace) {
 
 /** 处理道具领取和替换。参数：id（道具编号）、done（完成回调）、back（返回回调）。返回：无。 */
 function selectItem(id, done, back = close, ending = "") {
-  chooseItem(id, (replace, ss) => {
-    if (!done(replace, ss[0])) return note("无法放进行囊，请重新选择");
+  chooseItems([id], (discard, targets) => {
+    if (discard.includes(id)) return back();
+    const ss = targets[id] || [];
+    if (!done(discard[0], ss[0])) return note("无法放进行囊，请重新选择");
     g.undo = null;
     if (id === 93) g.room = ss;
     sound("coin");
@@ -4236,44 +4313,59 @@ function selectItem(id, done, back = close, ending = "") {
   }, back);
 }
 
-// 商店、奇遇和大首领赠礼共用选择页。最后一步确认前不动行囊。
-function chooseItem(id, done, back) {
-  const again = () => chooseItem(id, done, back);
-  function collect(replace) {
-    const count = itemSpeciesCount(id);
-    if (count) return chooseSpecies(count, ss => done(replace, ss), [], replace ? again : back, replace);
-    done(replace, []);
+// 新旧道具一起选，只有确认保留的道具才需要指定动物。返回时保留丢弃选择。
+function chooseItems(incoming, done, back) {
+  const pool = [...g.items, ...incoming];
+  const excess = pool.length - BAG_LIMIT;
+  let discard = [];
+  function collect() {
+    const special = incoming.filter(id => !discard.includes(id) && itemSpeciesCount(id));
+    function assign(i, targets, previous) {
+      if (i === special.length) return done(discard, targets);
+      const id = special[i];
+      function pick(selected) {
+        chooseSpecies(itemSpeciesCount(id), species =>
+          assign(i + 1, { ...targets, [id]: species }, () => pick(species)),
+          selected, previous, discard);
+      }
+      pick([]);
+    }
+    assign(0, {}, excess > 0 ? show : back);
   }
-  if (g.items.length < BAG_LIMIT) return collect();
-  modal(
-    "行囊已满 · 替换一件",
-    itemInfo(id) +
-      "<h4>选择要放下的道具</h4>" +
-      stack(
-        g.items
-          .map(/* 生成道具按钮。参数：n。返回：HTML 字符串。 */ (n) =>
-            btn(
-              itemInfo(n),
-              /* 确认替换。参数：无。返回：无。 */
-              () =>
-                ask(
-                  "换下" + ITEM[n].name,
-                  itemInfo(n) + "<h4>替换后，原道具效果消失</h4>" + itemInfo(id, n),
-                  "替换",
-                  /* 领取并替换。参数：无。返回：无。 */
-                  () => collect(n),
-                  /* 返回道具选择。参数：无。返回：无。 */
-                  again,
-                ),
-              "itemChoice",
-              "换下" + ITEM[n].name,
-            ),
-          )
-          .join(""),
-      ),
-    back,
-  );
+  if (excess <= 0) return collect();
+
+  function show(focus = incoming[0]) {
+    actions.length = keep;
+    const cards = pool.map(id => {
+      const { name, desc, q } = ITEM[id];
+      const selected = discard.includes(id);
+      function toggle() {
+        if (selected) discard = discard.filter(n => n !== id);
+        else if (excess === 1) discard = [id];
+        else if (discard.length < excess) discard = [...discard, id];
+        else note("请先取消一件已选道具");
+        show(id);
+      }
+      return btn(
+        itemIcon(id, "13cqw", false) + `<span>${name}</span>` +
+          (incoming.includes(id) ? "<b>新</b>" : "") + (selected ? "<em>丢弃</em>" : ""),
+        toggle, "discardItem " + rarityFrame(q), "丢弃" + name,
+        `aria-pressed="${selected}" aria-description="${incoming.includes(id) ? "新道具，" : ""}${IQ[q]}，${esc(desc)}" style="--letters:${name.length}"`,
+      );
+    }).join("");
+    const cancelBuy = mode === "shop" && discard.includes(incoming[0]);
+    modal(
+      `行囊已满 · 请选择 ${excess} 件丢弃`,
+      `<div class="discardGrid">${cards}</div>` +
+        `<div class="discardInfo">${itemInfo(focus)}</div>` +
+        line(lite("取消", back), btn(cancelBuy ? "取消购买" : `确认丢弃 ${discard.length}/${excess}`,
+          discard.length === excess ? collect : null)),
+      back, "discardSheet",
+    );
+  }
+  show();
 }
+
 /** 组装商店页面。参数：无。返回：HTML 字符串。 */
 function shop() {
   /** 生成货位按钮。参数：i（货位下标）。返回：HTML 字符串。 */
@@ -4286,8 +4378,7 @@ function shop() {
         null,
         cls + " soldItem",
       );
-    const { q, name } = ITEM[n],
-      cost = PRICE[q];
+    const { q, name } = ITEM[n], cost = purchasePrice(g, n);
     return btn(
       itemIcon(n, "22.5cqw") +
         '<strong style="--letters:' +
@@ -4295,11 +4386,11 @@ function shop() {
         '">' +
         name +
         '</strong><span class="askPrice">' +
-        gold(cost) +
+        (cost ? gold(cost) : `<s>${PRICE[q]}</s>免费`) +
         "</span>",
       /* 确认购买。参数：无。返回：无。 */
       () =>
-        ask("购买道具", itemInfo(n), gold(cost) + " 购买", /* 根据余额处理购买。参数：无。返回：无。 */ () =>
+        ask("购买道具", itemInfo(n), cost ? gold(cost) + " 购买" : "免费领取", /* 根据余额处理购买。参数：无。返回：无。 */ () =>
           g.gold < cost
             ? note("金币不足")
             : selectItem(n,
@@ -4307,7 +4398,7 @@ function shop() {
               (replace, star) => purchase(g, i, replace, star)),
         ),
       cls,
-      IQ[q] + " · " + name + " · " + cost + " 金币",
+      IQ[q] + " · " + name + " · " + (cost ? cost + " 金币" : "免费"),
     );
   }
   /** 刷新货架，沿用原有的费用、刷新券和次数限制。 */
@@ -4328,6 +4419,8 @@ function shop() {
       "stallGold",
       "金币 " + g.gold + " · 行囊 " + g.items.length + "/" + BAG_LIMIT,
     ) +
+    (g.shopGift === "ready" ? '<strong class="stallOffer" role="status">下一次购买免费</strong>'
+      : eligible("shop") ? itemAdButton("shop", "stallOffer") : "") +
     seq(4).map(goods).join("") +
     btn("", hub, "stallLeave", "离开摊位") +
     sceneOutline("M111 756Q114 719 153 721L299 722C341 726 342 783 298 788L142 788Q111 785 111 756Z") +
@@ -5102,7 +5195,7 @@ function resetProgress() {
 function howTo() {
   modal(
     "旅人手札",
-    "<p>点「出发去冒险」进入选关，点顶部境名切换地图，点右侧「快速选关」打开手账。点首领旗帜查看悬赏。左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。每十关战胜大首领，可从三件稀有或以上道具中免费选一件。行囊满 8 件时可选择替换或放弃赠礼。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点「伙伴整备」或座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按技能或随机天赋即可跨排拖动。只有保留区会高亮，金框表示可升级，绿色加号表示可放入。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>普通关、小首领和大首领胜利分别获得 2、5、9 金币。伙伴回店可额外获得金币，合成不返还金币。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅途中能撤销上一次非随机整备。</p>" +
+    "<p>点「出发去冒险」进入选关，点顶部境名切换地图，点右侧「快速选关」打开手账。点首领旗帜查看悬赏。左右轻摇门铃或点一下。开局赠送三名伙伴。胜利后领取三次普通召唤，九窗全部探头后轻触任意位置继续。首领关再送一次特殊召唤。每十关战胜大首领，可免费选一件赠礼或看广告领取全部三件。行囊超过 8 件时，从新旧道具中选出多余的道具丢弃。普通召唤和本关的特殊召唤都没连线时，可以看广告获得一次保底召唤，也可以直接去整备。没有剩余召唤时，轻触结果页进入整备。</p><p>点长椅上动物的脸和它们打招呼，点「伙伴整备」或座板进入整备。在整备页点伙伴查看详情。拖到空地调整站位，两名上阵伙伴可拖动换位。近战靠前，远程和治疗在后。</p><p>将备战伙伴拖给主体，点双箭头可互换两位伙伴。点图标看详情，长按技能或随机天赋即可跨排拖动。只有保留区会高亮，金框表示可升级，绿色加号表示可放入。异种梦幻素材自动传下动物天赋，点「预览合成」，核对变化再确认。只有上排会保留。取消不会消耗伙伴。合成成功后达到 10 级才选择一转。每 100 经验升级，30、50 级沿原方向强化。</p><p>普通关、小首领和大首领胜利分别获得 2、5、9 金币。伙伴回店可额外获得金币，合成不返还金币。战斗自动进行，每战后伙伴恢复。红色区域预告危险，留意敌人动作调整下一战的站位。</p><p>每五关有首领。在旅店看悬赏、拜访商人或参加奇遇。旅行商人每站可看一次广告，本店下一次购买免费。刷新和重进不会重置免单。旅途中能撤销上一次非随机整备。</p>" +
       `<p>普通关战斗满 45 秒、首领关满 75 秒仍未分出胜负，就会进入加时。${overtimeRule}</p>` +
       `<p>每局可看广告重新整备 ${retryLimit} 次。放弃重试，或用完机会后再次战败，队伍全部重置，赠送一次三人开局召唤，从已解锁的最后一张地图第 1 关重新出发。撤退也算战败。</p>` +
       "<p>打赢第 30 关首领后，可以带原队伍继续无尽，等结束旅程时再解锁下一张地图。</p>" +
@@ -14420,41 +14513,38 @@ function charts(team, back = close) {
 }
 function bossItemRow(choices) {
   const icons = choices.map(id => itemIcon(id, "8.5cqw", false)).join("");
-  const label = choices.length === 3 ? "道具三选一" : "待领取";
+  const label = g.last.bossAll ? "待领取 ×" + choices.length
+    : choices.length === 3 ? "道具三选一" : "待领取";
   return btn(
     `<strong>大首领赠礼</strong>${icons}<span>${label}</span>` + svg("back"),
     showBossItem, "bossItem", "大首领赠礼 · " + label,
   );
 }
 
-// 仅保存确认后的选择。返回战报、改选赠礼或取消替换都不改变行囊。
+// 全领资格随战报保存，整批确认前不修改行囊。
 function showBossItem(selected) {
   const choices = pendingBossItems(g);
   if (!choices) return;
-  const last = g.last, full = g.items.length >= BAG_LIMIT;
-  function finish(options) {
-    if (g.last !== last || !resolveBossItem(g, options)) return;
-    if (!options.skip) {
-      memorize();
-      sound("reward");
-    }
-    finishLevel();
-  }
+  const last = g.last, all = last.bossAll, full = g.items.length >= BAG_LIMIT;
+  const back = all ? () => paint() : () => showBossItem(selected);
   function confirm() {
-    if (g.last !== last || !pendingBossItems(g)) return;
-    const back = () => showBossItem(selected);
-    const collect = (replace, species) => finish({ id: selected, replace, species });
-    if (!full) return chooseItem(selected, collect, back);
-    modal(
-      "行囊已满",
-      itemInfo(selected) + "<p>是否用赠礼替换一件现有道具？</p>" +
-        line(lite("放弃赠礼", () => finish({ skip: true })),
-          btn("选择替换", () => chooseItem(selected, collect, confirm))),
-      back,
-    );
+    if (g?.last !== last || last.bossAll !== all || mode !== "win") return;
+    const gifts = all ? choices : [selected];
+    chooseItems(gifts, (discard, targets) => {
+      if (g?.last !== last || mode !== "win" || !resolveBossGifts(g, gifts, discard, targets)) return;
+      const kept = gifts.filter(id => !discard.includes(id));
+      if (kept.length) {
+        memorize();
+        sound("reward");
+      }
+      finishLevel();
+      if (all && kept.length && mode === "inn") afterArtwork(() => note(`已收下 ${kept.length} 件首领赠礼`));
+    }, back);
   }
   view.inert = true;
   actions.length = keep;
+  if (all) return confirm();
+
   const cards = choices.map(id => {
     const { q, name, desc } = ITEM[id];
     return btn(
@@ -14465,16 +14555,22 @@ function showBossItem(selected) {
       `aria-pressed="${id === selected}" aria-description="${IQ[q]}，${esc(desc)}"`,
     );
   }).join("");
-  const prompt = choices.length === 3 ? "道具三选一" : "收下这件赠礼";
+  const offer = eligible("bossGift");
+  const swaps = g.items.length + choices.length - BAG_LIMIT;
+  const prompt = choices.length === 3 ? "免费三选一" : "收下这件赠礼";
   const action = full ? "下一步" : itemSpeciesCount(selected) ? "选择动物" : "确认领取";
   Transition.panel(`<div class="veil"><section class="bossGifts" role="dialog" aria-modal="true" aria-label="大首领赠礼">
     <header><h2 class="scoreHeading">大首领赠礼</h2>${positioned("返回", close, "返回战报", 22, 93, 33, 10, "scoreAction")}</header>
-    <div class="giftList"><h3>${prompt}</h3>${cards}
-      <div class="giftBag">${icon(10, "1.45em")} 行囊 ${g.items.length} / ${BAG_LIMIT}${full ? " · 已满" : ""}</div>
+    <div class="giftList"><h3>${prompt}</h3><div class="giftCards">${cards}</div>
+      <div class="giftFooter">
+        <div><div class="giftBag">${icon(10, "1.45em")} 行囊 ${g.items.length} / ${BAG_LIMIT}${full && !offer ? " · 已满" : ""}</div>
+          ${offer && swaps > 0 ? `<small>全领需丢弃 ${swaps} 件</small>` : ""}</div>
+        ${offer ? itemAdButton("bossGift", "giftAll", back) : ""}
+      </div>
     </div>
     ${positioned(action, selected ? confirm : null, action, 67, 93, 54, 10, "scoreAction")}
   </section></div>`);
-  if (selected) afterArtwork(() => layer.querySelector('[aria-pressed="true"]').focus?.({ preventScroll: true }));
+  if (selected) afterArtwork(() => layer.querySelector('[aria-pressed="true"]').focus?.());
 }
 
 /** 组装战报页面。参数：无。返回：HTML 字符串。 */

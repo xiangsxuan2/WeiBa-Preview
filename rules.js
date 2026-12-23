@@ -174,27 +174,44 @@ function pendingBossItems(g) {
   return id && !flags(g, id) ? [id] : null;
 }
 
-function resolveBossItem(g, { id, replace, species = [], skip = false } = {}) {
+// 在临时行囊中验证整批赠礼。丢弃的新道具不触发获得效果，也不需要指定动物。
+function resolveBossGifts(g, gifts, discard, targets = {}) {
   const choices = pendingBossItems(g);
-  if (!choices) return false;
-  if (skip) {
-    if (g.items.length < BAG_LIMIT) return false;
-    delete g.last.bossChoices;
-    delete g.last.bossItem;
-    return true;
+  if (!choices || g.singleStage || g.reportOnly) return false;
+  if (g.last.bossAll) {
+    if (gifts.length !== 3 || !gifts.every((id, i) => id === choices[i])) return false;
+  } else if (gifts.length !== 1 || !choices.includes(gifts[0])) return false;
+  const pool = [...g.items, ...gifts];
+  if (new Set(pool).size !== pool.length || discard.length !== Math.max(0, pool.length - BAG_LIMIT) ||
+      new Set(discard).size !== discard.length || !discard.every(id => pool.includes(id))) return false;
+
+  const draft = { items: g.items.slice(), tickets: g.tickets };
+  const removed = discard.filter(id => flags(g, id));
+  const log = [];
+  for (const id of gifts) {
+    if (discard.includes(id)) continue;
+    const count = itemSpeciesCount(id), species = targets[id] || [];
+    if (count && (species.length !== count || new Set(species).size !== count ||
+        !species.every(s => seq(7).includes(s)))) return false;
+    const replace = draft.items.length >= BAG_LIMIT ? removed.shift() : undefined;
+    if (!acquire(draft, id, replace, species[0])) return false;
+    if (id === 93) draft.room = species.slice();
+    log.push(`第${g.clear}关 · 大首领赠礼「${ITEM[id].name}」` +
+      (replace ? `，换下「${ITEM[replace].name}」` : ""));
   }
-  if (!choices.includes(id)) return false;
-  if (replace != null && g.items.length < BAG_LIMIT) return false;
-  const count = itemSpeciesCount(id);
-  if (count && (species.length !== count || new Set(species).size !== count ||
-      !species.every(s => seq(7).includes(s)))) return false;
-  if (!acquire(g, id, replace, species[0])) return false;
+  Object.assign(g, draft);
+  g.log.push(...log);
   delete g.last.bossChoices;
   delete g.last.bossItem;
-  if (id === 93) g.room = species.slice();
-  g.log.push(`第${g.clear}关 · 大首领赠礼「${ITEM[id].name}」` +
-    (replace ? `，换下「${ITEM[replace].name}」` : ""));
+  delete g.last.bossAll;
   return true;
+}
+
+// 旅程模拟仍按免费三选一结算。
+function resolveBossItem(g, { id, replace, species = [], skip = false } = {}) {
+  if (skip) id = pendingBossItems(g)?.[0];
+  if (replace != null && !flags(g, replace)) return false;
+  return resolveBossGifts(g, [id], skip ? [id] : replace == null ? [] : [replace], { [id]: species });
 }
 
 // 整备和战斗共用的常驻加成。百分数以百分点计，护甲、魔抗和射程用实际增量。
@@ -652,6 +669,8 @@ function toNext(g) {
   if (g.clear % 5 === 4) {
     g.pending = "shop";
     g.refresh = 0;
+    // 同一站内刷新货架或离开再进都不重置免单。
+    delete g.shopGift;
     shopRoll(g);
   }
 }
@@ -1807,10 +1826,12 @@ function acquire(g, id, replace, star) {
   if (id === 113) g.star = star;
   return true;
 }
+// 货架、确认页和实际扣款共用价格。刷新、取消和入袋失败都保留免单。
+const purchasePrice = (g, id) => g.shopGift === "ready" ? 0 : PRICE[ITEM[id]?.q];
+
 /** 购买指定货位并扣费。参数：g（旅程）、index（货位下标）、replace（替换位置）、star（指定物种）。返回：是否购买成功。 */
 function purchase(g, index, replace, star) {
-  let id = g.stock?.[index],
-    price = PRICE[ITEM[id]?.q];
+  const id = g.stock?.[index], price = purchasePrice(g, id);
   if (
     g.pending !== "shop" ||
     !id ||
@@ -1819,6 +1840,7 @@ function purchase(g, index, replace, star) {
   )
     return false;
   g.gold -= price;
+  if (g.shopGift === "ready") g.shopGift = "used";
   g.stock[index] = null;
   return true;
 }

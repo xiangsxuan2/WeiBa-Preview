@@ -1330,6 +1330,30 @@
   width: 52%;
   height: 10.5%;
 }
+.shop .stallOffer {
+  position: absolute;
+  top: 35.4%;
+  left: 23%;
+  width: 54%;
+  height: 6.5%;
+  min-height: 0;
+  padding: 0;
+  color: #fff9dc;
+  font: 5cqw/1 var(--brush-font);
+}
+.stallOffer[role="status"] {
+  display: grid;
+  place-items: center;
+  background: #fff5cd;
+  border: .6cqw solid #cb832d;
+  border-radius: 3cqw 5cqw;
+  box-shadow: 0 .5cqw .5cqw #4c250780;
+  color: #8d380e;
+}
+.askPrice s {
+  color: #825727;
+  font-size: .8em;
+}
 .stallRefresh,
 .stallBag {
   bottom: 2.65%;

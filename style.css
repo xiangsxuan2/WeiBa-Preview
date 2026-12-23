@@ -716,6 +716,59 @@ b {
   margin: 0;
   line-height: 1.45;
 }
+.discardGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.6cqw;
+  padding: 1cqw;
+}
+.discardItem {
+  position: relative;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1cqw 0;
+  border-radius: 3cqw 2cqw;
+  font-size: min(3.7cqw, calc(17.5cqw / var(--letters)));
+  color: var(--grade-ink);
+}
+.discardItem b {
+  position: absolute;
+  top: -.9cqw;
+  right: -.9cqw;
+  padding: .3cqw 1cqw;
+  border-radius: 2cqw .8cqw;
+  background: #087155;
+  color: white;
+  font-size: 3.4cqw;
+}
+.discardItem[aria-pressed="true"] {
+  border-color: #b63521;
+}
+.discardItem em {
+  position: absolute;
+  top: 4.6cqw;
+  width: 100%;
+  color: white;
+  background: #a32714ed;
+  font: 4.6cqw/1.3 var(--brush-font);
+  rotate: -8deg;
+}
+.discardInfo {
+  height: min(50cqw, calc(88cqh - 102cqw));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 0 1cqw;
+}
+.discardInfo .pair {
+  line-height: 1.35;
+  align-items: flex-start;
+}
+.discardInfo small {
+  font-size: 3.8cqw;
+}
+.discardSheet .row .paint {
+  font-size: 4.6cqw;
+}
 .promopic {
   width: 100%;
   height: min(35cqw, 22cqh);
