@@ -2048,6 +2048,8 @@ function paint(screen, celebrating = false) {
     if (prev !== mode || mode === "map" || mode === "cover") warmNextScene();
     if (mode === "home" && !storage) note("当前浏览器无法存档，请保持本页开启");
   }, mode);
+  // 与整备页共用一次素材加载，兼顾召唤结束和从旅店提前整备两条路径。
+  if (mode === "camp" && g.last?.slotAdded) showCampExpansion();
 }
 /** 导航到指定页面。参数：where（目标页）。返回：无。 */
 function visit(where) {
@@ -2828,6 +2830,18 @@ function campVacancy(team, wait) {
     "campVacancy", "空位上阵", `style="left:${x * 100}%;top:${y * 100}%"`);
 }
 
+function showCampExpansion() {
+  const welcome = g.clear === 10;
+  if (welcome) showFormationWelcome();
+  // 画面和弹层挂载后才保存已读状态，加载中断时仍可看到提示。
+  afterArtwork(() => {
+    delete g.last.slotAdded;
+    save();
+    if (welcome) layer.querySelector(".formationContinue").focus?.({ preventScroll: true });
+    else note("可编入队员最大数量增加1");
+  });
+}
+
 function camp() {
   const team = field(g), wait = bench(g).sort((a, b) => a.x - b.x);
   const summon = nextRoll(g);
@@ -3491,6 +3505,47 @@ function formationGuide(form) {
     <p class="soft">以上条件均为最低要求。职业按基础职业计算，卡皮巴拉也算一人。全队只能启用一种阵型。</p>
     <h4>敌方出现关卡</h4><p>第 ${stages[form.size]}，敌方可随机抽到此阵型，无需满足上阵条件。</p>` +
     (bossForm ? `<h4>大首领战的敌方效果</h4><p>${formationEffect(bossForm, true)}</p>` : "");
+}
+
+// 第十关扩编的是常规席位。卡皮巴拉有独立位置，但会计入阵型人数。
+function showFormationWelcome() {
+  const lineup = regular(g).sort((a, b) => a.y - b.y || a.x - b.x);
+  const seats = seq(g.max - 1).map(i => {
+    const p = lineup[i];
+    return p ? `<i data-species="${p.s}">${art("p" + p.s, "auto")}</i>` : `<i>${pawPrint}</i>`;
+  });
+  const hint = field(g).length < 5
+    ? "多了一个位置，凑齐 <b>5 人</b> 试试吧！"
+    : "多了一个位置，点「阵型」试试吧！";
+  const flower = `<svg class="welcomeFlower" aria-hidden="true" viewBox="0 0 50 50">
+    <g stroke="#cd9138" stroke-width="1.5" fill="#fffdf3">
+      ${seq(6).map(i => `<ellipse transform="rotate(${i * 60} 25 25)" cx="25" cy="14" rx="8" ry="12"/>`).join("")}
+    </g>
+    <circle cx="25" cy="25" r="10" fill="#ffa927" stroke="#ab6527" stroke-width="1.4"/>
+    <ellipse cx="23" cy="22" rx="5" ry="3" fill="#ffe985"/></svg>`;
+  const stars = [[16,17,4.1], [24,5,2.6], [78,11,4.5], [85,21,2.55]].map(([x, y, size]) =>
+    `<svg class="welcomeStar" aria-hidden="true" style="left:${x}%;top:${y}%;width:${size}cqw" viewBox="0 0 30 30">
+      <path d="M15 1Q17 13 28 15Q17 17 15 29Q13 17 2 15Q13 13 15 1Z"/></svg>`);
+  const card = `<span class="formationWelcome">
+    ${art(luckyPortrait, "auto", "", "welcomeMascot")}${stars.join("")}
+    <span class="welcomeLetter">
+      ${flower}${flower}
+      <strong>现在可以选择<em>阵型</em></strong>
+      <span class="welcomeHint">${hint}</span>
+      <span class="welcomeSeats" aria-hidden="true">${seats.join("")}<i>+1</i></span>
+    </span>
+    <span class="welcomeTap">轻触任意位置继续</span>
+  </span>`;
+  function dismiss() {
+    close();
+    // 避免连点报喜卡片时按到下方的开战按钮。
+    gateClick = performance.now() + 200;
+    view.querySelector(".formationLink").focus?.({ preventScroll: true });
+  }
+  view.inert = true;
+  Transition.panel(`<div class="veil formationVeil" role="dialog" aria-modal="true" aria-label="现在可以选择阵型">
+    <header>${btn(card, dismiss, "formationContinue")}</header>
+  </div>`);
 }
 
 function formationEntry() {
@@ -14536,12 +14591,8 @@ function afterSummons() {
   const enterEndless = g.atSummit && finalEndless();
   if (enterEndless) g.atSummit = false;
   if (g.farewell && !finalEndless()) return settle(true);
-  // 进入整备时一并保存已读状态，稍后再领保底也不会重复提示。
-  const slotAdded = g.last?.slotAdded;
-  if (slotAdded) delete g.last.slotAdded;
   visit("camp");
   if (enterEndless) note("已进入无尽模式 · 第 31 关");
-  else if (slotAdded) note("可编入队员最大数量增加1");
   if (g.atSummit) {
     const next = WORLDS[g.map + 1];
     const destination = g.firstClear ? `解锁「${next.name}」` : `回到「${next.name}」`;
